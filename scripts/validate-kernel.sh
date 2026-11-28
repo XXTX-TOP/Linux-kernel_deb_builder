@@ -17,8 +17,12 @@ if [[ "$TEST_BOOT" == true ]]; then
     boot=true
 fi
 bash "$repo/scripts/compat-test.sh" "$bundle" 2>&1 | tee compatibility.log
+image_bytes=$(stat -c %s -- "linux-image-${release}_${ver}_${arch}.deb")
+headers_bytes=$(stat -c %s -- "linux-headers-${release}_${ver}_${arch}.deb")
 jq --arg commit "$(git -C "$repo" rev-parse HEAD)" --argjson boot "$boot" \
-    '.tested_commit=$commit | .qemu_boot_passed=$boot | .compatibility_passed=true' build-info.json > info.tmp
+    --argjson image "$image_bytes" --argjson headers "$headers_bytes" \
+    '.tested_commit=$commit | .qemu_boot_passed=$boot | .compatibility_passed=true |
+     .image_bytes=$image | .headers_bytes=$headers' build-info.json > info.tmp
 /usr/bin/python3 -m jsonschema --instance info.tmp "$repo/schemas/build-info.schema.json"
 mv info.tmp build-info.json
 rm SHA256SUMS

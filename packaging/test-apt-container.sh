@@ -2,6 +2,7 @@
 # Container entry point, called only by the native signed-repository test.
 set -euo pipefail
 arch=$1 version=$2 release=$3 compiled=$4
+source_uri=${5:-file:/srv/xxtx}
 [[ -e /.dockerenv && $(dpkg --print-architecture) == "$arch" ]]
 export DEBIAN_FRONTEND=noninteractive LC_ALL=C
 meta=linux-xxtxtop-desktop
@@ -9,7 +10,13 @@ image=linux-image-$release
 headers=linux-headers-$release
 request="$meta:$arch=$version"
 
-printf 'deb [arch=%s signed-by=/etc/apt/keyrings/xxtx.gpg] file:/srv/xxtx ./\n' "$arch" \
+if [[ "$source_uri" != file:/srv/xxtx ]]; then
+    [[ "$source_uri" =~ ^https://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+/releases/(latest/download|download/kernel-v[0-9.]+-r[0-9]+)$ ]]
+    # The slim base image can lack a CA store. Bootstrap it from the distribution's signed archive.
+    apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=3 update
+    apt-get -y --no-install-recommends install ca-certificates
+fi
+printf 'deb [arch=%s signed-by=/etc/apt/keyrings/xxtx.gpg] %s/ ./\n' "$arch" "$source_uri" \
     > /etc/apt/sources.list.d/xxtx.list
 apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=3 update
 # Ensure a real initramfs generator is available when the image postinst runs.
@@ -23,6 +30,19 @@ for pkg in "$meta" "$image" "$headers" xkernel; do
             exit 1
         }
 done
+
+if [[ "$source_uri" != file:/srv/xxtx ]]; then
+    (
+        cd /var/cache/apt/archives
+        apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/xxtx.list -o Dir::Etc::sourceparts=- \
+            -o Acquire::Retries=3 download "$request" "$image:$arch=$compiled" "$headers:$arch=$compiled" "xkernel=$version"
+        for deb in "${meta}_${version}_${arch}.deb" "${image}_${compiled}_${arch}.deb" \
+                   "${headers}_${compiled}_${arch}.deb" "xkernel_${version}_all.deb"; do
+            hash=$(sha256sum -- "$deb")
+            grep -Fxq "$hash" /srv/xxtx/SHA256SUMS
+        done
+    )
+fi
 
 # Supply only the metapackage. The image, headers and CLI must be obtained by APT.
 apt-get -y --no-install-recommends install "$request"

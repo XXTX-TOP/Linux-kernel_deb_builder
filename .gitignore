@@ -5,3 +5,9 @@
 /diagnostics/
 __pycache__/
 /.kernel-cache/
+/web/node_modules/
+/web/dist/
+/web/test-results/
+/web/playwright-report/
+/web/public/api/
+/web/.vite/

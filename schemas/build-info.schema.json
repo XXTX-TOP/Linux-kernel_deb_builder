@@ -14,6 +14,8 @@
     "profile": {"enum": ["generic", "minimal"]},
     "compile_seconds": {"type": "integer", "minimum": 0},
     "parallel_jobs": {"type": "integer", "minimum": 1},
+    "image_bytes": {"type": "integer", "minimum": 1},
+    "headers_bytes": {"type": "integer", "minimum": 1},
     "upstream_signer": {"type": "string", "pattern": "^[0-9A-F]{40}$"},
     "compiler": {"type": "string", "minLength": 1},
     "qemu_boot_passed": {"type": "boolean"},

@@ -1,0 +1,84 @@
+name: Verify public APT delivery
+
+defaults:
+  run:
+    shell: bash
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Fixed public release tag (empty uses the latest release)
+        required: false
+        type: string
+  # The default branch supplies all executable code. Only published packages are installed in ephemeral containers.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: ["Build kernel deb packages"]
+    types: [completed]
+    branches: [triple]
+
+permissions: {}
+
+jobs:
+  select:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch) ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == github.event.repository.default_branch &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      fixed: ${{ steps.source.outputs.fixed }}
+      rolling: ${{ steps.source.outputs.rolling }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Resolve publicly available release tags
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [[ -n "$RUN_ID" ]]; then
+            published=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" |
+              jq 'any(.[].jobs[]; .name == "publish" and .conclusion == "success")')
+            if [[ "$published" != true ]]; then
+              echo "The source build did not publish a release." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          fi
+          python3 scripts/public-apt.py "$GITHUB_REPOSITORY" "$TAG" > "$RUNNER_TEMP/public-tags"
+          cat "$RUNNER_TEMP/public-tags" >> "$GITHUB_OUTPUT"
+          if grep -Fxq 'fixed=' "$RUNNER_TEMP/public-tags"; then
+            echo "No publicly available kernel release yet." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  verify:
+    needs: select
+    if: needs.select.outputs.fixed != ''
+    name: Public APT · ${{ matrix.arch }} · ${{ matrix.route }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+        route: [fixed, rolling]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Install from the public APT repository on Debian and Ubuntu
+        env:
+          TAG: ${{ matrix.route == 'fixed' && needs.select.outputs.fixed || needs.select.outputs.rolling }}
+          ROUTE: ${{ matrix.route }}
+        run: bash packaging/test-apt-public.sh "$GITHUB_REPOSITORY" "$TAG" "$ROUTE"

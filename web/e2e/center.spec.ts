@@ -1,0 +1,53 @@
+import {test,expect} from '@playwright/test'
+
+test.beforeEach(async({page})=>{
+  // Stable fixtures allow the empty-release and first-build states to be exercised on every commit.
+  await page.route('**/api/v1/*.json',route=>{
+    const name=new URL(route.request().url()).pathname.split('/').pop()
+    const items=name==='versions.json'?[{version:'7.3.6',channel:'stable',latest_stable:true,eol:false,date:'2026-11-23',url:'https://www.kernel.org/'}]:[]
+    return route.fulfill({json:{items,generated_at:'2026-11-29T00:00:00Z',source:'fixture'}})
+  })
+})
+test('shares an exact build and preserves all seven issue form fields',async({page})=>{
+  await page.goto('/#/build')
+  await page.locator('#build-channel').selectOption('exact')
+  await page.locator('#build-version').fill('6.12.30')
+  await page.locator('#build-arch').selectOption('arm64')
+  await page.locator('#build-profile').selectOption('minimal')
+  await page.locator('#build-compiler').selectOption('clang')
+  await page.locator('#build-cache').selectOption('false')
+  const link=page.locator('main a[href*="template=kernel-build"]')
+  const url=new URL(await link.getAttribute('href')||'')
+  expect(Object.fromEntries(url.searchParams)).toMatchObject({channel:'exact',version:'6.12.30',arch:'arm64',profile:'minimal',compiler:'clang',cache:'false'})
+  await page.locator('#build-version').fill('6.12-rcX')
+  await expect(link).toHaveCount(0)
+})
+test('checks a local digest without uploading the file',async({page})=>{
+  let posted=false
+  page.on('request',req=>{if(req.method()==='POST')posted=true})
+  await page.goto('/#/security')
+  await page.locator('input[type=file]').first().setInputFiles({name:'example.deb',mimeType:'application/octet-stream',buffer:Buffer.from('abc')})
+  await expect(page.locator('main')).toContainText('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')
+  expect(posted).toBe(false)
+})
+test('shows upstream separately from an empty release catalog and checks local versions',async({page})=>{
+  await page.goto('/')
+  await expect(page.locator('.hero h2')).toHaveText('Linux 7.3.6')
+  await expect(page.locator('.delivery')).toContainText('等待首次发布')
+  await page.goto('/#/releases')
+  await page.getByPlaceholder('6.12.119-arm64').fill('7.3.5')
+  await expect(page.getByRole('status')).toContainText('上游有更新')
+})
+test('mobile navigation, language and theme remain usable across reload',async({page})=>{
+  await page.setViewportSize({width:390,height:844})
+  await page.goto('/')
+  await page.getByRole('button',{name:'导航',exact:true}).click()
+  await page.getByRole('link',{name:'构建监控',exact:true}).click()
+  await expect(page.locator('main h1')).toHaveText('构建监控')
+  await page.getByRole('button',{name:'EN',exact:true}).click()
+  await page.getByRole('button',{name:/Theme/}).click()
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('lang','en')
+  await expect(page.locator('main h1')).toHaveText('Build monitor')
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})

@@ -3,6 +3,7 @@
 set -euo pipefail
 assets=$(realpath "${1:?usage: test-apt.sh SIGNED_ASSETS META_VERSION}")
 version=${2:?missing Debian metapackage version}
+source_uri=${3:-file:/srv/xxtx}
 arch=$(dpkg --print-architecture)
 case "$arch" in amd64|arm64) ;; *) echo "Unsupported native architecture: $arch" >&2; exit 2 ;; esac
 dpkg --validate-version "$version"
@@ -15,8 +16,10 @@ chmod 644 "$key"
 gpgv --keyring "$key" "$assets/InRelease"
 gpgv --keyring "$key" "$assets/SHA256SUMS.sig" "$assets/SHA256SUMS"
 info="build-info-$arch.json"
-hash=$(cd "$assets" && sha256sum -- "$info")
-grep -Fxq "$hash" "$assets/SHA256SUMS"
+for record in InRelease "$info"; do
+    hash=$(cd "$assets" && sha256sum -- "$record")
+    grep -Fxq "$hash" "$assets/SHA256SUMS"
+done
 jq -e --arg arch "$arch" --arg version "${version%-*}" \
     '.arch==$arch and .version==$version' "$assets/$info" >/dev/null
 release=$(jq -er '.kernelrelease | select(test("^[0-9][a-z0-9.+_-]+$"))' "$assets/$info")
@@ -31,5 +34,5 @@ for distro in debian:trixie-slim ubuntu:24.04; do
         --mount "type=bind,src=$assets,dst=/srv/xxtx,readonly" \
         --mount "type=bind,src=$key,dst=/etc/apt/keyrings/xxtx.gpg,readonly" \
         --mount "type=bind,src=$packaging/test-apt-container.sh,dst=/test-apt.sh,readonly" \
-        "$image" bash /test-apt.sh "$arch" "$version" "$release" "$compiled"
+        "$image" bash /test-apt.sh "$arch" "$version" "$release" "$compiled" "$source_uri"
 done
