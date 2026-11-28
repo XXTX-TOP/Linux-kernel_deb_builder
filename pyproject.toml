@@ -7,6 +7,8 @@ include = ["get-newest-version.py", "scripts/**/*.py", "tests/**/*.py", "src/**/
 select = ["E4", "E9", "F"]
 
 [tool.mypy]
+mypy_path = "src"
+explicit_package_bases = true
 python_version = "3.12"
 files = ["src/kernel_builder", "scripts/build-request.py", "scripts/audit-kconfig.py"]
 strict = true
