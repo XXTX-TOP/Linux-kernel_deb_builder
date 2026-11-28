@@ -6,6 +6,8 @@ on:
       - .github/workflows/build.yml
       - build_action.sh
       - config
+      - config-x/arm64/desktop.config
+      - scripts/plan-builds.py
       - config_setup.sh
       - get-newest-version.py
   schedule:
@@ -17,13 +19,18 @@ on:
         type: choice
         options: [stable, mainline, longterm]
         default: stable
+      architecture:
+        description: Native build targets
+        type: choice
+        options: [all, amd64, arm64]
+        default: all
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: kernel-${{ github.ref }}-${{ inputs.channel || 'stable' }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.channel || 'stable' }}
   cancel-in-progress: false
 
 jobs:
@@ -32,6 +39,7 @@ jobs:
     outputs:
       version: ${{ steps.release.outputs.version }}
       source: ${{ steps.release.outputs.source }}
+      matrix: ${{ steps.release.outputs.matrix }}
       build: ${{ steps.release.outputs.build }}
     steps:
       - uses: actions/checkout@v6
@@ -41,60 +49,60 @@ jobs:
         id: release
         env:
           CHANNEL: ${{ inputs.channel || 'stable' }}
+          TARGET: ${{ inputs.architecture || 'all' }}
           GH_TOKEN: ${{ github.token }}
         run: |
           release=$(python3 get-newest-version.py "$CHANNEL")
           IFS=$'\t' read -r version source <<< "$release"
-          build=true
-          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
-            existing=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/artifacts" \
-              -f name="linux-$version-amd64" --paginate \
-              --jq '.artifacts[] | select(.expired == false) | .workflow_run | [.head_branch, .head_sha] | @tsv')
-            while IFS=$'\t' read -r branch sha; do
-              if [[ "$branch" == "$GITHUB_REF_NAME" ]] &&
-                git diff --quiet "$sha" "$GITHUB_SHA" -- .github/workflows/build.yml \
-                  build_action.sh config config_setup.sh get-newest-version.py; then
-                build=false
-                break
-              fi
-            done <<< "$existing"
-          fi
-          printf 'version=%s\nsource=%s\nbuild=%s\n' "$version" "$source" "$build" >> "$GITHUB_OUTPUT"
-          printf 'Linux %s (%s) · build=%s\n' "$version" "$CHANNEL" "$build" >> "$GITHUB_STEP_SUMMARY"
+          flags=()
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then flags+=(--skip-existing); fi
+          matrix=$(python3 scripts/plan-builds.py "$version" "$TARGET" "${flags[@]}")
+          build=$(jq '.include | length > 0' <<< "$matrix")
+          printf 'version=%s\nsource=%s\nmatrix=%s\nbuild=%s\n' \
+            "$version" "$source" "$matrix" "$build" >> "$GITHUB_OUTPUT"
+          targets=$(jq -r '[.include[].arch] | join(", ")' <<< "$matrix")
+          printf 'Linux %s (%s) · %s\n' "$version" "$CHANNEL" "${targets:-artifacts up to date}" >> "$GITHUB_STEP_SUMMARY"
 
   build:
     needs: resolve
     if: needs.resolve.outputs.build == 'true'
-    name: Build Linux ${{ needs.resolve.outputs.version }} (amd64)
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.resolve.outputs.matrix) }}
+    name: Build Linux ${{ needs.resolve.outputs.version }} (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     env:
       VERSION: ${{ needs.resolve.outputs.version }}
       SOURCE: ${{ needs.resolve.outputs.source }}
+      EXPECTED_ARCH: ${{ matrix.arch }}
     steps:
-      - name: Prepare build space
-        uses: easimon/maximize-build-space@c28619d8999a147d5e09c1199f84ff6af6ad5794
-        with:
-          root-reserve-mb: 6144
-          remove-dotnet: 'true'
-          remove-android: 'true'
+      - name: Free hosted runner space for the kernel build
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet
+          df -h "$GITHUB_WORKSPACE"
       - uses: actions/checkout@v6
       - name: Install build dependencies
         run: |
+          triplet=$(dpkg-architecture -qDEB_HOST_GNU_TYPE)
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             bc bison build-essential cpio debhelper dpkg-dev fakeroot flex \
-            gcc-x86-64-linux-gnu kmod libdw-dev libelf-dev libssl-dev \
+            "gcc-${triplet//_/-}" kmod libdw-dev libelf-dev libssl-dev \
             lz4 openssl python3 rsync xz-utils zstd
       - name: Build and check Debian packages
+        id: packages
         run: bash build_action.sh "$VERSION" "$SOURCE"
       - uses: actions/upload-artifact@v7
         with:
-          name: linux-${{ env.VERSION }}-amd64
-          path: artifact/${{ env.VERSION }}/*.deb
+          name: linux-${{ env.VERSION }}-${{ matrix.arch }}
+          path: ${{ steps.packages.outputs.directory }}
           if-no-files-found: error
           compression-level: 0
 
   snapshots:
+    concurrency:
+      group: release-snapshots-${{ github.ref }}
+      cancel-in-progress: false
     needs: [resolve, build]
     if: >-
       always() && !cancelled() && needs.resolve.result == 'success' &&
@@ -109,11 +117,16 @@ jobs:
           ref: ${{ github.ref_name }}
       - name: Refresh release information for desktop tools
         run: |
-          python3 get-newest-version.py --update-snapshots txt
-          if ! git diff --quiet -- txt; then
-            git config user.name 'github-actions[bot]'
-            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for attempt in 1 2; do
+            git fetch origin "$GITHUB_REF_NAME"
+            git switch --detach FETCH_HEAD
+            python3 get-newest-version.py --update-snapshots txt
+            if git diff --quiet -- txt; then exit 0; fi
             git add -- txt
             git commit -m "Refresh kernel.org release information"
-            git push origin "HEAD:$GITHUB_REF_NAME"
-          fi
+            if git push origin "HEAD:$GITHUB_REF_NAME"; then exit 0; fi
+            echo "Snapshot push failed on attempt $attempt" >&2
+          done
+          exit 1

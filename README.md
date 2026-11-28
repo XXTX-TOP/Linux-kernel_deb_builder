@@ -1,33 +1,50 @@
 # Linux kernel deb builder
 
-使用 GitHub Actions 为 amd64 构建上游 Linux 内核的 Debian 软件包。默认使用 kernel.org 在 `latest_stable.version` 标出的最新正式版，从同一条发布记录取源码地址。上游升级到新的主版本后，工作流会自动跟进。[kernel.org 发布数据](https://www.kernel.org/releases.json)
+在 GitHub Actions 上为 **amd64 和 arm64** 并行构建上游 Linux 内核的 Debian 软件包。两个架构使用同一次 kernel.org 查询返回的版本和源码，各自在对应架构的 Ubuntu 运行器上编译。
 
-## 运行构建
+## 构建与下载
 
-- **立即构建**　在 Actions 中打开 **Build kernel deb packages → Run workflow**，选择 `stable` 后运行。需要测试主线时选 `mainline`（可能是 RC），需要最新长期维护系列时选 `longterm`。[打开工作流](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/workflows/build.yml)
-- **自动跟进**　默认分支每天北京时间 13:30（UTC 05:30）计划检查一次。如果本分支已有同版本、同构建配置且仍可下载的产物，就跳过编译。手动运行始终重新构建。推送构建脚本、内核配置或工作流的修改也会触发构建。
-- **下载**　在成功运行的 **Artifacts** 区域下载 `linux-<上游版本>-amd64`。解压后可找到内核镜像 `linux-image-…`、对应的 `linux-headers-…` 以及内核生成的其他 Debian 包。安装到目标 amd64 Debian 系统时，在解压目录执行 `sudo apt install ./linux-image-*.deb ./linux-headers-*.deb`。
-- **在 Fork 中使用**　在自己的仓库 Actions 页面启用工作流，手动运行一次即可验证。定时检查由默认分支的工作流执行。
+1. 在 **Actions → Build kernel deb packages → Run workflow** 中选择发布通道和架构。默认的 `stable` 和 `all` 会构建两个架构的最新正式版。也可单选 `amd64` 或 `arm64`。[打开工作流](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/workflows/build.yml)
+2. 在目标 Linux 系统运行 `dpkg --print-architecture` 查询所需架构。打开对应的运行记录，在 **Artifacts** 下载 `linux-<上游版本>-<架构>`。每个架构完成后独立上传。
+3. 解压到单独的目录，在该目录运行 `sha256sum -c SHA256SUMS` 核对软件包及实际编译配置 `kernel.config`。需要安装时，在匹配架构的 Debian/Ubuntu 系统执行 `sudo apt install ./linux-image-*.deb ./linux-headers-*.deb`。使用 Secure Boot 的设备还需要内核签名受本机信任。
 
-## 配置与本地构建
+| 发布通道 | 选版依据 |
+| --- | --- |
+| `stable`（默认） | kernel.org 的 `latest_stable.version`，自动跟进新的主版本 |
+| `mainline` | 上游当前主线，可能包含 `-rc` 候选版本 |
+| `longterm` | 仍受维护的长期支持系列中版本号最高的一项 |
 
-构建沿用仓库根目录的 `config`。可从目标系统的 `/boot/config-*` 或本仓库 `config-x/` 选择适用的 amd64 配置。脚本执行 `config_setup.sh` 调整调试信息和证书路径，再运行 `make olddefconfig` 为新版内核新增的选项采用默认值。当前工作流直接编译上游源码。`patch.d/` 中的设备专用示例供按需参考。
+版本和源码地址均来自 [kernel.org 发布数据](https://www.kernel.org/releases.json)。
 
-在 amd64 Ubuntu 24.04 上安装工作流中 **Install build dependencies** 列出的依赖，再在仓库根目录运行以下命令。
+## 各架构使用的配置
+
+| Debian 架构 | 原生运行器 | 配置来源 |
+| --- | --- | --- |
+| `amd64` | `ubuntu-24.04` | 仓库根目录的 [config](config)，沿用项目已有桌面配置 |
+| `arm64` | `ubuntu-24.04-arm` | 所选内核的 `arm64 defconfig`，叠加 [desktop.config](config-x/arm64/desktop.config) |
+
+为 ARM 开发板定制时，先按板卡要求确认驱动、设备树及启动方式，再将所需选项写入配置片段。两个架构共用 `config_setup.sh` 的调试信息和证书设置，执行 `make olddefconfig` 补齐新版选项，再通过 `make bindeb-pkg` 打包。脚本检查内核镜像、对应头文件和软件包声明的架构。`patch.d/` 保留供参考的设备专用示例。
+
+## 自动跟进新版
+
+默认分支计划每天北京时间 **13:30**（UTC 05:30）检查一次。工作流按架构核对产物是否可下载，以及对应的构建脚本和配置是否有变动。缺少某个架构的有效产物时，只补建该架构。手动触发会重新编译选中的架构，推送构建代码或配置的改动会触发双架构构建。
+
+单个架构失败时，另一架构继续执行。成功产物可独立下载，在 Actions 中使用 **Re-run failed jobs** 可重试失败任务。默认分支在所需构建全部完成或已有有效产物时，更新旧版桌面工具使用的 `txt/` 版本及源码地址。Fork 后需先在自己的仓库启用 Actions。[GitHub 原生运行器说明](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+
+## 本地构建
+
+在 amd64 或 arm64 Ubuntu 24.04 上安装工作流中 **Install build dependencies** 列出的依赖，再从仓库根目录执行以下命令。本地脚本为当前机器的架构编译。
 
 ```bash
-# 查询当前正式版及源码地址
 python3 get-newest-version.py stable
-
-# 自动解析最新正式版，编译并检查 Debian 包
 bash build_action.sh
 ```
 
-本地输出目录为 `artifact/<上游版本>/`。工作流每次运行时直接向 kernel.org 查询版本。默认分支在构建成功或确认已有产物后，同步更新 `txt/` 下的版本和源码地址，供旧版桌面工具读取。
+脚本在结束时打印本次输出目录 `artifact/<版本>/<架构>/build-*/`。每次本地构建使用独立目录，便于比较配置和校验值。
 
 ## 其他项目文件
 
-`install_kernel.cpp` 是实验性本地安装工具，可用 `g++ -o install_kernel install_kernel.cpp -lstdc++fs -static-libstdc++` 编译，安装流程仍待验证。项目后续计划包括多架构构建、签名和 APT 源发布。
+`install_kernel.cpp` 是实验性本地安装工具，可用 `g++ -o install_kernel install_kernel.cpp -lstdc++fs -static-libstdc++` 编译，安装流程仍待验证。
 
 # 本项目由JetBrains提供编程软件支持：
 
