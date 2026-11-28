@@ -1,0 +1,74 @@
+.TH XKERNEL 8 "2026-11-28" "XXTX Linux Kernel" "System Administration"
+.SH NAME
+xkernel \- install XXTX kernels and manage verified local boot fallbacks
+.SH SYNOPSIS
+.B xkernel
+.RB { list | installed | check | status | upgrade | record\-boot }
+.br
+.B xkernel install
+.RI [ stable | version ]
+.br
+.B xkernel rollback
+.RI [ release ]
+.RB [ \-\-apply ]
+.br
+.B xkernel clean
+.RB [ \-\-apply ]
+.SH DESCRIPTION
+.B xkernel
+uses APT package indexes to install the XXTX kernel metapackage and its
+matching image and headers for the native architecture.
+Configure the project's signed APT source and update the index with
+.B apt update
+before selecting a version.
+.SH COMMANDS
+.TP
+.B list
+List available kernel versions from trusted project indexes.
+.TP
+.B installed
+List locally installed native kernel images and the running kernel release.
+.TP
+.B check
+Compare the installed project metapackage with the latest available version.
+.TP
+.BI "install " "[stable|version]"
+Install the latest available stable metapackage, an upstream version,
+or an exact Debian package version.
+.TP
+.B upgrade
+Upgrade an installed project metapackage to the latest available version.
+.TP
+.B status
+Show the running kernel, installed metapackage and verified boot fallbacks.
+.TP
+.B record\-boot
+Record the current machine's kernel release, boot identity, package version,
+and the hashes of its image and initramfs after a successful local boot.
+The systemd timer invokes this automatically on eligible systems.
+.TP
+.BI "rollback " "[release] [\-\-apply]"
+Preview a one-time GRUB boot of a locally verified fallback.
+With
+.BR \-\-apply ,
+type the requested confirmation at the local terminal to schedule the boot.
+The administrator chooses when to reboot.
+.TP
+.B clean
+Preview removable, older, project-managed kernel images and headers.
+The plan retains the running kernel, an independently booted fallback,
+and packages required by the current metapackage.
+Use
+.B \-\-apply
+and confirm at the local terminal to remove the listed packages.
+.SH FILES
+.TP
+.I /var/lib/xkernel/
+Per-machine boot evidence and managed kernel records.
+.TP
+.I /usr/share/doc/xkernel/README.md
+Installation and recovery instructions.
+.SH SEE ALSO
+.BR apt (8),
+.BR apt-secure (8),
+.BR grub-reboot (8)

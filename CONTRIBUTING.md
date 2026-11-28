@@ -30,8 +30,29 @@ python3 -m unittest discover -v -s tests
 | Python | Ruff、所列严格类型检查或单元测试失败 |
 | 工作流安全 | zizmor 离线审计报告 High 级别问题、外部 Action 使用未固定的提交，或输入无法解析 |
 | 凭据 | Gitleaks 在检出树或 PR 新提交中发现匹配项。日志使用脱敏输出 |
-| Debian 管理包 | 在 Linux 上打包失败，或包字段、管理命令、服务文件、维护脚本与文档核验失败 |
+| Debian 管理包 | 在 Linux 上打包失败，或包字段、管理命令、服务文件、维护脚本、文档、文件摘要核验失败，或 Lintian 报告 error |
 
 工作流安全审计会列出其它严重度的发现供评审。Issue 评论触发构建与 Pages 接收构建完成事件各自保留了精确到事件行的说明。更改这些入口时，一并审查身份验证、检出来源、数据来源和令牌权限。敏感路径的评审负责人见 [CODEOWNERS](.github/CODEOWNERS)。
 
 更新质量工具版本时，请从官方发布渠道核对新版本、SHA-256、平台轮子及传递依赖，再更新工作流或锁文件。修改构建行为后，请在 PR 记录中附上对应运行与产物链接，并注明已验证的条件。[构建入口与复用方式](docs/github-actions.md)
+
+## 验签与验证记录
+
+构建源码时，用项目认可的维护者密钥核对 kernel.org 归档签名或签名标签。使用 Actions 工件时，核对本仓库、生产工作流、默认分支、提交和 GitHub 提供的 ZIP SHA-256，再验证内部文件。发布前核对项目公钥指纹、签名清单和签名 APT 索引。涉及这些环节的修改应附上成功与拒绝无效输入的测试。
+
+在 PR 中按架构记录实际通过的步骤，并提供 Actions 运行、日志或已签名的发布标签。启动证据须能对应内核标识和架构，安装测试须记录实际发行版，基准图表须能追溯到原始样本。正在运行、因工件过期无法核实、仅用本地夹具验证的项目，分别注明状态。不得编造测试通过、签名、安装成功或性能数据，也不得把旧架构的结果直接记到新修订上。
+
+修改管理包时可在 Debian 或 Ubuntu 单独检查，不需要编译内核。
+
+```bash
+sudo apt-get install lintian dpkg-dev
+stage=$(mktemp -d)
+bash packaging/build-xkernel.sh "$stage" 1.0-1
+lintian --profile debian --fail-on error "$stage/xkernel_1.0-1_all.deb"
+```
+
+独立运行 Actions 中的 **Project checks** 也会生成真实 `.deb`，核对文档、文件摘要和维护脚本后运行 Lintian。Lintian 的 error 级别发现及工具自身执行失败都会使门禁失败，warning 保留在日志中供评审。[Debian 文档打包规范](https://www.debian.org/doc/debian-policy/ch-docs.html) · [Lintian 手册](https://manpages.debian.org/testing/lintian/lintian.1.en.html)
+
+## 提交约定
+
+使用 Conventional Commits 1.0.0。选择能够表达变动目的的类型和可选范围，例如 `fix(packaging): preserve the installed fallback kernel` 或 `ci: validate the signed APT repository`。新增功能用 `feat`，问题修复用 `fix`。修改现有调用契约时，在类型或范围后加 `!`，或添加 `BREAKING CHANGE:` 页脚，并给出迁移方法。[Conventional Commits 规范](https://www.conventionalcommits.org/en/v1.0.0/)

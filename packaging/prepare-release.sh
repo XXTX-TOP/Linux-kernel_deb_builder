@@ -20,7 +20,8 @@ for arch in amd64 arm64; do
     (cd "$bundle" && sha256sum -c SHA256SUMS)
     info="$bundle/build-info.json"
     jq -e --arg arch "$arch" --arg version "$version" --arg commit "$commit" \
-       '.arch==$arch and .version==$version and .tested_commit==$commit and .qemu_boot_passed==true and .compatibility_passed==true' "$info" >/dev/null
+       '.arch==$arch and .version==$version and .tested_commit==$commit and .profile=="generic" and
+        (.compiler | startswith("gcc ")) and .qemu_boot_passed==true and .compatibility_passed==true' "$info" >/dev/null
     release=$(jq -r .kernelrelease "$info")
     [[ "$release" =~ ^[0-9][a-z0-9.+-]+$ ]]
     cp "$info" "$out/build-info-$arch.json"
@@ -30,6 +31,7 @@ for arch in amd64 arm64; do
     cp "$bundle/config-features.tsv" "$out/features-$arch.tsv"
     compiled=$(jq -r .deb_version "$info")
     [[ "$compiled" == "$version-"* && "${compiled##*-}" =~ ^[0-9]+$ ]]
+    dpkg --compare-versions "$compiled" le "$version-$revision"
     deps=()
     for name in "linux-image-$release" "linux-headers-$release"; do
         package="$bundle/${name}_${compiled}_${arch}.deb"
@@ -48,7 +50,7 @@ Architecture: $arch
 Maintainer: XXTX Linux Kernel <69441812+XXTX-TOP@users.noreply.github.com>
 Section: kernel
 Priority: optional
-Depends: ${deps[0]}, ${deps[1]}, xkernel
+Depends: ${deps[0]}, ${deps[1]}, xkernel (= $version-$revision)
 Description: XXTX desktop kernel image and matching headers
  Tracks the tested XXTX stable kernel for this architecture.
 EOF

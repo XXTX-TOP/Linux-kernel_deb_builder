@@ -39,7 +39,7 @@ jobs:
       - name: Install locked Python analysis tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends python3-venv python3-apt
+          sudo apt-get install -y --no-install-recommends python3-venv python3-apt lintian
           /usr/bin/python3 -m venv "$RUNNER_TEMP/quality-venv"
           "$RUNNER_TEMP/quality-venv/bin/python" -m pip install --require-hashes \
             --only-binary=:all: -r .github/quality/requirements.txt
@@ -88,10 +88,15 @@ jobs:
           "$cli" --help
           "$cli" installed
           for unit in xkernel-boot.service xkernel-boot.timer; do
-            cmp "$stage/root/lib/systemd/system/$unit" "packaging/xkernel/$unit"
+            cmp "$stage/root/usr/lib/systemd/system/$unit" "packaging/xkernel/$unit"
           done
           for script in postinst prerm postrm; do
             test -x "$stage/root/DEBIAN/$script"
             cmp "$stage/root/DEBIAN/$script" "packaging/xkernel/$script"
           done
           cmp "$stage/root/usr/share/doc/xkernel/README.md" docs/xkernel.md
+          gzip -cd "$stage/root/usr/share/man/man8/xkernel.8.gz" | cmp - packaging/xkernel/xkernel.8
+          gzip -cd "$stage/root/usr/share/doc/xkernel/changelog.Debian.gz" > "$stage/changelog"
+          [[ $(dpkg-parsechangelog -l "$stage/changelog" -S Version) == "$version" ]]
+          (cd "$stage/root" && md5sum --strict --check DEBIAN/md5sums)
+          lintian --profile debian --fail-on error "$deb"

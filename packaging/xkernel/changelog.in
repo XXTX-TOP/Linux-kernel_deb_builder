@@ -1,0 +1,6 @@
+xkernel (@VERSION@) stable; urgency=medium
+
+  * Package the XXTX kernel management CLI for this repository snapshot.
+  * Provide the systemd boot evidence timer and xkernel(8) manual page.
+
+ -- XXTX Linux Kernel <69441812+XXTX-TOP@users.noreply.github.com>  @DATE@
