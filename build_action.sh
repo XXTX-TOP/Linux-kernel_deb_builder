@@ -47,10 +47,12 @@ case "$arch" in
 esac
 bash "$repo/config_setup.sh"
 make olddefconfig
-release=$(make -s kernelrelease)
-printf 'Building Linux %s (%s)\n' "$version" "$release"
+printf 'Building Linux %s for %s\n' "$version" "$arch"
 export DPKG_DEB_COMPRESSOR_TYPE=xz
 make -j"$(nproc)" bindeb-pkg
+
+# Kbuild finalizes this value when it synchronizes the merged configuration.
+release=$(<include/config/kernel.release)
 
 cd "$work"
 shopt -s nullglob
