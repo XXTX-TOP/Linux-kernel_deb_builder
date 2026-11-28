@@ -13,27 +13,31 @@ COMMON_INPUTS = [
     "build_action.sh",
     "config_setup.sh",
     "get-newest-version.py",
-    "scripts/plan-builds.py",
+    "scripts",
+    "packaging",
+    "keys/release.asc",
 ]
 
 
-def has_current_artifact(version, arch):
-    # Query one name at a time so an expired/missing sibling can be rebuilt alone.
+def has_current_release(version):
+    # Only complete, public distributions satisfy the daily check. A failed
+    # publication or a partial build must retry both arches with one revision.
     listing = subprocess.check_output([
-        "gh", "api", "--method", "GET", "--paginate", "--slurp",
-        f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/artifacts",
-        "-f", f"name=linux-{version}-{arch}",
+        "gh", "api", "--method", "GET", f"repos/{os.environ['GITHUB_REPOSITORY']}/releases",
+        "-F", "per_page=100",
     ])
-    for page in json.loads(listing):
-        for artifact in page["artifacts"]:
-            run = artifact.get("workflow_run") or {}
-            if artifact["expired"] or run.get("head_branch") != os.environ["GITHUB_REF_NAME"]:
-                continue
-            sha = run.get("head_sha")
-            if sha and subprocess.run([
-                "git", "diff", "--quiet", sha, "HEAD", "--", *COMMON_INPUTS, CONFIGS[arch],
-            ]).returncode == 0:
-                return True
+    for release in json.loads(listing):
+        if release["draft"] or release["prerelease"]:
+            continue
+        if not release["tag_name"].startswith(f"kernel-v{version}-r"):
+            continue
+        assets = {asset["name"] for asset in release["assets"] if asset["state"] == "uploaded"}
+        required = {"InRelease", "SHA256SUMS.sig", "build-info-amd64.json", "build-info-arm64.json"}
+        if required <= assets and subprocess.run([
+            "git", "diff", "--quiet", release["target_commitish"], "HEAD", "--",
+            *COMMON_INPUTS, *CONFIGS.values(),
+        ]).returncode == 0:
+            return True
     return False
 
 
@@ -43,11 +47,12 @@ def main():
     parser.add_argument("architecture", choices=["all", *RUNNERS])
     parser.add_argument("--skip-existing", action="store_true")
     args = parser.parse_args()
+    if args.skip_existing and has_current_release(args.version):
+        print('{"include":[]}')
+        return
     jobs = []
     for arch, runner in RUNNERS.items():
         if args.architecture not in ("all", arch):
-            continue
-        if args.skip_existing and has_current_artifact(args.version, arch):
             continue
         jobs.append({"arch": arch, "runner": runner})
     print(json.dumps({"include": jobs}, separators=(",", ":")))

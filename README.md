@@ -2,6 +2,25 @@
 
 在 GitHub Actions 上为 **amd64 和 arm64** 并行构建上游 Linux 内核的 Debian 软件包。两个架构使用同一次 kernel.org 查询返回的版本和源码，各自在对应架构的 Ubuntu 运行器上编译。
 
+## 安装正式版
+
+正式版同时提供 GitHub Release 和签名的 APT 仓库。滚动地址跟进最新正式版，指定标签的地址保留该次发布的版本。下面的命令适用于 Debian/Ubuntu 的 amd64 和 arm64 系统。首次使用时核对本项目发布公钥的主指纹。
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/XXTX-TOP/Linux-kernel_deb_builder/triple/keys/release.asc -o xxtx-release.asc
+gpg --show-keys --with-fingerprint xxtx-release.asc
+# F80F A41A 60A3 8A65 F3FA  5C15 E2CA 2BED 04CC 7B7D
+gpg --dearmor --output xxtx-linux-kernel.gpg xxtx-release.asc
+sudo install -m 0644 -D xxtx-linux-kernel.gpg /etc/apt/keyrings/xxtx-linux-kernel.gpg
+echo 'deb [signed-by=/etc/apt/keyrings/xxtx-linux-kernel.gpg] https://github.com/XXTX-TOP/Linux-kernel_deb_builder/releases/latest/download/ ./' | sudo tee /etc/apt/sources.list.d/xxtx-kernel.list
+sudo apt update
+sudo apt install linux-xxtxtop-desktop
+```
+
+`linux-xxtxtop-desktop` 依赖当前架构的精确版本镜像和头文件。后续可随 `apt upgrade` 更新，发行版继续管理 `linux-libc-dev`。使用 Secure Boot 的机器还需单独配置固件认可的内核签名。保留一个已知可启动的旧内核，可在启动菜单中切换回去。
+
+在 [Releases](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/releases) 可下载单个包、各架构实际配置、构建信息和启动日志。固定版本的 APT 地址为 `https://github.com/XXTX-TOP/Linux-kernel_deb_builder/releases/download/<标签>/`，suite 同样填写 `./`。下载资产到同一目录后，可用 `gpgv --keyring /etc/apt/keyrings/xxtx-linux-kernel.gpg SHA256SUMS.sig SHA256SUMS` 验签，再用 `sha256sum -c SHA256SUMS` 校验文件。
+
 ## 构建与下载
 
 1. 在 **Actions → Build kernel deb packages → Run workflow** 中选择发布通道和架构。默认的 `stable` 和 `all` 会构建两个架构的最新正式版。也可单选 `amd64` 或 `arm64`。[打开工作流](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/workflows/build.yml)
@@ -27,7 +46,7 @@
 
 ## 自动跟进新版
 
-默认分支计划每天北京时间 **13:30**（UTC 05:30）检查一次。工作流按架构核对产物是否可下载，以及对应的构建脚本和配置是否有变动。缺少某个架构的有效产物时，只补建该架构。手动触发会重新编译选中的架构，推送构建代码或配置的改动会触发双架构构建。
+默认分支计划每天北京时间 **13:30**（UTC 05:30）检查一次。工作流检查同一上游版本是否已有公开的签名发行包、两个架构的构建记录，以及构建和发布配置是否有变动。需要发布时，两个架构使用同一个 Debian 修订号重新构建。手动触发会重新编译选中的架构，推送构建代码或配置的改动会触发双架构构建。
 
 单个架构失败时，另一架构继续执行。成功产物可独立下载，在 Actions 中使用 **Re-run failed jobs** 可重试失败任务。默认分支在所需构建全部完成或已有有效产物时，更新旧版桌面工具使用的 `txt/` 版本及源码地址。Fork 后需先在自己的仓库启用 Actions。[GitHub 原生运行器说明](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
 
@@ -41,6 +60,14 @@ bash build_action.sh
 ```
 
 脚本在结束时打印本次输出目录 `artifact/<版本>/<架构>/build-*/`。每次本地构建使用独立目录，便于比较配置和校验值。
+
+## 验证与发布条件
+
+构建脚本按 kernel.org 公布的维护者指纹验签。对于 CDN 正式版，先验证解压后的 TAR，再展开源码。主线快照使用 Torvalds 的签名 Git 标签生成源码。每个 CI 构建使用运行编号作为 Debian 修订号，并记录源码地址、签名者、编译器、提交和实际配置。[kernel.org 签名说明](https://www.kernel.org/signature.html)
+
+CI 从实际生成的镜像包提取内核，在对应架构的 QEMU 虚拟机中启动到 initramfs 用户空间，核对客体的内核发行标识和机器架构。此测试覆盖通用虚拟硬件启动，具体开发板、DKMS、生产负载和 Secure Boot 需在相应环境验证。本地设置 `BOOT_TEST=1` 可执行同一测试。构建失败时，可在该次运行下载已保留的诊断文件。
+
+只有默认分支的正式版双架构构建可进入 `kernel-release` 发布环境。流水线验证两个软件包集、签署 APT 索引和资产清单、用 APT 读取两个架构的索引，最后将完整草稿发布。单架构和候选版仍可从 Actions 下载。发行签名使用 `RELEASE_SIGNING_SUBKEY` 和 `RELEASE_SIGNING_PASSPHRASE` 环境 Secrets，公钥保存在 `keys/release.asc`。
 
 ## 其他项目文件
 

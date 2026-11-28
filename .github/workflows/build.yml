@@ -7,7 +7,10 @@ on:
       - build_action.sh
       - config
       - config-x/arm64/desktop.config
-      - scripts/plan-builds.py
+      - scripts/**
+      - packaging/**
+      - tests/**
+      - keys/release.asc
       - config_setup.sh
       - get-newest-version.py
   schedule:
@@ -30,7 +33,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.channel || 'stable' }}
+  group: signed-distribution-${{ github.ref }}-${{ inputs.channel || 'stable' }}
   cancel-in-progress: false
 
 jobs:
@@ -42,9 +45,11 @@ jobs:
       matrix: ${{ steps.release.outputs.matrix }}
       build: ${{ steps.release.outputs.build }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests
       - name: Resolve kernel.org release
         id: release
         env:
@@ -61,7 +66,7 @@ jobs:
           printf 'version=%s\nsource=%s\nmatrix=%s\nbuild=%s\n' \
             "$version" "$source" "$matrix" "$build" >> "$GITHUB_OUTPUT"
           targets=$(jq -r '[.include[].arch] | join(", ")' <<< "$matrix")
-          printf 'Linux %s (%s) · %s\n' "$version" "$CHANNEL" "${targets:-artifacts up to date}" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Linux %s (%s) · %s\n' "$version" "$CHANNEL" "${targets:-signed release up to date}" >> "$GITHUB_STEP_SUMMARY"
 
   build:
     needs: resolve
@@ -74,30 +79,79 @@ jobs:
     env:
       VERSION: ${{ needs.resolve.outputs.version }}
       SOURCE: ${{ needs.resolve.outputs.source }}
+      BOOT_TEST: 1
       EXPECTED_ARCH: ${{ matrix.arch }}
     steps:
       - name: Free hosted runner space for the kernel build
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet
           df -h "$GITHUB_WORKSPACE"
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Install build dependencies
         run: |
           triplet=$(dpkg-architecture -qDEB_HOST_GNU_TYPE)
+          case "$EXPECTED_ARCH" in amd64) qemu=qemu-system-x86 ;; arm64) qemu=qemu-system-arm ;; esac
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             bc bison build-essential cpio debhelper dpkg-dev fakeroot flex \
             "gcc-${triplet//_/-}" kmod libdw-dev libelf-dev libssl-dev \
-            lz4 openssl python3 rsync xz-utils zstd
+            lz4 openssl python3 rsync xz-utils zstd jq gpg "$qemu"
       - name: Build and check Debian packages
         id: packages
         run: bash build_action.sh "$VERSION" "$SOURCE"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: linux-${{ env.VERSION }}-${{ matrix.arch }}
           path: ${{ steps.packages.outputs.directory }}
           if-no-files-found: error
           compression-level: 0
+
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: diagnostics-${{ env.VERSION }}-${{ matrix.arch }}
+          path: diagnostics/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
+  publish:
+    needs: [resolve, build]
+    if: >-
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      (inputs.channel || 'stable') == 'stable' &&
+      fromJSON(needs.resolve.outputs.matrix).include[1].arch != null
+    runs-on: ubuntu-24.04
+    environment: kernel-release
+    permissions:
+      contents: write
+      actions: read
+    env:
+      VERSION: ${{ needs.resolve.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: linux-${{ env.VERSION }}-*
+          path: packages
+      - name: Prepare Debian packages and APT indexes
+        run: |
+          sudo apt-get update && sudo apt-get install -y apt-utils
+          bash packaging/prepare-release.sh packages assets "$VERSION" "$GITHUB_RUN_NUMBER" "$GITHUB_SHA"
+      - name: Sign and verify release and repository
+        env:
+          RELEASE_SIGNING_SUBKEY: ${{ secrets.RELEASE_SIGNING_SUBKEY }}
+          RELEASE_SIGNING_PASSPHRASE: ${{ secrets.RELEASE_SIGNING_PASSPHRASE }}
+        run: bash packaging/sign-release.sh assets keys/release.asc
+      - name: Verify APT indexes for both architectures
+        run: bash packaging/test-apt.sh assets "$VERSION-$GITHUB_RUN_NUMBER"
+      - name: Publish signed GitHub Release and APT repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash packaging/publish-release.sh assets "$VERSION" "$GITHUB_RUN_NUMBER"
 
   snapshots:
     concurrency:
@@ -112,7 +166,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.ref_name }}
       - name: Refresh release information for desktop tools
