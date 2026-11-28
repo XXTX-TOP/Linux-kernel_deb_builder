@@ -5,7 +5,7 @@
 ## 运行构建
 
 - **立即构建**　在 Actions 中打开 **Build kernel deb packages → Run workflow**，选择 `stable` 后运行。需要测试主线时选 `mainline`（可能是 RC），需要最新长期维护系列时选 `longterm`。[打开工作流](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/workflows/build.yml)
-- **自动跟进**　默认分支每天北京时间 13:30（UTC 05:30）计划检查一次。如果当前提交已有同版本、仍可下载的产物，就跳过编译。手动运行始终重新构建。推送构建脚本、内核配置或工作流的修改也会触发构建。
+- **自动跟进**　默认分支每天北京时间 13:30（UTC 05:30）计划检查一次。如果本分支已有同版本、同构建配置且仍可下载的产物，就跳过编译。手动运行始终重新构建。推送构建脚本、内核配置或工作流的修改也会触发构建。
 - **下载**　在成功运行的 **Artifacts** 区域下载 `linux-<上游版本>-amd64`。解压后可找到内核镜像 `linux-image-…`、对应的 `linux-headers-…` 以及内核生成的其他 Debian 包。安装到目标 amd64 Debian 系统时，在解压目录执行 `sudo apt install ./linux-image-*.deb ./linux-headers-*.deb`。
 - **在 Fork 中使用**　在自己的仓库 Actions 页面启用工作流，手动运行一次即可验证。定时检查由默认分支的工作流执行。
 
@@ -23,7 +23,7 @@ python3 get-newest-version.py stable
 bash build_action.sh
 ```
 
-本地输出目录为 `artifact/<上游版本>/`。工作流每次运行时直接向 kernel.org 查询版本。仓库中的 `txt/` 文件是旧工具使用的历史快照。
+本地输出目录为 `artifact/<上游版本>/`。工作流每次运行时直接向 kernel.org 查询版本。默认分支在构建成功或确认已有产物后，同步更新 `txt/` 下的版本和源码地址，供旧版桌面工具读取。
 
 ## 其他项目文件
 

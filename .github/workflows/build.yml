@@ -35,6 +35,8 @@ jobs:
       build: ${{ steps.release.outputs.build }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - name: Resolve kernel.org release
         id: release
         env:
@@ -47,8 +49,15 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
             existing=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/artifacts" \
               -f name="linux-$version-amd64" --paginate \
-              --jq '.artifacts[] | select(.expired == false) | .workflow_run.head_sha')
-            if grep -Fxq "$GITHUB_SHA" <<< "$existing"; then build=false; fi
+              --jq '.artifacts[] | select(.expired == false) | .workflow_run | [.head_branch, .head_sha] | @tsv')
+            while IFS=$'\t' read -r branch sha; do
+              if [[ "$branch" == "$GITHUB_REF_NAME" ]] &&
+                git diff --quiet "$sha" "$GITHUB_SHA" -- .github/workflows/build.yml \
+                  build_action.sh config config_setup.sh get-newest-version.py; then
+                build=false
+                break
+              fi
+            done <<< "$existing"
           fi
           printf 'version=%s\nsource=%s\nbuild=%s\n' "$version" "$source" "$build" >> "$GITHUB_OUTPUT"
           printf 'Linux %s (%s) · build=%s\n' "$version" "$CHANNEL" "$build" >> "$GITHUB_STEP_SUMMARY"
@@ -84,3 +93,27 @@ jobs:
           path: artifact/${{ env.VERSION }}/*.deb
           if-no-files-found: error
           compression-level: 0
+
+  snapshots:
+    needs: [resolve, build]
+    if: >-
+      always() && !cancelled() && needs.resolve.result == 'success' &&
+      (needs.build.result == 'success' || needs.build.result == 'skipped') &&
+      github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Refresh release information for desktop tools
+        run: |
+          python3 get-newest-version.py --update-snapshots txt
+          if ! git diff --quiet -- txt; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add -- txt
+            git commit -m "Refresh kernel.org release information"
+            git push origin "HEAD:$GITHUB_REF_NAME"
+          fi

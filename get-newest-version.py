@@ -38,10 +38,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("channel", nargs="?", default="stable",
                         choices=["stable", "mainline", "longterm", *LEGACY_CHANNELS])
+    parser.add_argument("--update-snapshots", type=Path, metavar="DIR",
+                        help="refresh the three version/URL pairs used by the desktop tools")
     args = parser.parse_args()
     channel = LEGACY_CHANNELS.get(args.channel, args.channel)
     with urlopen(RELEASES, timeout=30) as response:
-        version, source = resolve(json.load(response), channel)
+        feed = json.load(response)
+    if args.update_snapshots:
+        snapshots = {name: resolve(feed, name) for name in LEGACY_CHANNELS.values()}
+        for name, (version, source) in snapshots.items():
+            (args.update_snapshots / f"{name}.txt").write_text(version)
+            (args.update_snapshots / f"{name}url.txt").write_text(source)
+        return
+    version, source = resolve(feed, channel)
     if args.channel in LEGACY_CHANNELS:
         # The original local installers use these two files.
         Path(f"/tmp/{channel}.txt").write_text(version)
