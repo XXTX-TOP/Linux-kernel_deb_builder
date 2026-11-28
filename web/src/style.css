@@ -11,3 +11,4 @@ main{max-width:1680px;margin:auto;padding:25px clamp(18px,2.4vw,44px) 20px;outli
 @media(max-width:460px){.side-stack{grid-template-columns:1fr}main{padding:18px 12px}.tools button span{display:none}.crumb{font-size:11px;gap:4px}.hero{min-height:146px}.hero h2{font-size:37px}.hero-body{padding:16px}.hero-label{font-size:12px}.run-main strong{max-width:40vw}.split-line{flex-wrap:wrap}.button{padding:7px 10px}.channel,.split-line,.release{padding-left:13px;padding-right:13px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 .live-job{padding:3px 8px;margin-left:12px;font-size:11px}.failed-step,.runner{display:block;overflow-wrap:anywhere}.failed-step{color:#b24436!important}.history{padding:16px 20px}.history>div{display:flex;align-items:center;gap:14px;font:12px var(--mono)}.history meter{width:min(50%,500px)}.runner{margin-top:2px;opacity:.85}
+.section-note{padding:12px 18px;color:var(--muted);font-size:13px}

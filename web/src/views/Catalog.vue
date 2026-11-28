@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed,ref,watch} from 'vue'
 import {ArrowUpRight,Download,ExternalLink,Filter,Package,Search} from '@lucide/vue'
+import {testedBuilds} from '../tested-builds'
 import {compareUpstream} from '../versions'
 import {latestRuns} from '../live'
 import {type Run,assetUrl,center,date,formatBytes,repoUrl,status,t} from '../state'
@@ -18,6 +19,7 @@ async function check(){
 const runs=computed(()=>(live.value||center.builds).filter(r=>[r.title,r.workflow,r.number,r.sha,...r.jobs.map(j=>j.name)].join(' ').toLowerCase().includes(q.value.toLowerCase()) && (result.value==='all'||(r.conclusion||r.status)===result.value) && (arch.value==='all'||r.jobs.some(j=>j.name.toLowerCase().includes(arch.value)))))
 function matches(s:string){return s.toLowerCase().includes(q.value.toLowerCase())}
 const assets=computed(()=>center.releases.flatMap(r=>r.assets.map(a=>({...a,tag:r.tag}))).filter(a=>matches(a.tag+' '+a.name)&&(arch.value==='all'||a.arch===arch.value||a.arch==='all')&&(kind.value==='all'||(kind.value==='other'?!a.name.endsWith('.deb'):a.name.startsWith(kind.value)))))
+const tested=computed(()=>testedBuilds(center.builds).filter(row=>(arch.value==='all'||row.arch===arch.value)&&matches([row.version,row.arch,row.profile,row.run.number].join(' '))))
 const releases=computed(()=>center.releases.filter(r=>matches(r.tag)))
 const installed=ref('')
 const official=computed(()=>center.versions.find(v=>v.latest_stable)?.version)
@@ -40,4 +42,8 @@ const difference=computed(()=>{const a=center.releases.find(r=>r.tag===chosen.va
 <section v-if="section==='actions' && center.statistics[0]?.architectures?.length" class="panel"><div class="panel-head"><h2>{{t('原生架构统计','Native runner statistics')}}</h2></div><div class="table-wrap"><table><thead><tr><th>{{t('架构','Architecture')}}</th><th>{{t('编译作业','Compile jobs')}}</th><th>{{t('通过 / 失败','Passed / failed')}}</th><th>{{t('中位耗时','Median duration')}}</th></tr></thead><tbody><tr v-for="a in center.statistics[0].architectures" :key="a.arch"><td>{{a.arch}}</td><td>{{a.jobs}}</td><td>{{a.success}} / {{a.failed}}</td><td>{{a.median_seconds===null?'—':(a.median_seconds/60).toFixed(1)+' min'}}</td></tr></tbody></table></div></section>
 <section v-if="section==='downloads' && center.statistics[0]?.download_history?.length" class="panel"><div class="panel-head"><h2>{{t('累计下载记录','Cumulative download history')}}</h2></div><div class="history"><div v-for="p in center.statistics[0].download_history" :key="p.date"><time>{{p.date}}</time><meter min="0" :max="Math.max(1,...center.statistics[0].download_history.map(x=>x.downloads))" :value="p.downloads"></meter><b>{{p.downloads}}</b></div></div></section>
 <section v-if="section==='releases'" class="panel"><div class="panel-head"><h2>{{t('检查本机内核版本','Check your running kernel')}}</h2></div><div class="toolbar"><label class="field"><span>{{t('当前 uname -r 输出','Current uname -r output')}}</span><input v-model="installed" placeholder="6.12.119-arm64" spellcheck="false"></label><p v-if="installed" role="status">{{!official?t('上游快照暂不可用','Upstream snapshot unavailable'):comparison===undefined?t('请输入完整内核版本','Enter a valid kernel version'):comparison===0?t('已与上游稳定版一致','Matches upstream stable'):comparison<0?t('上游有更新','A newer upstream release exists'):t('当前版本高于上游稳定版','Your upstream version is newer')}} · {{official}} </p></div><p class="empty">{{t('比较上游版本号。发行版自行回移的补丁请查阅其更新公告。','Compares upstream versions. Check your distribution advisories for backported fixes.')}}</p></section>
+<section v-if="section==='downloads'||section==='releases'" class="panel"><div class="panel-head"><h2>{{t('已验证的测试构建','Validated test builds')}}</h2></div>
+<p class="section-note">{{t('下列 Actions 产物已通过对应架构的验证。下载需登录 GitHub，文件保留期见运行记录。','These Actions artifacts passed native validation. Sign in to GitHub to download them before expiry.')}}</p>
+<div v-if="tested.length" class="table-wrap"><table><thead><tr><th>Linux</th><th>{{t('架构','Arch')}}</th><th>{{t('配置','Profile')}}</th><th>{{t('验证记录','Evidence')}}</th><th>{{t('下载 ZIP','Download ZIP')}}</th></tr></thead><tbody><tr v-for="row in tested" :key="row.asset.url"><td>{{row.version}}</td><td>{{row.arch}}</td><td>{{row.profile}}</td><td><a :href="assetUrl(row.job.url)">#{{row.run.number}} ↗</a></td><td><a :href="assetUrl(row.asset.url)"><Download :size="13"/> {{formatBytes(row.asset.size)}}</a></td></tr></tbody></table></div>
+<p v-else class="empty">{{t('暂无可下载的匹配测试产物。','No matching validated artifacts are available.')}}</p></section>
 </template>

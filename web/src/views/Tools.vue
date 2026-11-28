@@ -30,6 +30,17 @@ const sectionTitles: Record<string, [string, string]> = {
 }
 const searchHint = () => t('搜索配置项或值', 'Search symbols or values')
 
+const hardwareId = ref('')
+const hardwareConfigs = computed(() => center.configs.filter(c => c.scope === 'complete' && c.source_kind !== 'repository'))
+const hardware = computed(() => hardwareConfigs.value.find(c => c.id === hardwareId.value) || hardwareConfigs.value[0])
+const drivers = ['CONFIG_VIRTIO_NET', 'CONFIG_VIRTIO_BLK', 'CONFIG_BLK_DEV_NVME', 'CONFIG_SATA_AHCI', 'CONFIG_USB_XHCI_HCD', 'CONFIG_DRM_AMDGPU', 'CONFIG_DRM_I915', 'CONFIG_KVM', 'CONFIG_VFIO']
+function driverValue(value?:string) {
+  if(value==='y')return t('内置','Built in')
+  if(value==='m')return t('模块','Module')
+  if(value==='n')return t('关闭','Disabled')
+  return value || t('未列出','Unlisted')
+}
+
 const local = ref<Config[]>([])
 const configs = computed(() => [...local.value, ...publishedConfigs.value])
 const aId = ref(''), bId = ref(''), search = ref(''), filter = ref('diff'), page = ref(1)
@@ -268,6 +279,13 @@ const communityLinks = computed(() => [
       <div class="panel-head"><h2>{{ t('实测编译记录','Measured builds') }}</h2></div>
       <div class="table-wrap"><table><thead><tr><th>Linux</th><th>{{t('架构 / 配置','Arch / profile')}}</th><th>{{t('耗时','Time')}}</th><th>{{t('并行数','Jobs')}}</th><th>ccache</th><th>{{t('镜像 + 头文件','Image + headers')}}</th></tr></thead>
       <tbody><tr v-for="r in center.statistics[0].compile_records" :key="r.url+r.arch"><td><a :href="safe(r.url)">{{r.version}} ↗</a></td><td>{{r.arch}} / {{r.profile}}</td><td>{{r.compile_seconds}} s</td><td>{{r.parallel_jobs}}</td><td>{{r.ccache_hit_percent==null?'—':r.ccache_hit_percent+'%'}}</td><td>{{r.package_bytes==null?'—':(r.package_bytes/1048576).toFixed(2)+' MiB'}}</td></tr></tbody></table></div>
+    </section>
+    <section v-if="section==='compatibility'" class="panel">
+      <div class="panel-head"><h2>{{t('内核驱动配置','Kernel driver configuration')}}</h2></div>
+      <p class="muted">{{t('从实际构建的完整 .config 读取。具体显卡、网卡和开发板的运行兼容性需要实机验证。','Read from the final build configuration. Individual boards and devices require hardware testing.')}}</p>
+      <template v-if="hardware"><label class="field">{{t('选择已构建内核','Select a built kernel')}}<select :value="hardware.id" @change="hardwareId=($event.target as HTMLSelectElement).value"><option v-for="c in hardwareConfigs" :key="c.id" :value="c.id">{{c.version}} · {{c.arch}} · {{c.profile}}</option></select></label>
+      <div class="table-wrap"><table><tbody><tr v-for="symbol in drivers" :key="symbol"><td><code>{{symbol}}</code></td><td>{{driverValue(hardware.values[symbol])}}</td></tr></tbody></table></div>
+      <a class="source" :href="safe(hardware.url)">{{t('完整配置来源','Full configuration source')}} ↗</a></template><p v-else class="empty">{{t('等待已验证的完整配置','Awaiting a verified build configuration')}}</p>
     </section>
   </div>
 </template>
