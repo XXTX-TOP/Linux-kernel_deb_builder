@@ -1,47 +1,58 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
+"""Resolve a kernel.org release and its matching source archive."""
 
+import argparse
+import json
+import re
 import sys
-import pyquery
-mainVersion = int(sys.argv[1])
-programVersionList = pyquery.PyQuery(url=f"https://www.kernel.org/")
-#release = pyquery.PyQuery()
-temp = 0
-newestVersion = "0.0.0"
-newestUrl = ""
-for i in programVersionList(f"#releases tr :nth-child(2)").items():
-    version = i("td strong").text()
-    if temp == mainVersion:
-        #print(version)
-        newestVersion = version
-        break
-    temp += 1
+from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.request import urlopen
 
-temp = 0
-for i in programVersionList(f"#releases tr :nth-child(4)").items():
-    url = i("td a").attr.href
-    if temp == mainVersion:
-        newestUrl = url
-        break
-    temp += 1
+RELEASES = "https://www.kernel.org/releases.json"
+LEGACY_CHANNELS = {"0": "mainline", "1": "stable", "2": "longterm"}
 
 
-print(f"Version:{newestVersion}")
-print(f"Url:{newestUrl}")
+def resolve(feed, channel):
+    releases = [r for r in feed["releases"] if not r.get("iseol")]
+    if channel == "stable":
+        version = feed["latest_stable"]["version"]
+        candidates = [r for r in releases if r["version"] == version]
+    else:
+        candidates = [r for r in releases if r["moniker"] == channel]
+        if channel == "longterm":
+            candidates.sort(key=lambda r: tuple(map(int, r["version"].split("."))), reverse=True)
+    if not candidates:
+        raise ValueError(f"No current {channel} release in {RELEASES}")
+    version, source = candidates[0]["version"], candidates[0]["source"]
+    if not re.fullmatch(r"\d+\.\d+(?:\.\d+)?(?:-rc\d+)?", version):
+        raise ValueError(f"Unexpected kernel version: {version!r}")
+    url = urlsplit(source)
+    if (url.scheme != "https" or url.hostname not in {"cdn.kernel.org", "www.kernel.org", "git.kernel.org"}
+            or not url.path.endswith((f"/linux-{version}.tar.xz", f"/linux-{version}.tar.gz"))):
+        raise ValueError(f"Unexpected source archive for Linux {version}: {source!r}")
+    return version, source
 
 
-if mainVersion == 0: # mainline 
-    with open("/tmp/mainline.txt", "w") as file:
-        file.write(newestVersion)
-    with open("/tmp/mainlineurl.txt", "w") as file:
-        file.write(newestUrl)
-elif mainVersion == 1: # stable
-    with open("/tmp/stable.txt", "w") as file:
-        file.write(newestVersion)
-    with open("/tmp/stableurl.txt", "w") as file:
-        file.write(newestUrl)
-elif mainVersion == 2: # longterm
-    with open("/tmp/longterm.txt", "w") as file:
-        file.write(newestVersion)
-    with open("/tmp/longtermurl.txt", "w") as file:
-        file.write(newestUrl)
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("channel", nargs="?", default="stable",
+                        choices=["stable", "mainline", "longterm", *LEGACY_CHANNELS])
+    args = parser.parse_args()
+    channel = LEGACY_CHANNELS.get(args.channel, args.channel)
+    with urlopen(RELEASES, timeout=30) as response:
+        version, source = resolve(json.load(response), channel)
+    if args.channel in LEGACY_CHANNELS:
+        # The original local installers use these two files.
+        Path(f"/tmp/{channel}.txt").write_text(version)
+        Path(f"/tmp/{channel}url.txt").write_text(source)
+        print(f"Version:{version}\nUrl:{source}")
+    else:
+        print(version, source, sep="\t")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        sys.exit(f"Could not resolve kernel release: {exc}")

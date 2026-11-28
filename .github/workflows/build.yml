@@ -1,64 +1,86 @@
 name: Build kernel deb packages
-on: 
+
+on:
   push:
+    paths:
+      - .github/workflows/build.yml
+      - build_action.sh
+      - config
+      - config_setup.sh
+      - get-newest-version.py
   schedule:
-    # * is a special character in YAML so you have to quote this string
-    - cron:  '30 5 1 * *'
+    - cron: '30 5 * * *'
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Kernel.org release channel
+        type: choice
+        options: [stable, mainline, longterm]
+        default: stable
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: kernel-${{ github.ref }}-${{ inputs.channel || 'stable' }}
+  cancel-in-progress: false
 
 jobs:
-  build:
-    name: Build kernel
-    runs-on: ubuntu-latest
+  resolve:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      source: ${{ steps.release.outputs.source }}
+      build: ${{ steps.release.outputs.build }}
     steps:
-      - name: Maximize build space
-        uses: easimon/maximize-build-space@master
+      - uses: actions/checkout@v6
+      - name: Resolve kernel.org release
+        id: release
+        env:
+          CHANNEL: ${{ inputs.channel || 'stable' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          release=$(python3 get-newest-version.py "$CHANNEL")
+          IFS=$'\t' read -r version source <<< "$release"
+          build=true
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            existing=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/artifacts" \
+              -f name="linux-$version-amd64" --paginate \
+              --jq '.artifacts[] | select(.expired == false) | .workflow_run.head_sha')
+            if grep -Fxq "$GITHUB_SHA" <<< "$existing"; then build=false; fi
+          fi
+          printf 'version=%s\nsource=%s\nbuild=%s\n' "$version" "$source" "$build" >> "$GITHUB_OUTPUT"
+          printf 'Linux %s (%s) · build=%s\n' "$version" "$CHANNEL" "$build" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs: resolve
+    if: needs.resolve.outputs.build == 'true'
+    name: Build Linux ${{ needs.resolve.outputs.version }} (amd64)
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.resolve.outputs.version }}
+      SOURCE: ${{ needs.resolve.outputs.source }}
+    steps:
+      - name: Prepare build space
+        uses: easimon/maximize-build-space@c28619d8999a147d5e09c1199f84ff6af6ad5794
         with:
-          # 这个值是保留给系统的空间大小，之前设置太小，总会在安装依赖或者编译过程中报设备空间不足的错误而导致编译失败
-          root-reserve-mb: 4096
-          swap-size-mb: 512
+          root-reserve-mb: 6144
           remove-dotnet: 'true'
           remove-android: 'true'
-
-      - name: Checkout
-        uses: actions/checkout@main
-      - uses: actions/setup-node@v3
-        with:
-          node-version: '20'
-      - name: install dep
+      - uses: actions/checkout@v6
+      - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y curl jq gpg python3-pyquery wget xz-utils make gcc flex bison dpkg-dev bc rsync kmod cpio libssl-dev git lsb vim libelf-dev neofetch python3-pip python3-tk debhelper zstd dpkg-sig mmdebstrap qemu-user-static usrmerge binfmt-support systemd-container
-
-      - name: Build
-        run: bash build_action.sh
-
-
-      - name: Artifact
-        uses: actions/upload-artifact@v3
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential cpio debhelper dpkg-dev fakeroot flex \
+            gcc-x86-64-linux-gnu kmod libdw-dev libelf-dev libssl-dev \
+            lz4 openssl python3 rsync xz-utils zstd
+      - name: Build and check Debian packages
+        run: bash build_action.sh "$VERSION" "$SOURCE"
+      - uses: actions/upload-artifact@v7
         with:
-          name: artifact
-          path: ${{ github.workspace }}/artifact/
-          
-      - name: Compare files
-        id: compare
-        run: |
-          cmp --silent txt/longterm.txt /tmp/longterm.txt && cmp --silent txt/mainline.txt /tmp/mainline.txt && cmp --silent txt/stable.txt /tmp/stable.txt && echo "skip=true" >> $GITHUB_OUTPUT || echo "skip=false" >> $GITHUB_OUTPUT
-      - name: Commit and Push Changes
-        env:
-          GITHUB_TOKEN: ${{ secrets.TOKEN }}
-        if: ${{ steps.compare.outputs.skip != 'true' }}
-        run: |
-          git config user.name "XXTXTOP"
-          git config user.email "xxtxtop@gmail.com"
-          ls -al
-          pwd
-          cp /tmp/mainline.txt  txt/mainline.txt
-          cp /tmp/mainlineurl.txt txt/mainlineurl.txt
-          cp /tmp/stable.txt txt/stable.txt 
-          cp /tmp/stableurl.txt txt/stableurl.txt
-          cp /tmp/longterm.txt txt/longterm.txt
-          cp /tmp/longtermurl.txt txt/longtermurl.txt 
-          git pull
-          git add txt/
-          git commit -m "Create file with kernel version"
-          git push
+          name: linux-${{ env.VERSION }}-amd64
+          path: artifact/${{ env.VERSION }}/*.deb
+          if-no-files-found: error
+          compression-level: 0
