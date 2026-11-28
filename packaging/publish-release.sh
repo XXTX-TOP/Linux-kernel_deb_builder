@@ -22,4 +22,11 @@ else
     gh release create "$tag" --target "$GITHUB_SHA" --draft --title "Linux Kernel $version · r$revision" --notes-file "$notes"
 fi
 gh release upload "$tag" "$assets"/* --clobber
-gh release edit "$tag" --draft=false --latest --notes-file "$notes"
+latest=true
+previous=$(gh release list --exclude-drafts --exclude-pre-releases --limit 100 \
+    --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
+if [[ "$previous" =~ ^kernel-v([0-9.]+)-r([0-9]+)$ ]] &&
+   dpkg --compare-versions "$version-$revision" lt "${BASH_REMATCH[1]}-${BASH_REMATCH[2]}"; then
+    latest=false
+fi
+gh release edit "$tag" --draft=false "--latest=$latest" --notes-file "$notes"

@@ -4,6 +4,10 @@ on:
   push:
     paths:
       - .github/workflows/build.yml
+      - .github/workflows/kernel.yml
+      - .github/actions/**
+      - configs/**
+      - docs/xkernel.md
       - build_action.sh
       - config
       - config-x/arm64/desktop.config
@@ -20,7 +24,7 @@ on:
       channel:
         description: Kernel.org release channel
         type: choice
-        options: [stable, mainline, longterm]
+        options: [stable, mainline, longterm, exact]
         default: stable
       architecture:
         description: Native build targets
@@ -28,107 +32,56 @@ on:
         options: [all, amd64, arm64]
         default: all
 
+      version: {description: 'Exact stable version (for exact only)', type: string}
+      lts_series: {description: 'LTS series, for example 6.12 (longterm only)', type: string}
+      profile: {description: Kernel configuration, type: choice, options: [generic, minimal], default: generic}
+      compiler: {description: Toolchain, type: choice, options: [gcc, clang], default: gcc}
+      config_path: {description: Optional tracked full config for a single architecture, type: string}
+      cache: {description: Use compiler and source caches, type: boolean, default: true}
+      boot_test: {description: Run QEMU boot verification, type: boolean, default: true}
+      publish: {description: Publish tested standard stable builds, type: boolean, default: false}
+
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: signed-distribution-${{ github.ref }}-${{ inputs.channel || 'stable' }}
+  group: kernel-platform-${{ github.ref }}-${{ inputs.channel || 'stable' }}-${{ inputs.profile || 'generic' }}-${{ inputs.architecture || 'all' }}
   cancel-in-progress: false
 
 jobs:
-  resolve:
-    runs-on: ubuntu-24.04
-    outputs:
-      version: ${{ steps.release.outputs.version }}
-      source: ${{ steps.release.outputs.source }}
-      matrix: ${{ steps.release.outputs.matrix }}
-      build: ${{ steps.release.outputs.build }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          fetch-depth: 0
-      - name: Run unit tests
-        run: python3 -m unittest discover -s tests
-      - name: Resolve kernel.org release
-        id: release
-        env:
-          CHANNEL: ${{ inputs.channel || 'stable' }}
-          TARGET: ${{ inputs.architecture || 'all' }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          release=$(python3 get-newest-version.py "$CHANNEL")
-          IFS=$'\t' read -r version source <<< "$release"
-          flags=()
-          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then flags+=(--skip-existing); fi
-          matrix=$(python3 scripts/plan-builds.py "$version" "$TARGET" "${flags[@]}")
-          build=$(jq '.include | length > 0' <<< "$matrix")
-          printf 'version=%s\nsource=%s\nmatrix=%s\nbuild=%s\n' \
-            "$version" "$source" "$matrix" "$build" >> "$GITHUB_OUTPUT"
-          targets=$(jq -r '[.include[].arch] | join(", ")' <<< "$matrix")
-          printf 'Linux %s (%s) · %s\n' "$version" "$CHANNEL" "${targets:-signed release up to date}" >> "$GITHUB_STEP_SUMMARY"
-
-  build:
-    needs: resolve
-    if: needs.resolve.outputs.build == 'true'
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.resolve.outputs.matrix) }}
-    name: Build Linux ${{ needs.resolve.outputs.version }} (${{ matrix.arch }})
-    runs-on: ${{ matrix.runner }}
-    env:
-      VERSION: ${{ needs.resolve.outputs.version }}
-      SOURCE: ${{ needs.resolve.outputs.source }}
-      BOOT_TEST: 1
-      EXPECTED_ARCH: ${{ matrix.arch }}
-    steps:
-      - name: Free hosted runner space for the kernel build
-        run: |
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet
-          df -h "$GITHUB_WORKSPACE"
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - name: Install build dependencies
-        run: |
-          triplet=$(dpkg-architecture -qDEB_HOST_GNU_TYPE)
-          case "$EXPECTED_ARCH" in amd64) qemu=qemu-system-x86 ;; arm64) qemu=qemu-system-arm ;; esac
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            bc bison build-essential cpio debhelper dpkg-dev fakeroot flex \
-            "gcc-${triplet//_/-}" kmod libdw-dev libelf-dev libssl-dev \
-            lz4 openssl python3 rsync xz-utils zstd jq gpg "$qemu"
-      - name: Build and check Debian packages
-        id: packages
-        run: bash build_action.sh "$VERSION" "$SOURCE"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: linux-${{ env.VERSION }}-${{ matrix.arch }}
-          path: ${{ steps.packages.outputs.directory }}
-          if-no-files-found: error
-          compression-level: 0
-
-      - name: Upload failure diagnostics
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: diagnostics-${{ env.VERSION }}-${{ matrix.arch }}
-          path: diagnostics/
-          include-hidden-files: true
-          if-no-files-found: ignore
-          retention-days: 7
+  kernel:
+    uses: ./.github/workflows/kernel.yml
+    with:
+      channel: ${{ inputs.channel || 'stable' }}
+      version: ${{ inputs.version || '' }}
+      lts_series: ${{ inputs.lts_series || '' }}
+      architecture: ${{ inputs.architecture || 'all' }}
+      profile: ${{ inputs.profile || 'generic' }}
+      config_path: ${{ inputs.config_path || '' }}
+      compiler: ${{ inputs.compiler || 'gcc' }}
+      boot_test: ${{ github.event_name != 'workflow_dispatch' || inputs.boot_test }}
+      cache: ${{ github.event_name != 'workflow_dispatch' || inputs.cache }}
+      incremental: ${{ github.ref_name == github.event.repository.default_branch && github.event_name != 'workflow_dispatch' }}
+      before: ${{ github.event.before || '' }}
 
   publish:
-    needs: [resolve, build]
+    needs: kernel
     if: >-
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
       (inputs.channel || 'stable') == 'stable' &&
-      fromJSON(needs.resolve.outputs.matrix).include[1].arch != null
+      needs.kernel.outputs.full == 'true' &&
+      (inputs.profile || 'generic') == 'generic' && (inputs.compiler || 'gcc') == 'gcc' &&
+      !inputs.config_path && (github.event_name != 'workflow_dispatch' || (inputs.boot_test && inputs.publish))
     runs-on: ubuntu-24.04
     environment: kernel-release
     permissions:
       contents: write
       actions: read
+      id-token: write
+      attestations: write
     env:
-      VERSION: ${{ needs.resolve.outputs.version }}
+      VERSION: ${{ needs.kernel.outputs.version }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -148,6 +101,10 @@ jobs:
         run: bash packaging/sign-release.sh assets keys/release.asc
       - name: Verify APT indexes for both architectures
         run: bash packaging/test-apt.sh assets "$VERSION-$GITHUB_RUN_NUMBER"
+      - name: Attest Debian package provenance
+        uses: actions/attest-build-provenance@8beda2b7ed98355c0e97c0a63bec38ae472e66c4 # v4
+        with:
+          subject-path: 'assets/*.deb'
       - name: Publish signed GitHub Release and APT repository
         env:
           GH_TOKEN: ${{ github.token }}
@@ -157,10 +114,9 @@ jobs:
     concurrency:
       group: release-snapshots-${{ github.ref }}
       cancel-in-progress: false
-    needs: [resolve, build]
+    needs: kernel
     if: >-
-      always() && !cancelled() && needs.resolve.result == 'success' &&
-      (needs.build.result == 'success' || needs.build.result == 'skipped') &&
+      needs.kernel.result == 'success' &&
       github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-24.04
     permissions:

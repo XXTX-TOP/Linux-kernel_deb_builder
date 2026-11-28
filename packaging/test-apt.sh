@@ -18,8 +18,10 @@ for arch in amd64 arm64; do
     # Kernel image packages also depend on host distribution packages (e.g. kmod).
     # Verify the repository supplies both exact dependencies of the metapackage.
     depends=$(apt-cache "${opts[@]}" show "linux-xxtxtop-desktop:$arch=$version" | sed -n 's/^Depends: //p')
+    apt-cache "${opts[@]}" show "xkernel=$version" | grep -Fx "Architecture: all"
     for prefix in linux-image linux-headers; do
         name=$(grep -oE "$prefix-[^ ,()]+" <<< "$depends")
-        apt-cache "${opts[@]}" show "$name:$arch=$version" | grep -Fx "Architecture: $arch"
+        pkg_version=$(sed -nE "s/.*$name \(= ([^)]+)\).*/\1/p" <<< "$depends")
+        apt-cache "${opts[@]}" show "$name:$arch=$pkg_version" | grep -Fx "Architecture: $arch"
     done
 done

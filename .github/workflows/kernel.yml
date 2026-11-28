@@ -1,0 +1,195 @@
+name: Reusable native kernel build
+on:
+  workflow_call:
+    inputs:
+      channel: {type: string, default: stable}
+      version: {type: string, default: ''}
+      lts_series: {type: string, default: ''}
+      architecture: {type: string, default: all}
+      profile: {type: string, default: generic}
+      compiler: {type: string, default: gcc}
+      config_path: {type: string, default: ''}
+      cache: {type: boolean, default: true}
+      boot_test: {type: boolean, default: true}
+      incremental: {type: boolean, default: false}
+      before: {type: string, default: ''}
+    outputs:
+      version: {value: '${{ jobs.resolve.outputs.version }}'}
+      full: {value: '${{ jobs.resolve.outputs.full }}'}
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      source: ${{ steps.plan.outputs.source }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      build: ${{ steps.plan.outputs.build }}
+      full: ${{ steps.plan.outputs.full }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: ${{ fromJSON(toJSON(job)).workflow_repository }}
+          ref: ${{ fromJSON(toJSON(job)).workflow_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests
+      - name: Resolve version and architectures
+        id: plan
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          EXACT: ${{ inputs.version }}
+          SERIES: ${{ inputs.lts_series }}
+          TARGET: ${{ inputs.architecture }}
+          PROFILE: ${{ inputs.profile }}
+          COMPILER: ${{ inputs.compiler }}
+          BEFORE: ${{ inputs.before }}
+          CONFIG_PATH: ${{ inputs.config_path }}
+          INCREMENTAL: ${{ inputs.incremental }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$PROFILE" == generic || "$PROFILE" == minimal ]]
+          [[ "$COMPILER" == gcc || "$COMPILER" == clang ]]
+          if [[ -n "$CONFIG_PATH" && ( "$TARGET" == all || "$PROFILE" != generic ) ]]; then
+            echo "A custom configuration must target one architecture and the generic profile" >&2
+            exit 2
+          fi
+          params=("$CHANNEL")
+          if [[ -n "$EXACT" ]]; then params+=(--version "$EXACT"); fi
+          if [[ -n "$SERIES" ]]; then params+=(--lts-series "$SERIES"); fi
+          release=$(python3 get-newest-version.py "${params[@]}")
+          IFS=$'\t' read -r version source <<< "$release"
+          opts=()
+          if [[ "$INCREMENTAL" == true ]]; then opts+=(--incremental); fi
+          if [[ -n "$BEFORE" ]]; then opts+=(--before "$BEFORE"); fi
+          matrix=$(python3 scripts/plan-builds.py "$version" "$TARGET" "${opts[@]}")
+          count=$(jq '.include | length' <<< "$matrix")
+          printf 'version=%s\nsource=%s\nmatrix=%s\nbuild=%s\nfull=%s\n' "$version" "$source" "$matrix" \
+            "$([[ $count -gt 0 ]] && echo true || echo false)" "$([[ $count == 2 ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          printf 'Linux %s · %s · %s · %s targets\n' "$version" "$CHANNEL" "$PROFILE" "$count" >> "$GITHUB_STEP_SUMMARY"
+
+  compile:
+    needs: resolve
+    if: needs.resolve.outputs.build == 'true'
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.resolve.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    name: Compile ${{ needs.resolve.outputs.version }} · ${{ matrix.arch }}
+    env:
+      VERSION: ${{ needs.resolve.outputs.version }}
+      SOURCE: ${{ needs.resolve.outputs.source }}
+      EXPECTED_ARCH: ${{ matrix.arch }}
+      PROFILE: ${{ inputs.profile }}
+      COMPILER: ${{ inputs.compiler }}
+      CONFIG_PATH: ${{ inputs.config_path }}
+      USE_CCACHE: ${{ inputs.cache }}
+      SOURCE_CACHE: ${{ github.workspace }}/.kernel-cache/source
+      CCACHE_DIR: ${{ github.workspace }}/.kernel-cache/objects
+      DEFER_VALIDATION: 'true'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: ${{ fromJSON(toJSON(job)).workflow_repository }}
+          ref: ${{ fromJSON(toJSON(job)).workflow_sha }}
+          persist-credentials: false
+      - name: Prepare native toolchain
+        if: matrix.reuse == ''
+        uses: ./.github/actions/setup-kernel
+        with:
+          compiler: ${{ inputs.compiler }}
+      - name: Restore upstream archive
+        if: inputs.cache && matrix.reuse == '' && endsWith(env.SOURCE, '.xz')
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: .kernel-cache/source
+          key: kernel-source-v1-${{ env.VERSION }}
+      - name: Restore compiler cache
+        if: inputs.cache && matrix.reuse == ''
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: .kernel-cache/objects
+          key: ccache-v1-${{ matrix.arch }}-${{ inputs.compiler }}-${{ inputs.profile }}-${{ env.VERSION }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-v1-${{ matrix.arch }}-${{ inputs.compiler }}-${{ inputs.profile }}-${{ env.VERSION }}-
+            ccache-v1-${{ matrix.arch }}-${{ inputs.compiler }}-${{ inputs.profile }}-
+      - name: Build Debian packages
+        if: matrix.reuse == ''
+        id: packages
+        run: bash build_action.sh "$VERSION" "$SOURCE"
+      - name: Recover unchanged architecture from signed release
+        if: matrix.reuse != ''
+        env:
+          TAG: ${{ matrix.reuse }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/reuse-release.sh "$TAG" "$EXPECTED_ARCH" recovered
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: raw-linux-${{ env.VERSION }}-${{ matrix.arch }}-${{ inputs.profile }}
+          path: ${{ steps.packages.outputs.directory || 'recovered' }}
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+          overwrite: true
+      - name: Preserve packaging diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: diagnostics-${{ env.VERSION }}-${{ matrix.arch }}-${{ inputs.profile }}
+          path: diagnostics/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
+
+  validate:
+    needs: [resolve, compile]
+    if: ${{ !cancelled() && needs.resolve.outputs.build == 'true' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.resolve.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    name: Validate ${{ needs.resolve.outputs.version }} · ${{ matrix.arch }}
+    env:
+      VERSION: ${{ needs.resolve.outputs.version }}
+      PROFILE: ${{ inputs.profile }}
+      TEST_BOOT: ${{ inputs.boot_test }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: ${{ fromJSON(toJSON(job)).workflow_repository }}
+          ref: ${{ fromJSON(toJSON(job)).workflow_sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: raw-linux-${{ env.VERSION }}-${{ matrix.arch }}-${{ inputs.profile }}
+          path: bundle
+      - name: Install boot test dependencies
+        if: inputs.boot_test
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          case "$ARCH" in amd64) qemu=qemu-system-x86 ;; arm64) qemu=qemu-system-arm ;; esac
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends "$qemu" fakeroot cpio
+      - name: Verify packages, boot and install in both distributions
+        run: bash scripts/validate-kernel.sh bundle
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: linux-${{ env.VERSION }}-${{ matrix.arch }}${{ inputs.profile == 'minimal' && '-minimal' || '' }}
+          path: bundle/
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+      - name: Preserve validation logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: validation-${{ env.VERSION }}-${{ matrix.arch }}-${{ inputs.profile }}
+          path: bundle/*.log
+          if-no-files-found: ignore
+          overwrite: true

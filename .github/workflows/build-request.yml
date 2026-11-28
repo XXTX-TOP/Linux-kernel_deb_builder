@@ -1,0 +1,88 @@
+name: Approved kernel build request
+
+on:
+  issues:
+    types: [labeled]
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  authorize:
+    if: >-
+      !github.event.issue.pull_request &&
+      github.event.issue.state == 'open' &&
+      ((github.event_name == 'issue_comment' && github.event.comment.body == '/xkernel approve') ||
+      (github.event_name == 'issues' && github.event.label.name == 'build-approved'))
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      architecture: ${{ steps.request.outputs.architecture }}
+      profile: ${{ steps.request.outputs.profile }}
+      channel: ${{ steps.request.outputs.channel }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Verify current collaborator permission and validate approved fields
+        id: request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVER: ${{ github.event.sender.login }}
+          TRIGGER: ${{ github.triggering_actor }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$APPROVER/permission" --jq .permission)
+          if [[ "$APPROVER" != "$TRIGGER" ]]; then
+            rerun_permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$TRIGGER/permission" --jq .permission)
+            [[ "$rerun_permission" =~ ^(admin|maintain|write)$ ]]
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" > "$RUNNER_TEMP/current-issue.json"
+          python3 scripts/build-request.py "$GITHUB_EVENT_PATH" "$RUNNER_TEMP/current-issue.json" \
+            "$permission" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: authorize
+    concurrency:
+      group: issue-kernel-build-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/kernel.yml
+    with:
+      channel: ${{ needs.authorize.outputs.channel }}
+      architecture: ${{ needs.authorize.outputs.architecture }}
+      profile: ${{ needs.authorize.outputs.profile }}
+
+  finish:
+    needs: [authorize, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ISSUE: ${{ github.event.issue.number }}
+      ARCH: ${{ needs.authorize.outputs.architecture }}
+      PROFILE: ${{ needs.authorize.outputs.profile }}
+      CHANNEL: ${{ needs.authorize.outputs.channel }}
+    steps:
+      - name: Reply with the tested artifacts and close the completed request
+        run: |
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          printf '构建及测试成功（%s / %s / %s）。在[本次 Actions 运行](%s)的 Artifacts 区域下载。\n' \
+            "$ARCH" "$PROFILE" "$CHANNEL" "$url" > "$RUNNER_TEMP/reply.md"
+          gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/reply.md"
+          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" > "$RUNNER_TEMP/final-issue.json"
+          if [[ "$GITHUB_EVENT_NAME" == issues ]] &&
+              ! jq -e 'any(.labels[]; .name == "build-approved")' "$RUNNER_TEMP/final-issue.json" >/dev/null; then
+            exit 0
+          fi
+          current=$(jq -r .body "$RUNNER_TEMP/final-issue.json")
+          approved=$(jq -r .issue.body "$GITHUB_EVENT_PATH")
+          if [[ "$current" == "$approved" ]]; then
+            gh issue close "$ISSUE" --repo "$GITHUB_REPOSITORY" --reason completed
+          fi

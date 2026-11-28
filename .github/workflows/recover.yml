@@ -1,0 +1,59 @@
+name: Recover and verify Debian packages
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Source build.yml run ID on the default branch
+        required: true
+        type: string
+      version:
+        description: Upstream kernel version
+        required: true
+        type: string
+      architecture:
+        description: Architecture of the source artifact
+        type: choice
+        options: [amd64, arm64]
+      profile:
+        description: Profile of the source artifact
+        type: choice
+        options: [generic, minimal]
+      source:
+        description: Use raw packages or recover from diagnostics
+        type: choice
+        options: [raw, diagnostics]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  recover:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ${{ inputs.architecture == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install recovery tools
+        env:
+          ARCH: ${{ inputs.architecture }}
+        run: |
+          if [[ "$ARCH" == arm64 ]]; then qemu=qemu-system-arm; else qemu=qemu-system-x86; fi
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends "$qemu" build-essential cpio fakeroot jq zstd
+      - name: Verify source, recover packages and rerun checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+          VERSION: ${{ inputs.version }}
+          ARCH: ${{ inputs.architecture }}
+          PROFILE: ${{ inputs.profile }}
+          SOURCE: ${{ inputs.source }}
+        run: bash scripts/recover-packages.sh "$RUN_ID" "$VERSION" "$ARCH" "$PROFILE" "$SOURCE" recovered
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: recovered-${{ inputs.version }}-${{ inputs.architecture }}-${{ inputs.profile }}
+          path: recovered/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

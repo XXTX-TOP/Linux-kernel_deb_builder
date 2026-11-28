@@ -18,7 +18,7 @@ sign() {
 cd "$assets"
 sign --output InRelease --clearsign Release
 sign --armor --output Release.gpg --detach-sign Release
-sha256sum -- *.deb *.json *.config *.log *.gpg Packages Packages.gz Release InRelease > SHA256SUMS
+sha256sum -- *.deb *.json *.tsv *.config *.log *.gpg Packages Packages.gz Release InRelease > SHA256SUMS
 sign --output SHA256SUMS.sig --detach-sign SHA256SUMS
 unset RELEASE_SIGNING_PASSPHRASE
 gpgv --keyring "$PWD/xxtx-linux-kernel.gpg" InRelease

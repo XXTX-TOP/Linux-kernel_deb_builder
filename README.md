@@ -2,6 +2,9 @@
 
 在 GitHub Actions 上为 **amd64 和 arm64** 并行构建上游 Linux 内核的 Debian 软件包。两个架构使用同一次 kernel.org 查询返回的版本和源码，各自在对应架构的 Ubuntu 运行器上编译。
 
+
+[下载中心](https://xxtx-top.github.io/Linux-kernel_deb_builder/) · [正式发行](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/releases) · [构建与重试](docs/github-actions.md) · [申请构建](docs/build-requests.md)
+
 ## 安装正式版
 
 正式版同时提供 GitHub Release 和签名的 APT 仓库。滚动地址跟进最新正式版，指定标签的地址保留该次发布的版本。下面的命令适用于 Debian/Ubuntu 的 amd64 和 arm64 系统。首次使用时核对本项目发布公钥的主指纹。
@@ -17,7 +20,9 @@ sudo apt update
 sudo apt install linux-xxtxtop-desktop
 ```
 
-`linux-xxtxtop-desktop` 依赖当前架构的精确版本镜像和头文件。后续可随 `apt upgrade` 更新，发行版继续管理 `linux-libc-dev`。使用 Secure Boot 的机器还需单独配置固件认可的内核签名。保留一个已知可启动的旧内核，可在启动菜单中切换回去。
+`linux-xxtxtop-desktop` 依赖当前架构的精确版本镜像和头文件。安装后可使用 `xkernel check` 检查宿主条件，或用 `xkernel status` 查看本机内核状态。[内核管理与 GRUB 回退](docs/xkernel.md)
+
+后续可随 `apt upgrade` 更新，发行版继续管理 `linux-libc-dev`。使用 Secure Boot 的机器还需单独配置固件认可的内核签名。保留一个已知可启动的旧内核，可在启动菜单中切换回去。
 
 在 [Releases](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/releases) 可下载单个包、各架构实际配置、构建信息和启动日志。固定版本的 APT 地址为 `https://github.com/XXTX-TOP/Linux-kernel_deb_builder/releases/download/<标签>/`，suite 同样填写 `./`。下载资产到同一目录后，可用 `gpgv --keyring /etc/apt/keyrings/xxtx-linux-kernel.gpg SHA256SUMS.sig SHA256SUMS` 验签，再用 `sha256sum -c SHA256SUMS` 校验文件。
 
@@ -30,8 +35,9 @@ sudo apt install linux-xxtxtop-desktop
 | 发布通道 | 选版依据 |
 | --- | --- |
 | `stable`（默认） | kernel.org 的 `latest_stable.version`，自动跟进新的主版本 |
+| `exact` | 指定历史正式版，例如 `version=6.12.30` |
 | `mainline` | 上游当前主线，可能包含 `-rc` 候选版本 |
-| `longterm` | 仍受维护的长期支持系列中版本号最高的一项 |
+| `longterm` | 可用 `lts_series` 锁定维护系列，留空取最高的受维护 LTS |
 
 版本和源码地址均来自 [kernel.org 发布数据](https://www.kernel.org/releases.json)。
 
@@ -42,30 +48,32 @@ sudo apt install linux-xxtxtop-desktop
 | `amd64` | `ubuntu-24.04` | 仓库根目录的 [config](config)，沿用项目已有桌面配置 |
 | `arm64` | `ubuntu-24.04-arm` | 所选内核的 `arm64 defconfig`，叠加 [desktop.config](config-x/arm64/desktop.config) |
 
+另可选 `minimal`，为 VirtIO 虚拟机生成精简配置。两个配置均输出实际 Kconfig 能力清单 `config-features.tsv`。[版本和配置说明](docs/build-targets.md)
+
 为 ARM 开发板定制时，先按板卡要求确认驱动、设备树及启动方式，再将所需选项写入配置片段。两个架构共用 `config_setup.sh` 的调试信息和证书设置，执行 `make olddefconfig` 补齐新版选项，再通过 `make bindeb-pkg` 打包。脚本检查内核镜像、对应头文件和软件包声明的架构。`patch.d/` 保留供参考的设备专用示例。
 
 ## 自动跟进新版
 
-默认分支计划每天北京时间 **13:30**（UTC 05:30）检查一次。工作流检查同一上游版本是否已有公开的签名发行包、两个架构的构建记录，以及构建和发布配置是否有变动。需要发布时，两个架构使用同一个 Debian 修订号重新构建。手动触发会重新编译选中的架构，推送构建代码或配置的改动会触发双架构构建。
+默认分支计划每天北京时间 **13:30**（UTC 05:30）检查一次。工作流检查同一上游版本是否已有公开的签名发行包、两个架构的构建记录，以及构建和发布配置是否有变动。单独修改一个架构配置时，可复用前次签名发行中另一架构已验证的软件包，保留其包修订号；新发行元包精确依赖各自的内核修订号。手动触发会重新编译选中的架构，推送构建代码或配置的改动会触发双架构构建。
 
 单个架构失败时，另一架构继续执行。成功产物可独立下载，在 Actions 中使用 **Re-run failed jobs** 可重试失败任务。默认分支在所需构建全部完成或已有有效产物时，更新旧版桌面工具使用的 `txt/` 版本及源码地址。Fork 后需先在自己的仓库启用 Actions。[GitHub 原生运行器说明](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
 
 ## 本地构建
 
-在 amd64 或 arm64 Ubuntu 24.04 上安装工作流中 **Install build dependencies** 列出的依赖，再从仓库根目录执行以下命令。本地脚本为当前机器的架构编译。
+在 amd64 或 arm64 Ubuntu 24.04 上安装 [.github/actions/setup-kernel/action.yml](.github/actions/setup-kernel/action.yml) 所列编译依赖，再从仓库根目录执行以下命令。本地脚本为当前机器的架构编译。
 
 ```bash
 python3 get-newest-version.py stable
 bash build_action.sh
 ```
 
-脚本在结束时打印本次输出目录 `artifact/<版本>/<架构>/build-*/`。每次本地构建使用独立目录，便于比较配置和校验值。
+脚本在结束时打印本次输出目录 `artifact/<版本>/<架构>/<配置>/build-*/`。每次本地构建使用独立目录，便于比较配置和校验值。
 
 ## 验证与发布条件
 
 构建脚本按 kernel.org 公布的维护者指纹验签。对于 CDN 正式版，先验证解压后的 TAR，再展开源码。主线快照使用 Torvalds 的签名 Git 标签生成源码。每个 CI 构建使用运行编号作为 Debian 修订号，并记录源码地址、签名者、编译器、提交和实际配置。[kernel.org 签名说明](https://www.kernel.org/signature.html)
 
-CI 从实际生成的镜像包提取内核，在对应架构的 QEMU 虚拟机中启动到 initramfs 用户空间，核对客体的内核发行标识和机器架构。此测试覆盖通用虚拟硬件启动，具体开发板、DKMS、生产负载和 Secure Boot 需在相应环境验证。本地设置 `BOOT_TEST=1` 可执行同一测试。构建失败时，可在该次运行下载已保留的诊断文件。
+CI 从实际生成的镜像包提取内核，在对应架构的 QEMU 虚拟机中启动到 initramfs 用户空间，核对客体的内核发行标识和机器架构。此测试覆盖通用虚拟硬件启动，两个发行版容器还会验证 initramfs、头文件外部模块的编译和包卸载；开发板、厂商驱动及生产负载需在具体设备上验证。本地设置 `BOOT_TEST=1` 可执行同一测试。构建失败时，可在该次运行下载已保留的诊断文件。
 
 只有默认分支的正式版双架构构建可进入 `kernel-release` 发布环境。流水线验证两个软件包集、签署 APT 索引和资产清单、用 APT 读取两个架构的索引，最后将完整草稿发布。单架构和候选版仍可从 Actions 下载。发行签名使用 `RELEASE_SIGNING_SUBKEY` 和 `RELEASE_SIGNING_PASSPHRASE` 环境 Secrets，公钥保存在 `keys/release.asc`。
 

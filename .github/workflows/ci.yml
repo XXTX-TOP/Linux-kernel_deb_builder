@@ -1,0 +1,68 @@
+name: Project checks
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install verified actionlint and ShellCheck binaries
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 -o actionlint.tgz \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          curl -fsSL --retry 3 -o shellcheck.txz \
+            https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz
+          sha256sum -c <<'SUMS'
+          8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint.tgz
+          8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198  shellcheck.txz
+          SUMS
+          mkdir lint-tools
+          tar -xzf actionlint.tgz -C lint-tools actionlint
+          tar -xJf shellcheck.txz -C lint-tools --strip-components=1 shellcheck-v0.11.0/shellcheck
+          echo "$RUNNER_TEMP/lint-tools" >> "$GITHUB_PATH"
+      - name: Check Actions workflows and build scripts
+        run: |
+          actionlint
+          shellcheck --severity=warning build_action.sh config_setup.sh scripts/*.sh packaging/*.sh \
+            packaging/xkernel/{postinst,prerm,postrm}
+      - name: Run Python unit tests
+        run: /usr/bin/python3 -m unittest discover -v -s tests
+      - name: Build and inspect the xkernel Debian package
+        run: |
+          if ! /usr/bin/python3 -c 'import apt'; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends python3-apt
+          fi
+          stage="$RUNNER_TEMP/xkernel-check"
+          mkdir "$stage"
+          version=1.0-1
+          bash packaging/build-xkernel.sh "$stage" "$version"
+          deb="$stage/xkernel_${version}_all.deb"
+          [[ $(dpkg-deb -f "$deb" Package) == xkernel ]]
+          [[ $(dpkg-deb -f "$deb" Architecture) == all ]]
+          [[ $(dpkg-deb -f "$deb" Version) == "$version" ]]
+          dpkg-deb -f "$deb" Depends | tr ',' '\n' | grep -Eq '^ *python3-apt$'
+          dpkg-deb --raw-extract "$deb" "$stage/root"
+          cli="$stage/root/usr/sbin/xkernel"
+          test -x "$cli"
+          cmp "$cli" packaging/xkernel/xkernel
+          "$cli" --help
+          "$cli" installed
+          for unit in xkernel-boot.service xkernel-boot.timer; do
+            cmp "$stage/root/lib/systemd/system/$unit" "packaging/xkernel/$unit"
+          done
+          for script in postinst prerm postrm; do
+            test -x "$stage/root/DEBIAN/$script"
+            cmp "$stage/root/DEBIAN/$script" "packaging/xkernel/$script"
+          done
+          cmp "$stage/root/usr/share/doc/xkernel/README.md" docs/xkernel.md

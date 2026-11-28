@@ -1,0 +1,13 @@
+[Unit]
+Description=Record the running kernel and matching local boot files for xkernel
+After=multi-user.target
+ConditionVirtualization=!container
+ConditionPathExists=/boot
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/xkernel record-boot
+ProtectSystem=strict
+StateDirectory=xkernel
+PrivateTmp=yes
+NoNewPrivileges=yes

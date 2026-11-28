@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+    deb-systemd-helper unmask xkernel-boot.timer >/dev/null
+    if deb-systemd-helper --quiet was-enabled xkernel-boot.timer; then
+        deb-systemd-helper enable xkernel-boot.timer >/dev/null
+    else
+        deb-systemd-helper update-state xkernel-boot.timer >/dev/null
+    fi
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload
+        deb-systemd-invoke start xkernel-boot.timer >/dev/null || true
+    fi
+fi

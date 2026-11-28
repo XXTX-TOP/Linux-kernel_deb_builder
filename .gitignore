@@ -4,3 +4,4 @@
 /.kernel-build.*/
 /diagnostics/
 __pycache__/
+/.kernel-cache/

@@ -1,0 +1,369 @@
+#!/usr/bin/python3
+"""Manage XXTX kernel packages on a native Debian installation."""
+
+import argparse
+from functools import cmp_to_key
+import hashlib
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+META = "linux-xxtxtop-desktop"
+STATE = Path("/var/lib/xkernel")
+BOOT = Path("/boot")
+MODULES = Path("/lib/modules")
+PROJECT_RELEASE = re.compile(r"[0-9]+\.[0-9]+(?:\.[0-9]+)?-(?:amd64-xxtxtop-desktop|arm64-xxtxtop)\Z")
+
+
+class Refused(RuntimeError):
+    pass
+
+
+def output(*args):
+    return subprocess.check_output(args, text=True).strip()
+
+
+def require_root():
+    if os.geteuid():
+        raise Refused("Run this operation as root on the target machine.")
+
+
+def digest(path):
+    value = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            value.update(block)
+    return value.hexdigest()
+
+
+def trusted(version):
+    # Only dpkg status is local bookkeeping. Signed file: archives also have an empty site.
+    origins = [o for o in version.origins if not (not o.site and o.archive == "now" and not o.origin)]
+    return bool(origins) and all(o.trusted and o.origin == "XXTX" and
+                                 o.label == "XXTX-Linux-Kernel" for o in origins)
+
+
+def select_version(versions, request, compare):
+    ordered = sorted(versions, key=cmp_to_key(
+        lambda left, right: compare(left.version, right.version)), reverse=True)
+    if request == "stable" and ordered:
+        return ordered[0]
+    for v in ordered:
+        if request in (v.version, v.version.rsplit("-", 1)[0]):
+            return v
+    raise Refused(f"No authenticated {META} version for '{request}' in the local APT indexes.")
+
+
+def image_deps(version):
+    pairs = {}
+    for item in version.record.get("Depends", "").split(","):
+        match = re.fullmatch(r"\s*linux-(image|headers)-([^\s()]+)\s*\(=\s*([^\s()]+)\)\s*", item)
+        if match:
+            kind, release, revision = match.groups()
+            if not PROJECT_RELEASE.fullmatch(release) or revision != version.version or kind in pairs:
+                raise Refused("Unexpected kernel dependency in the project metapackage.")
+            pairs[kind] = release
+    if set(pairs) != {"image", "headers"} or pairs["image"] != pairs["headers"]:
+        raise Refused("The metapackage must pin one matching image and header pair.")
+    return pairs["image"]
+
+
+def inventory():
+    lines = output("dpkg-query", "-W", "-f=" + "${db:Status-Status}\t${Package}\t${Version}\t${Architecture}\n")
+    native = output("dpkg", "--print-architecture")
+    packages = {}
+    for line in lines.splitlines():
+        if not line.startswith("installed\t"):
+            continue
+        _, name, version, architecture = line.split("\t")
+        if architecture == native:
+            packages[name] = version
+    return packages
+
+
+def image_package(release, packages):
+    matches = [name for name in (f"linux-image-{release}", f"linux-image-unsigned-{release}") if name in packages]
+    return matches[0] if len(matches) == 1 else None
+
+
+def boot_identity(release, packages):
+    name = image_package(release, packages)
+    kernel = BOOT / f"vmlinuz-{release}"
+    initrd = BOOT / f"initrd.img-{release}"
+    if not name or not kernel.is_file() or not initrd.is_file() or not (MODULES / release).is_dir():
+        return None
+    return {"package": name, "version": packages[name], "image_sha256": digest(kernel),
+            "initrd_sha256": digest(initrd)}
+
+
+def save(path, record):
+    path.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False) as tmp:
+        name = tmp.name
+        try:
+            json.dump(record, tmp, sort_keys=True)
+            tmp.write("\n")
+            tmp.flush()
+            os.fchmod(tmp.fileno(), 0o644)
+            os.fsync(tmp.fileno())
+        except BaseException:
+            os.unlink(name)
+            raise
+    os.replace(name, path)
+
+
+def records(kind):
+    return {p.stem: json.loads(p.read_text()) for p in (STATE / kind).glob("*.json")}
+
+
+def machine_id():
+    value = Path("/etc/machine-id").read_text().strip()
+    if not re.fullmatch(r"[0-9a-f]{32}", value):
+        raise Refused("Machine identity is unavailable.")
+    return value
+
+
+def record_boot(cache, packages, running):
+    # A container or chroot sees the host kernel but may own a different /boot.
+    for kind in ("--container", "--chroot"):
+        result = subprocess.run(["systemd-detect-virt", "--quiet", kind])
+        if result.returncode != 1:
+            raise Refused("Boot evidence requires the host's own root filesystem.")
+    boot_images = [word.partition("=")[2] for word in Path("/proc/cmdline").read_text().split()
+                   if word.startswith("BOOT_IMAGE=")]
+    if len(boot_images) != 1 or Path(boot_images[0]).name != f"vmlinuz-{running}":
+        raise Refused("Cannot match BOOT_IMAGE to the running release and its local image.")
+    boot_time = int(next(line.split()[1] for line in Path("/proc/stat").read_text().splitlines()
+                         if line.startswith("btime ")))
+    identity = boot_identity(running, packages)
+    if not identity:
+        raise Refused("Running image, initrd, matching package and modules must all be present.")
+    if any((BOOT / f"{prefix}-{running}").stat().st_ctime >= boot_time
+           for prefix in ("vmlinuz", "initrd.img")):
+        raise Refused("Boot files changed since this boot. Boot this exact installation first.")
+    boot_id = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+    save(STATE / "boots" / (running + ".json"), {
+        "boot_id": boot_id, "boot_time": boot_time, "machine": machine_id(), "identity": identity})
+    meta = cache[META].installed if META in cache else None
+    if meta and image_deps(meta) == running and identity["version"] == meta.version and trusted(meta):
+        save(STATE / "managed" / (running + ".json"), {"version": meta.version})
+    print(f"Recorded successful local boot {running} ({boot_id}).")
+
+
+def proven_backups(packages, running):
+    proofs = records("boots")
+    machine = machine_id()
+    valid = []
+    for release, proof in proofs.items():
+        if release == running or proof["machine"] != machine:
+            continue
+        identity = boot_identity(release, packages)
+        if identity and proof["identity"] == identity:
+            valid.append((proof["boot_time"], release))
+    return [release for _, release in sorted(valid, reverse=True)]
+
+
+def grub_entry(config, release):
+    # Debian's generated ids associate normal advanced entries with a specific root UUID.
+    submenus, matches = set(), []
+    for line in config.splitlines():
+        raw = line.lstrip()
+        if not (raw.startswith("submenu ") or raw.startswith("menuentry ")):
+            continue
+        try:
+            fields = shlex.split(raw, comments=True)
+        except ValueError:
+            raise Refused("Cannot parse the generated GRUB menu.")
+        if len(fields) < 3 or fields[-1] != "{":
+            continue
+        ident = fields[-2]
+        if fields[0] == "submenu" and ident.startswith("gnulinux-advanced-"):
+            submenus.add(ident)
+        prefix = f"gnulinux-{release}-advanced-"
+        if fields[0] == "menuentry" and ident.startswith(prefix):
+            matches.append((f"gnulinux-advanced-{ident[len(prefix):]}", ident))
+    matches = [f"{parent}>{child}" for parent, child in matches if parent in submenus]
+    if len(matches) != 1:
+        raise Refused(f"Expected one normal GRUB advanced entry for {release}; use the boot menu manually.")
+    return matches[0]
+
+
+def confirm(verb):
+    with open("/dev/tty", "w") as prompt, open("/dev/tty") as terminal:
+        prompt.write(f"Type {verb} to continue on this machine: ")
+        prompt.flush()
+        if terminal.readline().strip() != verb:
+            raise Refused("No changes requested.")
+
+
+def rollback(target, backups, apply):
+    release = target or next(iter(backups), None)
+    if release not in backups:
+        raise Refused("No matching previously booted fallback with intact boot files.")
+    grub = BOOT / "grub"
+    config = (grub / "grub.cfg").read_text()
+    entry = grub_entry(config, release)
+    print(f"One-time GRUB selection: {entry}")
+    if not apply:
+        print("Preview. Add --apply to select this entry for the next boot.")
+        return
+    require_root()
+    if ('set default="${next_entry}"' not in config or "save_env next_entry" not in config
+            or re.search(r"(?m)^next_entry=.+$", output("grub-editenv", str(grub / "grubenv"), "list"))):
+        raise Refused("GRUB one-time selection is unavailable or an existing selection is pending.")
+    if (output("grub-probe", "--target=abstraction", str(grub)) or
+            output("grub-probe", "--target=fs", str(grub)) not in ("ext2", "fat")):
+        raise Refused("Cannot verify writable GRUB environment storage; select the kernel in the boot menu.")
+    confirm("rollback")
+    subprocess.run(["grub-reboot", entry], check=True)
+    if f"next_entry={entry}" not in output("grub-editenv", str(grub / "grubenv"), "list").splitlines():
+        raise Refused("GRUB did not confirm the requested next entry.")
+    print("Next entry set. Reboot manually when ready.")
+
+
+def cleanup_plan(packages, running, backups, managed, meta_release, compare):
+    if not image_package(running, packages) or not backups:
+        raise Refused("Cleanup requires an installed running kernel and a distinct proven fallback.")
+    # Retain every untried release, including an upgrade awaiting its first boot.
+    protected = {running, backups[0], meta_release}
+    targets = []
+    for release in backups[1:]:
+        if release in protected or not PROJECT_RELEASE.fullmatch(release):
+            continue
+        version = managed.get(release, {}).get("version")
+        image, headers = f"linux-image-{release}", f"linux-headers-{release}"
+        if not version or packages.get(image) != version or compare(version, packages[image_package(running, packages)]) >= 0:
+            continue
+        targets.append(image)
+        if packages.get(headers) == version:
+            targets.append(headers)
+    return targets
+
+
+def install(cache, requested, upgrading, compare):
+    meta = cache.get(META)
+    existing = meta.installed if meta else None
+    if upgrading and not existing:
+        raise Refused(f"Install {META} first.")
+    version = select_version([v for v in meta.versions if trusted(v)] if meta else [], requested, compare)
+    release = image_deps(version)
+    if upgrading and compare(version.version, existing.version) <= 0:
+        print(f"Installed {existing.version}; newest configured stable is {version.version}.")
+        return
+    pinned = [META, f"linux-image-{release}", f"linux-headers-{release}"]
+    for name in pinned[1:]:
+        available = cache.get(name)
+        if not available or not any(v.version == version.version and trusted(v) for v in available.versions):
+            raise Refused(f"Missing authenticated {name}={version.version}.")
+    require_root()
+    # Inherit APT's normal interactive confirmation; prohibit package removals.
+    cmd = ["apt-get", "--no-remove", "-o", "APT::Get::AllowUnauthenticated=false", "install"]
+    subprocess.run(cmd + [f"{name}={version.version}" for name in pinned], check=True)
+    result = inventory()
+    if any(result.get(name) != version.version for name in pinned):
+        raise Refused("APT did not install the complete selected release.")
+    save(STATE / "managed" / (release + ".json"), {"version": version.version})
+    print(f"Installed {release}. Reboot manually to use it.")
+
+
+def parse_args():
+    p = argparse.ArgumentParser(description=__doc__)
+    subs = p.add_subparsers(dest="command", required=True)
+    for name in ("list", "installed", "check", "upgrade", "status", "record-boot"):
+        subs.add_parser(name)
+    subs.add_parser("install").add_argument("version", nargs="?", default="stable")
+    r = subs.add_parser("rollback")
+    r.add_argument("release", nargs="?")
+    r.add_argument("--apply", action="store_true")
+    subs.add_parser("clean").add_argument("--apply", action="store_true")
+    return p.parse_args()
+
+
+def main():
+    args = parse_args()
+    import apt
+    import apt_pkg
+
+    cache = apt.Cache()
+    cmd = args.command
+    meta = cache.get(META)
+    running = os.uname().release
+    if cmd in ("list", "check"):
+        releases = [v for v in meta.versions if trusted(v)] if meta else []
+        if cmd == "list":
+            for v in releases:
+                print(v.version, image_deps(v), v.architecture)
+            if not releases:
+                raise Refused("No project versions in trusted APT indexes. Check the source and run apt update.")
+        else:
+            latest = select_version(releases, "stable", apt_pkg.version_compare).version
+            installed = meta.installed.version if meta.installed else None
+            state = ("not installed" if not installed else
+                     "upgrade available" if apt_pkg.version_compare(latest, installed) > 0 else "up to date")
+            print(f"{META}: {state}; installed={installed or '-'} stable={latest}")
+        return
+
+    packages = inventory()
+    if cmd == "installed":
+        print(f"Running: {running}")
+        for name, version in sorted(packages.items()):
+            if name.startswith("linux-image-"):
+                print(name, version)
+        return
+    if cmd == "record-boot":
+        require_root()
+        record_boot(cache, packages, running)
+        return
+    if cmd in ("install", "upgrade"):
+        install(cache, getattr(args, "version", "stable"), cmd == "upgrade", apt_pkg.version_compare)
+        return
+
+    backups = proven_backups(packages, running)
+    if cmd == "rollback":
+        rollback(args.release, backups, args.apply)
+    elif cmd == "status":
+        print(f"Running: {running}\nInstalled metapackage: {meta.installed.version if meta and meta.installed else '-'}")
+        print("Verified local fallback(s):", ", ".join(backups) or "none")
+    elif cmd == "clean":
+        def plan():
+            current = inventory()
+            booted = proven_backups(current, running)
+            menu = (BOOT / "grub/grub.cfg").read_text()
+            reachable = []
+            for release in booted:
+                try:
+                    grub_entry(menu, release)
+                except Refused:
+                    continue
+                reachable.append(release)
+            current_meta = apt.Cache().get(META)
+            meta_release = image_deps(current_meta.installed) if current_meta and current_meta.installed else None
+            targets = cleanup_plan(current, running, reachable, records("managed"), meta_release,
+                                   apt_pkg.version_compare)
+            held = set(output("apt-mark", "showhold").splitlines())
+            if held.intersection(targets):
+                raise Refused("Removal plan contains a held package.")
+            return reachable[0], targets
+
+        fallback, targets = plan()
+        print(f"Retain running {running} and verified fallback {fallback}.")
+        print("Eligible packages:", ", ".join(targets) or "none")
+        if args.apply and targets:
+            require_root()
+            confirm("clean")
+            if plan() != (fallback, targets):
+                raise Refused("Package or boot state changed; preview the new plan first.")
+            # dpkg refuses broken dependencies and can remove only the names supplied.
+            subprocess.run(["dpkg", "--remove", *targets], check=True)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError, RuntimeError, subprocess.CalledProcessError) as exc:
+        sys.exit(f"xkernel: {exc}")

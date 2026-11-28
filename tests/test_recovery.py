@@ -1,0 +1,53 @@
+import hashlib
+import io
+from pathlib import Path
+import runpy
+import tarfile
+import tempfile
+import unittest
+import zipfile
+
+RECOVER = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/recover-archive.py"))
+
+
+class RecoveryTests(unittest.TestCase):
+    def test_only_complete_checked_bundles_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            pkg = folder / "image.deb"
+            pkg.write_bytes(b"example")
+            (folder / "SHA256SUMS").write_text(f"{hashlib.sha256(b'example').hexdigest()}  ./image.deb\n")
+            self.assertEqual(RECOVER["verify_bundle"](folder), folder)
+            (folder / "extra.deb").touch()
+            with self.assertRaisesRegex(ValueError, "Unlisted"):
+                RECOVER["verify_bundle"](folder)
+            pkg.write_bytes(b"corrupt")
+            with self.assertRaisesRegex(ValueError, "mismatch"):
+                RECOVER["verify_bundle"](folder)
+
+    def test_zip_path_must_stay_relative(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / "data.zip"
+            with zipfile.ZipFile(file, "w") as archive:
+                archive.writestr("../outside", "wrong")
+            with self.assertRaisesRegex(ValueError, "Unsafe"):
+                RECOVER["unpack_zip"](file, Path(tmp) / "dest")
+
+    @unittest.skipUnless(hasattr(tarfile, "data_filter"), "staging uses Ubuntu 24.04 Python tar filters")
+    def test_header_symlink_survives_without_following_it(self):
+        release = "7.3.6-arm64"
+        path = f"debian/linux-headers-{release}/lib/modules/{release}"
+        with tempfile.TemporaryDirectory() as tmp:
+            blob = io.BytesIO()
+            with tarfile.open(fileobj=blob, mode="w") as archive:
+                directory = tarfile.TarInfo(path)
+                directory.type = tarfile.DIRTYPE
+                archive.addfile(directory)
+                link = tarfile.TarInfo(path + "/build")
+                link.type = tarfile.SYMTYPE
+                link.linkname = "/usr/src/linux-headers-" + release
+                archive.addfile(link)
+            blob.seek(0)
+            root = Path(tmp) / "staging"
+            RECOVER["unpack_staging"](root, blob)
+            self.assertEqual((root / path / "build").readlink(), Path(link.linkname))

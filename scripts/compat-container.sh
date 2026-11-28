@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Invoked by compat-test.sh only inside its disposable container.
+set -euo pipefail
+arch=$1
+[[ -e /.dockerenv && $(dpkg --print-architecture) == "$arch" ]]
+cd /packages
+sha256sum -c SHA256SUMS
+shopt -s nullglob
+images=(./linux-image-*.deb)
+headers=(./linux-headers-*.deb)
+[[ ${#images[@]} == 1 && ${#headers[@]} == 1 ]]
+image=$(dpkg-deb -f "${images[0]}" Package)
+release=${image#linux-image-}
+header=$(dpkg-deb -f "${headers[0]}" Package)
+version=$(dpkg-deb -f "${images[0]}" Version)
+[[ "$image" == linux-image-* && "$header" == "linux-headers-$release" ]]
+for pkg in "${images[0]}" "${headers[0]}"; do
+    [[ $(dpkg-deb -f "$pkg" Architecture) == "$arch" && $(dpkg-deb -f "$pkg" Version) == "$version" ]]
+done
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+apt-get install -y --no-install-recommends build-essential busybox initramfs-tools kmod \
+    libelf-dev libssl-dev libxxhash0 zstd
+apt-get install -y --no-install-recommends "${images[0]}" "${headers[0]}"
+for pkg in "$image" "$header"; do
+    [[ $(dpkg-query -W -f='${Status} ${Version}' "$pkg") == "install ok installed $version" ]]
+done
+[[ -s "/boot/vmlinuz-$release" && -d "/lib/modules/$release/build" ]]
+initrd="/boot/initrd.img-$release"
+if [[ -s "$initrd" ]]; then action=-u; else action=-c; fi
+update-initramfs "$action" -k "$release"
+lsinitramfs "$initrd" > /tmp/initrd.contents
+grep -Exq '(\./)?init' /tmp/initrd.contents
+
+cd "$(mktemp -d)"
+printf 'obj-m := compat_fixture.o\n' > Kbuild
+cat > compat_fixture.c <<'C'
+#include <linux/module.h>
+static int __init fixture_init(void) { return 0; }
+static void __exit fixture_exit(void) {}
+module_init(fixture_init);
+module_exit(fixture_exit);
+MODULE_LICENSE("GPL");
+C
+toolchain=()
+if grep -Fxq 'CONFIG_CC_IS_CLANG=y' "/boot/config-$release"; then
+    apt-get install -y --no-install-recommends clang lld llvm
+    toolchain=(LLVM=1)
+fi
+make -C "/lib/modules/$release/build" "${toolchain[@]}" M="$PWD" modules
+vermagic=$(modinfo -F vermagic ./compat_fixture.ko)
+[[ "${vermagic%% *}" == "$release" ]]
+
+apt-get purge -y "$header" "$image"
+[[ ! -e "/boot/vmlinuz-$release" && ! -e "$initrd" && ! -e "/lib/modules/$release/build" ]]
+printf 'Install, initramfs, external module and purge passed: %s %s (%s)\n' "$image" "$version" "$arch"

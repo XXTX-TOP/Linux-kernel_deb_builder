@@ -1,0 +1,11 @@
+# Build and release automation, repository metadata, signing keys, and installable code.
+/.github/                @XXTX-TOP
+/keys/                   @XXTX-TOP
+/packaging/              @XXTX-TOP
+/scripts/                @XXTX-TOP
+/build_action.sh         @XXTX-TOP
+/config_setup.sh         @XXTX-TOP
+/get-newest-version.py   @XXTX-TOP
+/config                  @XXTX-TOP
+/configs/                @XXTX-TOP
+/config-x/               @XXTX-TOP

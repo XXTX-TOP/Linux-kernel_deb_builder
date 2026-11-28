@@ -1,0 +1,10 @@
+[Unit]
+Description=Record xkernel boot evidence after multi-user startup
+
+[Timer]
+OnBootSec=2min
+AccuracySec=20s
+Unit=xkernel-boot.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,36 @@
+name: Request a kernel build
+description: Request a tested kernel artifact from the project build workflow.
+title: "[Kernel build] "
+body:
+  - type: markdown
+    attributes:
+      value: "选择架构、配置和内核通道。维护者审核通过后，Actions 会构建并测试所选产物。"
+  - type: dropdown
+    id: architecture
+    attributes:
+      label: Architecture
+      options:
+        - all
+        - amd64
+        - arm64
+    validations:
+      required: true
+  - type: dropdown
+    id: profile
+    attributes:
+      label: Profile
+      options:
+        - generic
+        - minimal
+    validations:
+      required: true
+  - type: dropdown
+    id: channel
+    attributes:
+      label: Channel
+      options:
+        - stable
+        - longterm
+        - mainline
+    validations:
+      required: true

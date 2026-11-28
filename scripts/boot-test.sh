@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Boot the kernel extracted from its Debian package and verify the guest identity.
 set -euo pipefail
-image=$1 release=$2 tree=$3 log=$4
+image=$(realpath "$1"); release=$2; log=$(realpath -m "${4:-$3}")
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 cd "$scratch"
@@ -29,8 +29,9 @@ int main(void) {
 }
 C
 cc -Os -static -o init init.c
-printf 'dir /dev 0755 0 0\nnod /dev/console 0600 0 0 c 5 1\nfile /init %s/init 0755 0 0\n' "$scratch" > init.list
-"$tree/usr/gen_init_cpio" init.list | gzip -n > initramfs.gz
+mkdir root root/dev
+cp init root/
+(cd root && fakeroot sh -ec 'mknod dev/console c 5 1; chmod 600 dev/console; find . | cpio -o -H newc --owner=0:0') | gzip -n > initramfs.gz
 timeout 240 "${qemu[@]}" -accel tcg -m 1024 -smp 2 -nographic -no-reboot \
     -kernel kernel -initrd initramfs.gz -append "console=$console rdinit=/init panic=-1" > "$log" 2>&1
 tr -d '\r' < "$log" | grep -Fx "XXTX_BOOT_OK $release $machine"

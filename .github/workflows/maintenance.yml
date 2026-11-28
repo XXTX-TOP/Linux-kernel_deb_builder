@@ -1,0 +1,34 @@
+name: Track selected maintenance channels
+on:
+  schedule:
+    - cron: '45 6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  select:
+    if: vars.KERNEL_TRACKS != ''
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.check.outputs.matrix }}
+      build: ${{ steps.check.outputs.build }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - id: check
+        env:
+          TRACKS: ${{ vars.KERNEL_TRACKS }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/maintenance-tracks.py
+  build:
+    needs: select
+    if: needs.select.outputs.build == 'true'
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.select.outputs.matrix) }}
+    uses: ./.github/workflows/kernel.yml
+    with:
+      channel: ${{ matrix.channel }}
+      lts_series: ${{ matrix.series }}
+      architecture: ${{ matrix.arch }}

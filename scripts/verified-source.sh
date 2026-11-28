@@ -18,10 +18,16 @@ upstream_signers=("$linus" 647F28654894E3BD457199BE38DBBDC86092693E E27E5D8A3403
 tarball="linux-$version.tar"
 case "$source" in
     "https://cdn.kernel.org/pub/linux/kernel/v${version%%.*}.x/$tarball.xz")
-        download "$source" "$work/source.xz"
+        cache=${SOURCE_CACHE:-$work}
+        mkdir -p "$cache"
+        archive="$cache/$tarball.xz"
+        if [[ ! -s "$archive" ]]; then
+            download "$source" "$work/download.xz" ||
+                download "${source/cdn.kernel.org/mirrors.edge.kernel.org}" "$work/download.xz"
+            mv "$work/download.xz" "$archive"
+        fi
         download "${source%.xz}.sign" "$work/source.sign"
-        xz -dc "$work/source.xz" > "$work/source.tar"
-        rm "$work/source.xz"
+        xz -dc "$archive" > "$work/source.tar"
         gpg --batch --status-fd 1 --verify "$work/source.sign" "$work/source.tar" > "$work/verification"
         ;;
     "https://git.kernel.org/torvalds/t/$tarball.gz")
