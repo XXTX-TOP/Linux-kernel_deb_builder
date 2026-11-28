@@ -193,6 +193,21 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           overwrite: true
+      - name: Upload lightweight test evidence for Kernel Center
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: metadata-${{ env.VERSION }}-${{ matrix.arch }}-${{ inputs.profile }}
+          path: |
+            bundle/build-info.json
+            bundle/kernel.config
+            bundle/config-features.tsv
+            bundle/compatibility.log
+            bundle/boot.log
+            bundle/ccache.txt
+            bundle/SHA256SUMS
+          retention-days: 30
+          if-no-files-found: error
+          overwrite: true
       - name: Preserve validation logs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

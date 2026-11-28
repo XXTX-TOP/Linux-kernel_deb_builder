@@ -13,11 +13,16 @@ class BenchmarkRunnerTests(unittest.TestCase):
         for arch, system in (("arm64", "aarch64"), ("amd64", "x86_64")):
             with self.subTest(arch=arch), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
-                for name in ("baseline", "candidate"):
+                sha = subprocess.check_output(["git", "-C", str(SCRIPT.parent), "rev-parse", "HEAD"], text=True).strip()
+                for name, version in (("baseline", "6.12.119"), ("candidate", "6.12.120")):
                     dest = root / name
                     dest.mkdir()
                     (dest / "kernel").write_bytes(name.encode())
-                    (dest / f"build-info-{arch}.json").write_text(json.dumps({"kernelrelease": "6.12.119"}))
+                    (dest / "input.json").write_text(json.dumps({
+                        "version": version, "kernelrelease": version, "arch": arch, "profile": "minimal",
+                        "compiler": "fixture-cc", "commit": sha, "tested_commit": sha,
+                        "benchmark_input": {"ref": name, "url": "https://example.org/fixture"},
+                    }))
                 binaries = root / "bin"
                 binaries.mkdir()
                 stubs = {

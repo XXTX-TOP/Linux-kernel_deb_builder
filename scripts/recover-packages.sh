@@ -19,16 +19,7 @@ esac
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 cd "$work"
-gh api "$api" > repository.json
-branch=$(jq -er .default_branch repository.json)
-repo_id=$(jq -er .id repository.json)
-workflow_id=$(gh api "$api/actions/workflows/build.yml" --jq .id)
-gh api "$api/actions/runs/$run_id" > run.json
-jq -e --arg branch "$branch" --argjson repo "$repo_id" --argjson workflow "$workflow_id" --argjson run "$run_id" '
-    .id==$run and .repository.id==$repo and .head_repository.id==$repo and
-    .head_branch==$branch and .workflow_id==$workflow and .path==".github/workflows/build.yml" and
-    (.event=="push" or .event=="schedule" or .event=="workflow_dispatch")
-' run.json >/dev/null
+bash "$scripts/trusted-artifact.sh" run "$run_id" > run.json
 sha=$(jq -er '.head_sha | select(test("^[0-9a-f]{40}$"))' run.json)
 revision=$(jq -er .run_number run.json)
 deb_version="${version/-rc/~rc}-$revision"
@@ -42,9 +33,7 @@ gh api --paginate --slurp "$api/actions/runs/$run_id/artifacts?per_page=100" \
       if length==1 then first else error("Missing or ambiguous artifact") end' > artifact.json
 artifact_id=$(jq -er .id artifact.json)
 digest=$(jq -er '.digest | select(test("^sha256:[a-f0-9]{64}$"))' artifact.json)
-gh api "$api/actions/artifacts/$artifact_id/zip" > artifact.zip
-printf '%s  artifact.zip\n' "${digest#sha256:}" | sha256sum --check --strict
-python3 "$scripts/recover-archive.py" zip artifact.zip extracted
+bash "$scripts/trusted-artifact.sh" unzip "$artifact_id" "$digest" extracted
 selected=$(jq -er .name artifact.json)
 if [[ -n "$legacy_name" && "$selected" == "$legacy_name" ]]; then
     folder=$(python3 "$scripts/recover-archive.py" legacy-debs "$PWD/extracted" "$deb_version" "$arch")

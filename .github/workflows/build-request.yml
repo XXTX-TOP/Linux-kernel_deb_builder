@@ -3,7 +3,7 @@ name: Approved kernel build request
 on:
   issues:
     types: [labeled]
-  # The authorizer checks repository write access and accepts only three enumerated fields.
+  # The authorizer checks current repository write access and validates the full form.
   issue_comment: # zizmor: ignore[dangerous-triggers]
     types: [created]
 
@@ -24,6 +24,10 @@ jobs:
       architecture: ${{ steps.request.outputs.architecture }}
       profile: ${{ steps.request.outputs.profile }}
       channel: ${{ steps.request.outputs.channel }}
+      version: ${{ steps.request.outputs.version }}
+      lts_series: ${{ steps.request.outputs.lts_series }}
+      compiler: ${{ steps.request.outputs.compiler }}
+      cache: ${{ steps.request.outputs.cache }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -45,6 +49,21 @@ jobs:
           python3 scripts/build-request.py "$GITHUB_EVENT_PATH" "$RUNNER_TEMP/current-issue.json" \
             "$permission" >> "$GITHUB_OUTPUT"
 
+  acknowledge:
+    needs: authorize
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ISSUE: ${{ github.event.issue.number }}
+    steps:
+      - name: Link the approved build to its live workflow
+        run: |
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          printf '申请已批准。[查看本次编译和验证进度](%s)。产物完成后会在此处回复。\n' "$url" > "$RUNNER_TEMP/started.md"
+          gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/started.md"
+
   build:
     needs: authorize
     concurrency:
@@ -56,13 +75,21 @@ jobs:
     uses: ./.github/workflows/kernel.yml
     with:
       channel: ${{ needs.authorize.outputs.channel }}
+      version: ${{ needs.authorize.outputs.version }}
+      lts_series: ${{ needs.authorize.outputs.lts_series }}
       architecture: ${{ needs.authorize.outputs.architecture }}
       profile: ${{ needs.authorize.outputs.profile }}
+      compiler: ${{ needs.authorize.outputs.compiler }}
+      cache: ${{ needs.authorize.outputs.cache == 'true' }}
+      incremental: false
+      boot_test: true
 
   finish:
-    needs: [authorize, build]
+    needs: [authorize, acknowledge, build]
+    if: always() && needs.authorize.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
+      actions: read
       issues: write
     env:
       GH_TOKEN: ${{ github.token }}
@@ -70,20 +97,44 @@ jobs:
       ARCH: ${{ needs.authorize.outputs.architecture }}
       PROFILE: ${{ needs.authorize.outputs.profile }}
       CHANNEL: ${{ needs.authorize.outputs.channel }}
+      VERSION: ${{ needs.build.outputs.version }}
+      RESULT: ${{ needs.build.result }}
     steps:
-      - name: Reply with the tested artifacts and close the completed request
+      - name: Report build status and link the validated artifacts
         run: |
           url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          printf '构建及测试成功（%s / %s / %s）。在[本次 Actions 运行](%s)的 Artifacts 区域下载。\n' \
-            "$ARCH" "$PROFILE" "$CHANNEL" "$url" > "$RUNNER_TEMP/reply.md"
+          if [[ "$RESULT" != success ]]; then
+            printf '本次构建状态为 %s。[查看构建与验证日志](%s)。\n' "$RESULT" "$url" > "$RUNNER_TEMP/reply.md"
+            gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/reply.md"
+            exit 0
+          fi
+          printf 'Linux %s（%s / %s / %s）已通过上游验签、QEMU 启动及软件包验证。[构建记录](%s)\n\n' \
+            "$VERSION" "$ARCH" "$PROFILE" "$CHANNEL" "$url" > "$RUNNER_TEMP/reply.md"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+            > "$RUNNER_TEMP/artifacts.json" || printf '[]\n' > "$RUNNER_TEMP/artifacts.json"
+          targets=(amd64 arm64)
+          if [[ "$ARCH" != all ]]; then targets=("$ARCH"); fi
+          complete=true
+          for target in "${targets[@]}"; do
+            name="linux-$VERSION-$target"
+            if [[ "$PROFILE" == minimal ]]; then name+="-minimal"; fi
+            if id=$(jq -er --arg name "$name" '[.[].artifacts[] | select(.name==$name and .expired==false and .size_in_bytes>0)] |
+              if length==1 then first.id else error("missing validated artifact") end' "$RUNNER_TEMP/artifacts.json"); then
+              printf -- '- [下载 %s 的验证产物](%s/artifacts/%s)\n' "$target" "$url" "$id" >> "$RUNNER_TEMP/reply.md"
+            else
+              complete=false
+              printf -- '- %s 的产物链接暂不可用，可查看[运行记录](%s)。\n' "$target" "$url" >> "$RUNNER_TEMP/reply.md"
+            fi
+          done
+          printf '\n下载 Actions 产物需要登录 GitHub。\n' >> "$RUNNER_TEMP/reply.md"
           gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/reply.md"
+          if [[ "$complete" != true ]]; then exit 1; fi
           gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" > "$RUNNER_TEMP/final-issue.json"
           if [[ "$GITHUB_EVENT_NAME" == issues ]] &&
               ! jq -e 'any(.labels[]; .name == "build-approved")' "$RUNNER_TEMP/final-issue.json" >/dev/null; then
             exit 0
           fi
-          current=$(jq -r .body "$RUNNER_TEMP/final-issue.json")
-          approved=$(jq -r .issue.body "$GITHUB_EVENT_PATH")
-          if [[ "$current" == "$approved" ]]; then
+          if jq -e --slurpfile approval "$GITHUB_EVENT_PATH" \
+              '.state=="open" and .body==$approval[0].issue.body' "$RUNNER_TEMP/final-issue.json" >/dev/null; then
             gh issue close "$ISSUE" --repo "$GITHUB_REPOSITORY" --reason completed
           fi

@@ -1,41 +1,117 @@
 #!/usr/bin/env bash
-# Fetch one image from this repository and verify its release signature and identity.
+# Materialize one independently verified native kernel and its provenance.
 set -euo pipefail
-tag=$1 arch=$2 out=$3
-key=$(realpath "$(dirname "$0")/../keys/release.asc")
-[[ "$tag" =~ ^kernel-v([0-9]+\.[0-9]+(\.[0-9]+)?)-r([1-9][0-9]*)$ ]]
-version=${BASH_REMATCH[1]} revision=${BASH_REMATCH[3]}
+ref=$1 arch=$2 out=$3 profile=${4:-generic}
+scripts=$(cd "$(dirname "$0")" && pwd)
+key="$scripts/../keys/release.asc"
+repo=${GITHUB_REPOSITORY:?}
+api="repos/$repo"
 case "$arch" in amd64|arm64) ;; *) exit 2 ;; esac
+case "$profile" in generic|minimal) ;; *) exit 2 ;; esac
+[[ $(dpkg --print-architecture) == "$arch" ]]
 mkdir "$out"
 cd "$out"
-repo=${GITHUB_REPOSITORY:?}
-gh release view "$tag" --repo "$repo" --json tagName,isDraft \
-  | jq -e --arg tag "$tag" '.tagName==$tag and .isDraft==false' >/dev/null
-meta="linux-xxtxtop-desktop_${version}-${revision}_${arch}.deb"
-gh release download "$tag" --repo "$repo" -p SHA256SUMS -p SHA256SUMS.sig \
-    -p "$meta" -p "build-info-$arch.json" -p "linux-image-*_${arch}.deb"
-gpg --batch --yes --output release.gpg --dearmor "$key"
-gpgv --keyring "$PWD/release.gpg" SHA256SUMS.sig SHA256SUMS
+dest=$PWD
 shopt -s nullglob
-packages=(linux-image-*_"$arch".deb)
-[[ ${#packages[@]} == 1 ]]
-info="build-info-$arch.json"
-for file in "$info" "$meta" "${packages[0]}"; do
-    hash_line=$(sha256sum -- "$file")
-    grep -Fxq -- "$hash_line" SHA256SUMS
-done
-[[ $(dpkg-deb -f "$meta" Package) == linux-xxtxtop-desktop && $(dpkg-deb -f "$meta" Version) == "$version-$revision" ]]
-# An incremental publication can reuse a verified image from an earlier Debian revision.
-deb_version=$(jq -er .deb_version "$info")
-[[ "$deb_version" == "$version-"* && "${deb_version##*-}" =~ ^[1-9][0-9]*$ && "$deb_version" == "$version-${deb_version##*-}" ]]
-jq -e --arg version "$version" --arg deb "$deb_version" --arg arch "$arch" \
-    '.version==$version and .deb_version==$deb and .arch==$arch and .qemu_boot_passed==true' "$info" >/dev/null
-release=$(jq -er '.kernelrelease | select(test("^[0-9][A-Za-z0-9.+_-]+$"))' "$info")
-pkg=${packages[0]}
-[[ $(dpkg-deb -f "$pkg" Package) == "linux-image-$release" &&
-   $(dpkg-deb -f "$pkg" Architecture) == "$arch" &&
-   $(dpkg-deb -f "$pkg" Version) == "$deb_version" ]]
-dpkg-deb --fsys-tarfile "$pkg" | tar -xf - -O "./boot/vmlinuz-$release" > kernel
+
+signed_manifest() {
+    local tag=$1 directory=$2
+    gh release view "$tag" --repo "$repo" --json tagName,isDraft,isPrerelease |
+        jq -e --arg tag "$tag" '.tagName==$tag and (.isDraft or .isPrerelease | not)' >/dev/null
+    gh release download "$tag" --repo "$repo" --dir "$directory" -p SHA256SUMS -p SHA256SUMS.sig
+    gpg --batch --output "$directory/key.gpg" --dearmor "$key"
+    gpgv --keyring "$directory/key.gpg" "$directory/SHA256SUMS.sig" "$directory/SHA256SUMS"
+}
+
+signed_file() {
+    local manifest=$1 file=$2 name=$3 hash
+    hash=$(sha256sum -- "$file")
+    grep -Fxq -- "${hash%% *}  $name" "$manifest"
+}
+
+if [[ "$ref" =~ ^run:([1-9][0-9]*)$ ]]; then
+    run=${BASH_REMATCH[1]}
+    bash "$scripts/trusted-artifact.sh" run "$run" > run.json
+    jq -e '.status=="completed" and .conclusion=="success"' run.json >/dev/null
+    sha=$(jq -er .head_sha run.json)
+    gh api --paginate --slurp "$api/actions/runs/$run/artifacts?per_page=100" > pages.json
+    python3 "$scripts/bench-input.py" artifact "$arch" "$profile" pages.json > artifact.json
+    id=$(jq -er .id artifact.json)
+    digest=$(jq -er .digest artifact.json)
+    name=$(jq -er .name artifact.json)
+    bash "$scripts/trusted-artifact.sh" unzip "$id" "$digest" extracted
+    folder=$(python3 "$scripts/recover-archive.py" verify "$PWD/extracted")
+    info="$folder/build-info.json"
+    version=$(jq -er .version "$info")
+    suffix=''
+    if [[ "$profile" == minimal ]]; then suffix='-minimal'; fi
+    [[ "$name" == "linux-$version-$arch$suffix" ]]
+    gh api --paginate --slurp "$api/actions/runs/$run/jobs?filter=all&per_page=100" |
+        python3 "$scripts/bench-input.py" job "$version" "$arch" "$sha"
+    jq -e --arg sha "$sha" '.tested_commit==$sha' "$info" >/dev/null
+    deb_version=$(jq -er .deb_version "$info")
+    if [[ -f "$folder/reused-from.txt" ]]; then
+        tag=$(<"$folder/reused-from.txt")
+        [[ "$tag" =~ ^kernel-v([0-9]+\.[0-9]+(\.[0-9]+)?)-r[1-9][0-9]*$ && "${BASH_REMATCH[1]}" == "$version" ]]
+        mkdir signed
+        signed_manifest "$tag" "$dest/signed"
+        asset="build-info-$arch.json"
+        gh release download "$tag" --repo "$repo" --dir signed -p "$asset"
+        signed_file signed/SHA256SUMS "signed/$asset" "$asset"
+        jq -e --slurpfile signed "signed/$asset" '
+            def identity: [.arch,.profile,.version,.kernelrelease,.deb_version,.commit,.compiler,.source,.upstream_signer];
+            identity == ($signed[0] | identity)' "$info" >/dev/null
+        for pkg in "$folder"/linux-{image,headers}-*.deb; do
+            signed_file signed/SHA256SUMS "$pkg" "${pkg##*/}"
+        done
+    else
+        revision=$(jq -er .run_number run.json)
+        jq -e --arg sha "$sha" --arg deb "${version/-rc/~rc}-$revision" \
+            '.commit==$sha and .deb_version==$deb' "$info" >/dev/null
+    fi
+    for file in boot.log compatibility.log kernel.config; do cp "$folder/$file" .; done
+    url="https://github.com/$repo/actions/runs/$run/artifacts/$id"
+else
+    [[ "$ref" =~ ^kernel-v([0-9]+\.[0-9]+(\.[0-9]+)?)-r([1-9][0-9]*)$ ]]
+    version=${BASH_REMATCH[1]} revision=${BASH_REMATCH[3]}
+    [[ "$profile" == generic ]]
+    folder="$dest/packages"
+    mkdir "$folder"
+    signed_manifest "$ref" "$dest"
+    meta="linux-xxtxtop-desktop_${version}-${revision}_${arch}.deb"
+    info="build-info-$arch.json"
+    gh release download "$ref" --repo "$repo" -p "$meta" -p "$info" \
+        -p "boot-$arch.log" -p "compatibility-$arch.log" -p "kernel-$arch.config"
+    gh release download "$ref" --repo "$repo" --dir "$folder" \
+        -p "linux-image-*_${arch}.deb" -p "linux-headers-*_${arch}.deb"
+    for file in "$info" "$meta" "boot-$arch.log" "compatibility-$arch.log" "kernel-$arch.config" "$folder"/*.deb; do
+        signed_file SHA256SUMS "$file" "${file##*/}"
+    done
+    mv "boot-$arch.log" boot.log
+    mv "compatibility-$arch.log" compatibility.log
+    mv "kernel-$arch.config" kernel.config
+    [[ $(dpkg-deb -f "$meta" Package) == linux-xxtxtop-desktop && $(dpkg-deb -f "$meta" Version) == "$version-$revision" &&
+       $(dpkg-deb -f "$meta" Architecture) == "$arch" ]]
+    tested=$(git -C "$scripts" rev-parse --verify "refs/tags/$ref^{commit}")
+    jq -e --arg sha "$tested" '.tested_commit==$sha' "$info" >/dev/null
+    deb_version=$(jq -er .deb_version "$info")
+    krel=$(jq -er .kernelrelease "$info")
+    depends=$(dpkg-deb -f "$meta" Depends)
+    for kind in image headers; do
+        tr ',' '\n' <<< "$depends" | sed 's/^ *//;s/ *$//' | grep -Fxq "linux-$kind-$krel (= $deb_version)"
+    done
+    sum=$(sha256sum SHA256SUMS)
+    digest="sha256:${sum%% *}"
+    url="https://github.com/$repo/releases/tag/$ref"
+fi
+
+/usr/bin/python3 -m jsonschema --instance "$info" "$scripts/../schemas/build-info.schema.json"
+python3 "$scripts/bench-input.py" verify "$version" "$arch" "$profile" "$ref" "$repo" "$digest" "$url" "$info"
+release=$(jq -er .kernelrelease input.json)
+bash "$scripts/check-packages.sh" "$folder" "$release" "$arch" "$deb_version"
+images=("$folder"/linux-image-*.deb)
+[[ ${#images[@]} == 1 ]]
+dpkg-deb --fsys-tarfile "${images[0]}" | tar -xf - -O "./boot/vmlinuz-$release" > kernel
 if [[ "$arch" == arm64 ]] && gzip -t kernel 2>/dev/null; then
     mv kernel kernel.gz
     gzip -d kernel.gz

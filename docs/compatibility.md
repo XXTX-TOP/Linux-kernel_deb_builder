@@ -21,7 +21,16 @@ bash scripts/compat-test.sh /path/to/kernel-build-bundle
 
 ## 在同一运行器比较两个内核
 
-在 GitHub Actions 选择 **Compare signed kernels in QEMU → Run workflow**，填写本仓库两个不同的正式发布标签（格式为 `kernel-v<上游版本>-r<构建修订>`），选择 `amd64` 或 `arm64`。两个标签需要提供不同的内核镜像，且都须包含所选架构的元包、镜像、构建记录、`SHA256SUMS` 和分离签名 `SHA256SUMS.sig`。工作流使用仓库中的 `keys/release.asc` 验证签名，再核对元包、镜像和记录的哈希、版本与架构。增量发布时，以签名元包确认发布修订号，以该架构的签名构建记录确认实际内核包修订号。
+在 GitHub Actions 选择 **Compare verified kernels in QEMU → Run workflow**，填写基线和候选来源，并选择两个内核共用的架构与配置。每项来源可采用下表中的任一种。
+
+| 来源 | 输入格式 | 核验依据 |
+| --- | --- | --- |
+| 已签名正式版 | `kernel-v<上游版本>-r<发布修订>` | 仓库公钥验证签名清单，再核对元包、镜像、头文件、构建信息、实际配置及验证日志。正式版使用 `generic`。 |
+| 通过验证的 Actions 构建 | `run:<数字运行 ID>` | 验证仓库及头仓库 ID、默认分支、主构建工作流 ID、成功的原生验证作业、GitHub 归档摘要和包内完整校验清单。接受 `generic` 或 `minimal`。 |
+
+例如，分别在同一提交上用 `exact`、`amd64`、`minimal`、同一编译器构建 7.3.5 和 7.3.6，开启启动测试。两个工作流成功后，用各自的 `run:<ID>` 作为输入。两个构建均可保持为 Actions 测试产物。程序同时核对上游签名者、编译和验证提交、镜像与头文件版本、QEMU 客体启动标记，以及 Debian 和 Ubuntu 的安装测试结果。复用过的正式包还会回溯原签名发布清单。
+
+比较要求两个不同的上游版本、相同架构、配置类型、编译器版本和仓库内用于配置该目标的文件内容。上游 Kconfig 新增选项可能使最终配置不同，结果保留两个实际配置的 SHA-256。使用自定义配置的构建应先明确配置文件身份，本入口接受仓库定义的通用和精简配置。
 
 两个内核在同一台原生架构的运行器上交替启动，统一使用 QEMU TCG、1 个虚拟 CPU、1024 MiB 内存、同一个静态 PID 1 和同一份 initramfs。每个内核先预热一次，然后各测五次，每轮交换执行顺序。每次记录三个来宾系统内的时长。
 
@@ -31,7 +40,7 @@ bash scripts/compat-test.sh /path/to/kernel-build-bundle
 | 系统调用 | 连续 200,000 次显式 `getpid` 系统调用的总耗时 |
 | 管道往返 | 父子进程通过两个管道传递一个字节 5,000 次的总耗时，包含建管道、创建和回收子进程 |
 
-运行摘要给出中位数、最小值、最大值，以及候选版本中位数相对基线的变化百分比，正值表示耗时增加。从 Artifacts 下载 `qemu-benchmark-<架构>`，可取得逐次纳秒读数 `samples.csv`、每次启动的串口日志、两个版本的构建记录和 `environment.txt`。第 0 轮的预热读数保留在 CSV 中，汇总只采用第 1 至 5 轮。宿主负载、发行包的内核配置和模拟器都会影响结果，解读时应同时查看样本范围。本测试覆盖 QEMU 来宾的微型工作负载，真机吞吐、外设和生产负载性能需单独测量。[QEMU 直接启动文档](https://www.qemu.org/docs/master/system/linuxboot.html)
+运行摘要给出中位数、最小值、最大值，以及候选版本中位数相对基线的变化百分比，正值表示耗时增加。从 Artifacts 下载 `qemu-benchmark-<架构>`，可取得逐次纳秒读数 `samples.csv`、每次启动的串口日志、两个版本的构建记录、含来源链接及提交的 `provenance.md` 和 `environment.txt`。第 0 轮的预热读数保留在 CSV 中，汇总只采用第 1 至 5 轮。宿主负载、发行包的内核配置和模拟器都会影响结果，解读时应同时查看样本范围。本测试覆盖 QEMU 来宾的微型工作负载，真机吞吐、外设和生产负载性能需单独测量。[QEMU 直接启动文档](https://www.qemu.org/docs/master/system/linuxboot.html)
 
 ## 签名 APT 仓库安装
 

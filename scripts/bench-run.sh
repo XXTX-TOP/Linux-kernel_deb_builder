@@ -10,11 +10,12 @@ case "$arch" in
     *) exit 2 ;;
 esac
 if cmp -s "$baseline/kernel" "$candidate/kernel"; then
-    echo "Both tags contain the same kernel image for $arch; select two distinct builds." >&2
+    echo "Both inputs contain the same kernel image for $arch; select two distinct builds." >&2
     exit 2
 fi
 mkdir "$out"
 cd "$out"
+python3 "$scripts/bench-input.py" pair "$baseline/input.json" "$candidate/input.json" > provenance.md
 mkdir -p root/dev
 cc -O2 -static -Wall -Wextra -Werror "$scripts/bench-init.c" -o root/init
 (cd root && fakeroot sh -ec '
@@ -36,7 +37,7 @@ args=(-machine "$machine" -cpu "$cpu" -accel tcg -m 1024 -smp 1 -nographic
     sha256sum initramfs.gz "$baseline/kernel" "$candidate/kernel"
 } > environment.txt
 for name in baseline candidate; do
-    cp "${!name}/build-info-$arch.json" "$name.json"
+    cp "${!name}/input.json" "$name.json"
 done
 printf 'sample,order,variant,release,boot_ns,getpid_ns,pipe_ns\n' > samples.csv
 for round in 0 1 2 3 4 5; do
@@ -45,7 +46,7 @@ for round in 0 1 2 3 4 5; do
     for variant in "${pair[@]}"; do
         order=$((order + 1))
         dir=${!variant}
-        release=$(jq -er .kernelrelease "$dir/build-info-$arch.json")
+        release=$(jq -er .kernelrelease "$dir/input.json")
         log="round-$round-$variant.log"
         timeout --kill-after=5s 240s "$qemu" "${args[@]}" -kernel "$dir/kernel" > "$log" 2>&1 || {
             status=$?
@@ -65,5 +66,7 @@ for round in 0 1 2 3 4 5; do
         printf '%s,%s,%s,%s,%s,%s,%s\n' "$round" "$order" "$variant" "$release" "$boot" "$getpid" "$pipe" >> samples.csv
     done
 done
-python3 "$scripts/bench-report.py" samples.csv > comparison.md
+cat provenance.md > comparison.md
+printf '\n' >> comparison.md
+python3 "$scripts/bench-report.py" samples.csv >> comparison.md
 cat comparison.md

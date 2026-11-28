@@ -19,9 +19,17 @@ on:
       - build_action.sh
       - config
       - config-x/arm64/desktop.config
-      - scripts/**
+      - scripts/configure-kernel.sh
+      - scripts/audit-kconfig.py
+      - scripts/verified-source.sh
+      - scripts/plan-builds.py
+      - scripts/check-packages.sh
+      - scripts/boot-test.sh
+      - scripts/boot-init.c
+      - scripts/compat-*.sh
+      - scripts/reuse-release.sh
+      - scripts/validate-kernel.sh
       - packaging/**
-      - tests/**
       - keys/release.asc
       - config_setup.sh
       - get-newest-version.py

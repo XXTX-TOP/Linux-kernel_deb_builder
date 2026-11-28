@@ -7,11 +7,14 @@ import sys
 from pathlib import Path
 from typing import TypedDict
 
-FIELDS = {
-    "Architecture": ("all", "amd64", "arm64"),
-    "Profile": ("generic", "minimal"),
-    "Channel": ("stable", "longterm", "mainline"),
-}
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from kernel_builder.upstream import KernelVersion  # noqa: E402
+
+FIELDS = ("Channel", "Version", "LTS series", "Architecture", "Profile", "Compiler", "Cache")
+OLD_FIELDS = ("Architecture", "Profile", "Channel")
+CHOICES = {"channel": ("stable", "mainline", "longterm", "exact"),
+           "architecture": ("all", "amd64", "arm64"), "profile": ("generic", "minimal"),
+           "compiler": ("gcc", "clang"), "cache": ("true", "false")}
 APPROVAL = "/xkernel approve"
 
 
@@ -41,15 +44,36 @@ class ApprovalEvent(ApprovalDetails):
 
 
 def inputs(body: str) -> dict[str, str]:
-    # Match the complete ordered form. Reject duplicate sections, free text and Markdown.
     lines = [line.strip() for line in body.splitlines() if line.strip()]
-    if len(lines) != 2 * len(FIELDS):
-        raise ValueError("Expected exactly the three Issue Form fields.")
-    result = {}
-    for (label, allowed), heading, value in zip(FIELDS.items(), lines[::2], lines[1::2]):
-        if heading != f"### {label}" or value not in allowed:
-            raise ValueError(f"Invalid {label} field.")
-        result[label.lower()] = value
+    # Keep open requests created with the previous three-field template usable.
+    fields = OLD_FIELDS if lines[:1] == ["### Architecture"] else FIELDS
+    result = dict(version="", lts_series="", compiler="gcc", cache="true")
+    index = 0
+    for name in fields:
+        if lines[index:index + 1] != [f"### {name}"]:
+            if name in {"Version", "LTS series"}:
+                continue
+            raise ValueError(f"Missing or out-of-order {name} field.")
+        index += 1
+        value = ""
+        if index < len(lines) and not lines[index].startswith("### "):
+            value = lines[index]
+            index += 1
+        key = name.lower().replace(" ", "_")
+        result[key] = "" if value == "_No response_" else value
+    if index != len(lines):
+        raise ValueError("Unexpected text after the kernel build form.")
+    for key, choices in CHOICES.items():
+        if result[key] not in choices:
+            raise ValueError(f"Invalid {key} field.")
+    version, series, channel = result["version"], result["lts_series"], result["channel"]
+    if bool(version) != (channel == "exact") or (series and channel != "longterm"):
+        raise ValueError("An exact build requires Version. Only longterm accepts LTS series.")
+    if version:
+        # Validate the signed tarball version locally; the build resolves its signature online.
+        KernelVersion.parse(version).tarball_url()
+    if series and KernelVersion.parse(series).series != series:
+        raise ValueError("LTS series must use major.minor.")
     return result
 
 
