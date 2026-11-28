@@ -56,7 +56,8 @@ int main(void)
     start = now_ns(CLOCK_MONOTONIC);
     ping_pong();
     uint64_t pipes = now_ns(CLOCK_MONOTONIC) - start;
-    printf("XXTX_BENCH %s %s %llu %llu %llu\n", u.release, u.machine,
+    /* SeaBIOS may leave its last ANSI sequence on the current serial line. */
+    printf("\nXXTX_BENCH %s %s %llu %llu %llu\n", u.release, u.machine,
            (unsigned long long)boot, (unsigned long long)syscalls, (unsigned long long)pipes);
     fflush(stdout);
     reboot(RB_POWER_OFF);
