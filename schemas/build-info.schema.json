@@ -1,0 +1,24 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Native kernel Debian build record",
+  "type": "object",
+  "required": ["arch", "version", "kernelrelease", "deb_version", "commit", "source", "profile", "compile_seconds", "parallel_jobs", "upstream_signer", "compiler", "qemu_boot_passed"],
+  "properties": {
+    "arch": {"enum": ["amd64", "arm64"]},
+    "version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+(\\.[0-9]+)?(-rc[1-9][0-9]*)?$"},
+    "kernelrelease": {"type": "string", "pattern": "^[0-9][A-Za-z0-9._+~-]*$"},
+    "deb_version": {"type": "string", "pattern": "^[0-9][A-Za-z0-9.+~]*-[1-9][0-9]*$"},
+    "commit": {"$ref": "#/definitions/commit"},
+    "tested_commit": {"$ref": "#/definitions/commit"},
+    "source": {"type": "string", "pattern": "^https://"},
+    "profile": {"enum": ["generic", "minimal"]},
+    "compile_seconds": {"type": "integer", "minimum": 0},
+    "parallel_jobs": {"type": "integer", "minimum": 1},
+    "upstream_signer": {"type": "string", "pattern": "^[0-9A-F]{40}$"},
+    "compiler": {"type": "string", "minLength": 1},
+    "qemu_boot_passed": {"type": "boolean"},
+    "compatibility_passed": {"type": "boolean"}
+  },
+  "dependencies": {"tested_commit": ["compatibility_passed"], "compatibility_passed": ["tested_commit"]},
+  "definitions": {"commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"}}
+}

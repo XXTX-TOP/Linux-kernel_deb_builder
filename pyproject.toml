@@ -1,0 +1,13 @@
+[tool.ruff]
+target-version = "py312"
+line-length = 110
+include = ["get-newest-version.py", "scripts/**/*.py", "tests/**/*.py", "src/**/*.py", "legacy/*.py", "packaging/xkernel/xkernel"]
+
+[tool.ruff.lint]
+select = ["E4", "E9", "F"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src/kernel_builder", "scripts/build-request.py", "scripts/audit-kconfig.py"]
+strict = true
+show_error_codes = true

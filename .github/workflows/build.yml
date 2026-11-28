@@ -1,12 +1,20 @@
 name: Build kernel deb packages
 
+defaults:
+  run:
+    shell: bash
+
 on:
   push:
+    branches: [triple]
     paths:
       - .github/workflows/build.yml
       - .github/workflows/kernel.yml
       - .github/actions/**
       - configs/**
+      - src/**
+      - schemas/**
+      - .github/workflows/ci.yml
       - docs/xkernel.md
       - build_action.sh
       - config
@@ -45,12 +53,12 @@ permissions:
   contents: read
   actions: read
 
-concurrency:
-  group: kernel-platform-${{ github.ref }}-${{ inputs.channel || 'stable' }}-${{ inputs.profile || 'generic' }}-${{ inputs.architecture || 'all' }}
-  cancel-in-progress: false
-
 jobs:
+  quality:
+    uses: ./.github/workflows/ci.yml
+
   kernel:
+    needs: quality
     uses: ./.github/workflows/kernel.yml
     with:
       channel: ${{ inputs.channel || 'stable' }}
@@ -65,7 +73,7 @@ jobs:
       incremental: ${{ github.ref_name == github.event.repository.default_branch && github.event_name != 'workflow_dispatch' }}
       before: ${{ github.event.before || '' }}
 
-  publish:
+  sign:
     needs: kernel
     if: >-
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
@@ -74,12 +82,11 @@ jobs:
       (inputs.profile || 'generic') == 'generic' && (inputs.compiler || 'gcc') == 'gcc' &&
       !inputs.config_path && (github.event_name != 'workflow_dispatch' || (inputs.boot_test && inputs.publish))
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     environment: kernel-release
     permissions:
-      contents: write
+      contents: read
       actions: read
-      id-token: write
-      attestations: write
     env:
       VERSION: ${{ needs.kernel.outputs.version }}
     steps:
@@ -99,8 +106,64 @@ jobs:
           RELEASE_SIGNING_SUBKEY: ${{ secrets.RELEASE_SIGNING_SUBKEY }}
           RELEASE_SIGNING_PASSPHRASE: ${{ secrets.RELEASE_SIGNING_PASSPHRASE }}
         run: bash packaging/sign-release.sh assets keys/release.asc
-      - name: Verify APT indexes for both architectures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: signed-release
+          path: assets/
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 0
+
+  apt:
+    needs: [kernel, sign]
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    env:
+      VERSION: ${{ needs.kernel.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: signed-release
+          path: assets
+      - name: Install from signed APT repository
         run: bash packaging/test-apt.sh assets "$VERSION-$GITHUB_RUN_NUMBER"
+
+  publish:
+    needs: [kernel, apt]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency:
+      group: public-stable-release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: read
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.kernel.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: signed-release
+          path: assets
+      - name: Verify signed delivery against the project key
+        run: |
+          keyring="$RUNNER_TEMP/release.gpg"
+          gpg --batch --dearmor --output "$keyring" keys/release.asc
+          cd assets
+          gpgv --keyring "$keyring" SHA256SUMS.sig SHA256SUMS
+          sha256sum -c SHA256SUMS
       - name: Attest Debian package provenance
         uses: actions/attest-build-provenance@8beda2b7ed98355c0e97c0a63bec38ae472e66c4 # v4
         with:
@@ -111,6 +174,7 @@ jobs:
         run: bash packaging/publish-release.sh assets "$VERSION" "$GITHUB_RUN_NUMBER"
 
   snapshots:
+    timeout-minutes: 10
     concurrency:
       group: release-snapshots-${{ github.ref }}
       cancel-in-progress: false

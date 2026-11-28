@@ -1,11 +1,20 @@
 #!/usr/bin/env bash
 # Flatten validated build artifacts into immutable release assets and a flat APT repository.
 set -euo pipefail
+if [[ $# != 5 ]]; then
+    echo "Usage: $0 DOWNLOADS OUTPUT VERSION REVISION COMMIT" >&2
+    exit 2
+fi
 repo=$(cd "$(dirname "$0")/.." && pwd)
 downloads=$1 out=$2 version=$3 revision=$4 commit=$5
 [[ "$version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ && "$revision" =~ ^[1-9][0-9]*$ ]]
-mkdir "$out"
-out=$(realpath "$out")
+[[ -d "$downloads" && "$commit" =~ ^[0-9a-f]{40}$ ]]
+destination=$(realpath -m "$out")
+[[ ! -e "$destination" ]]
+stage=$(mktemp -d "$(dirname "$destination")/.prepare-release.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+mkdir "$stage/assets"
+out="$stage/assets"
 for arch in amd64 arm64; do
     bundle="$downloads/linux-$version-$arch"
     (cd "$bundle" && sha256sum -c SHA256SUMS)
@@ -30,8 +39,8 @@ for arch in amd64 arm64; do
         cp "$package" "$out/"
         deps+=("$name (= $compiled)")
     done
-    root=$(mktemp -d)
-    mkdir "$root/DEBIAN"
+    root="$stage/meta-$arch"
+    mkdir -p "$root/DEBIAN"
     cat > "$root/DEBIAN/control" <<EOF
 Package: linux-xxtxtop-desktop
 Version: $version-$revision
@@ -44,7 +53,6 @@ Description: XXTX desktop kernel image and matching headers
  Tracks the tested XXTX stable kernel for this architecture.
 EOF
     dpkg-deb --root-owner-group --build "$root" "$out/" >/dev/null
-    rm -rf -- "$root"
 done
 bash "$repo/packaging/build-xkernel.sh" "$out" "$version-$revision"
 cd "$out"
@@ -54,3 +62,4 @@ apt-ftparchive -o APT::FTPArchive::Release::Origin=XXTX \
     -o APT::FTPArchive::Release::Label=XXTX-Linux-Kernel \
     -o 'APT::FTPArchive::Release::Architectures=amd64 arm64' release . > Release.tmp
 mv Release.tmp Release
+mv -T "$out" "$destination"

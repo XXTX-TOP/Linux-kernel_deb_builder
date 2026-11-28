@@ -3,68 +3,48 @@
 
 import argparse
 import json
-import re
+import os
 import sys
+from http.client import HTTPException
 from pathlib import Path
-from urllib.parse import urlsplit
+from tempfile import NamedTemporaryFile
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-RELEASES = "https://www.kernel.org/releases.json"
+from src.kernel_builder.upstream import RELEASES, KernelRelease, KernelVersion, ReleaseFeed, resolve
+
 LEGACY_CHANNELS = {"0": "mainline", "1": "stable", "2": "longterm"}
-COMPONENT = r"(?:0|[1-9][0-9]*)"
-SERIES = rf"[1-9][0-9]*\.{COMPONENT}"
-FINAL_VERSION = rf"{SERIES}(?:\.{COMPONENT})?"
 
 
-def exact_release(version):
-    """Return the canonical final-release archive and confirm its signature exists."""
-    if not re.fullmatch(FINAL_VERSION, version):
-        raise ValueError("Exact version must be a final release such as 6.12 or 6.12.30")
-    parts = version.split(".")
-    if len(parts) == 3 and parts[-1] == "0":
-        version = ".".join(parts[:2])
-    if int(parts[0]) < 3:
-        raise ValueError("The vN.x kernel.org archive layout is supported from Linux 3 onward")
-    base = f"https://cdn.kernel.org/pub/linux/kernel/v{parts[0]}.x/linux-{version}.tar"
+def exact_release(version: str) -> KernelRelease:
+    """Confirm an official .tar.sign exists for the requested final version."""
+    parsed = KernelVersion.parse(version)
+    release = KernelRelease(parsed.final, parsed.tarball_url())
+    signature = release.source.removesuffix(".xz") + ".sign"
     try:
-        with urlopen(Request(f"{base}.sign", method="HEAD"), timeout=30):
+        with urlopen(Request(signature, method="HEAD"), timeout=30):
             pass
     except HTTPError as exc:
         if exc.code == 404:
-            raise ValueError(f"No signed kernel.org release for Linux {version}") from exc
+            raise ValueError(f"No signed kernel.org release for Linux {parsed.final}") from exc
         raise
-    return version, f"{base}.xz"
+    return release
 
 
-def resolve(feed, channel, lts_series=None):
-    if lts_series is not None and (channel != "longterm" or not re.fullmatch(SERIES, lts_series)):
-        raise ValueError("An LTS series requires longterm and a major.minor value such as 6.12")
-    releases = [r for r in feed["releases"] if not r.get("iseol")]
-    if channel == "stable":
-        version = feed["latest_stable"]["version"]
-        candidates = [r for r in releases if r["version"] == version]
-    else:
-        candidates = [r for r in releases if r["moniker"] == channel]
-        if channel == "longterm":
-            if lts_series is not None:
-                candidates = [r for r in candidates if ".".join(r["version"].split(".")[:2]) == lts_series]
-            candidates.sort(key=lambda r: tuple(map(int, r["version"].split("."))), reverse=True)
-    if not candidates:
-        target = f"{channel} {lts_series}" if lts_series else channel
-        raise ValueError(f"No current {target} release in {RELEASES}")
-    version, source = candidates[0]["version"], candidates[0]["source"]
-    pattern = rf"{FINAL_VERSION}(?:-rc[1-9][0-9]*)?" if channel == "mainline" else FINAL_VERSION
-    if not re.fullmatch(pattern, version):
-        raise ValueError(f"Unexpected kernel version: {version!r}")
-    url = urlsplit(source)
-    if (url.scheme != "https" or url.hostname not in {"cdn.kernel.org", "www.kernel.org", "git.kernel.org"}
-            or not url.path.endswith((f"/linux-{version}.tar.xz", f"/linux-{version}.tar.gz"))):
-        raise ValueError(f"Unexpected source archive for Linux {version}: {source!r}")
-    return version, source
+def write_snapshot(path: Path, value: str) -> None:
+    # Replacing the destination leaves any pre-existing symlink target untouched.
+    with NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as temp:
+        temporary = Path(temp.name)
+        try:
+            temp.write(value)
+            temp.flush()
+            os.chmod(temp.name, 0o644)
+            os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("channel", nargs="?", default="stable",
                         choices=["stable", "mainline", "longterm", "exact", *LEGACY_CHANNELS])
@@ -72,7 +52,8 @@ def main():
     pins.add_argument("--version", help="exact final-release version, for channel exact")
     pins.add_argument("--lts-series", help="maintained longterm series to follow, e.g. 6.12")
     parser.add_argument("--update-snapshots", type=Path, metavar="DIR",
-                        help="refresh the three version/URL pairs used by the desktop tools")
+                        help="refresh the three version/URL pairs in this directory")
+    parser.add_argument("--format", choices=("tsv", "json"), help="stdout format (default: tab-separated)")
     args = parser.parse_args()
     channel = LEGACY_CHANNELS.get(args.channel, args.channel)
     if args.update_snapshots and (args.version is not None or args.lts_series is not None or channel == "exact"):
@@ -82,28 +63,27 @@ def main():
     if args.lts_series is not None and channel != "longterm":
         parser.error("--lts-series requires channel longterm")
     if channel == "exact":
-        print(*exact_release(args.version), sep="\t")
-        return
-    with urlopen(RELEASES, timeout=30) as response:
-        feed = json.load(response)
-    if args.update_snapshots:
-        snapshots = {name: resolve(feed, name) for name in LEGACY_CHANNELS.values()}
-        for name, (version, source) in snapshots.items():
-            (args.update_snapshots / f"{name}.txt").write_text(version)
-            (args.update_snapshots / f"{name}url.txt").write_text(source)
-        return
-    version, source = resolve(feed, channel, args.lts_series)
-    if args.channel in LEGACY_CHANNELS:
-        # The original local installers use these two files.
-        Path(f"/tmp/{channel}.txt").write_text(version)
-        Path(f"/tmp/{channel}url.txt").write_text(source)
-        print(f"Version:{version}\nUrl:{source}")
+        release = exact_release(args.version)
     else:
-        print(version, source, sep="\t")
+        with urlopen(RELEASES, timeout=30) as response:
+            feed: ReleaseFeed = json.load(response)
+        if args.update_snapshots:
+            snapshots = {name: resolve(feed, name) for name in LEGACY_CHANNELS.values()}
+            for name, result in snapshots.items():
+                write_snapshot(args.update_snapshots / f"{name}.txt", result.version)
+                write_snapshot(args.update_snapshots / f"{name}url.txt", result.source)
+            return
+        release = resolve(feed, channel, args.lts_series)
+    if args.format == "json":
+        print(json.dumps(release._asdict()))
+    elif args.channel in LEGACY_CHANNELS and args.format is None:
+        print(f"Version:{release.version}\nUrl:{release.source}")
+    else:
+        print(*release, sep="\t")
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        sys.exit(f"Could not resolve kernel release: {exc}")
+    except (OSError, HTTPException, ValueError, KeyError, TypeError) as exc:
+        sys.exit(f"[E2001] Could not resolve kernel release: {exc}")

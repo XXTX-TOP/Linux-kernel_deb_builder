@@ -34,7 +34,7 @@ jobs:
           persist-credentials: false
       - name: Install QEMU and initramfs tools
         run: |
-          if [[ "$ARCH" == arm64 ]]; then qemu=qemu-system-arm; else qemu=qemu-system-x86; fi
+          if [[ "$ARCH" == arm64 ]]; then qemu='qemu-system-arm'; else qemu='qemu-system-x86'; fi
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends "$qemu" build-essential cpio fakeroot gnupg jq
       - name: Verify and extract both signed releases
@@ -47,7 +47,7 @@ jobs:
       - name: Run paired measurements
         run: |
           bash scripts/bench-run.sh "$ARCH" baseline candidate results
-          printf 'Baseline `%s` · Candidate `%s` · `%s`\n\n' "$BASELINE" "$CANDIDATE" "$ARCH" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Baseline %s · Candidate %s · %s\n\n' "$BASELINE" "$CANDIDATE" "$ARCH" >> "$GITHUB_STEP_SUMMARY"
           cat results/comparison.md >> "$GITHUB_STEP_SUMMARY"
       - name: Save measurements and guest logs
         if: always()

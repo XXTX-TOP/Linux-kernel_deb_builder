@@ -56,7 +56,7 @@ class RepositoryTests(unittest.TestCase):
 
     def test_exact_project_metapackage_pair(self):
         v = version("7.3.6-20")
-        self.assertEqual(x.image_deps(v), rel(6))
+        self.assertEqual(x.image_deps(v), (rel(6), "7.3.6-20"))
         v.record["Depends"] = v.record["Depends"].replace("linux-headers-7.3.6", "linux-headers-7.3.7")
         with self.assertRaises(x.Refused):
             x.image_deps(v)
@@ -73,6 +73,30 @@ class RepositoryTests(unittest.TestCase):
             self.assertIn("--no-remove", cmd)
             self.assertEqual(cmd[-3:], [f"{name}={v.version}" for name in names])
             self.assertEqual(x.records("managed")[rel(6)], {"version": v.version})
+
+    def test_reused_revision_pins_image_headers_and_tracks_the_installed_revision(self):
+        old = version("7.3.6-2")
+        new = version("7.3.6-15")
+        new.record["Depends"] = old.record["Depends"]
+        native = ["linux-image-" + rel(6), "linux-headers-" + rel(6)]
+        pins = {x.META: new.version, **dict.fromkeys(native, old.version)}
+        cache = {name: SimpleNamespace(installed=None, versions=[old]) for name in native}
+        cache[x.META] = SimpleNamespace(installed=None, versions=[new])
+        with tempfile.TemporaryDirectory() as tmp, patch.object(x, "STATE", Path(tmp)), \
+                patch.object(x, "require_root"), patch.object(x.subprocess, "run") as run, \
+                patch.object(x, "inventory", return_value=pins):
+            x.install(cache, "stable", False, compare)
+            self.assertEqual(run.call_args.args[0][-3:], [f"{n}={v}" for n, v in pins.items()])
+            self.assertEqual(x.records("managed")[rel(6)]["version"], old.version)
+
+    def test_reused_pair_rejects_other_upstream_newer_or_split_revision(self):
+        latest = version("7.3.6-10")
+        stable = latest.record["Depends"]
+        for deps in (stable.replace("= 7.3.6-10", "= 7.3.6-11"), stable.replace("7.3.6", "7.3.5"),
+                     stable.replace("= 7.3.6-10", "= 7.3.6-2", 1)):
+            latest.record["Depends"] = deps
+            with self.assertRaises(x.Refused):
+                x.image_deps(latest)
 
     def test_mismatched_source_blocks_install(self):
         v, bad = version("7.3.6-1"), version("7.3.6-1")

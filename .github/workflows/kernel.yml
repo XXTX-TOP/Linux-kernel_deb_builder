@@ -1,4 +1,7 @@
 name: Reusable native kernel build
+defaults:
+  run:
+    shell: bash
 on:
   workflow_call:
     inputs:
@@ -22,6 +25,7 @@ permissions:
 
 jobs:
   resolve:
+    timeout-minutes: 10
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.plan.outputs.version }}
@@ -72,6 +76,7 @@ jobs:
           printf 'Linux %s · %s · %s · %s targets\n' "$version" "$CHANNEL" "$PROFILE" "$count" >> "$GITHUB_STEP_SUMMARY"
 
   compile:
+    timeout-minutes: 320
     needs: resolve
     if: needs.resolve.outputs.build == 'true'
     strategy:
@@ -147,6 +152,7 @@ jobs:
           overwrite: true
 
   validate:
+    timeout-minutes: 45
     needs: [resolve, compile]
     if: ${{ !cancelled() && needs.resolve.outputs.build == 'true' }}
     strategy:
@@ -169,13 +175,15 @@ jobs:
         with:
           name: raw-linux-${{ env.VERSION }}-${{ matrix.arch }}-${{ inputs.profile }}
           path: bundle
-      - name: Install boot test dependencies
-        if: inputs.boot_test
+      - name: Install validation dependencies
         env:
           ARCH: ${{ matrix.arch }}
+          TEST_BOOT: ${{ inputs.boot_test }}
         run: |
-          case "$ARCH" in amd64) qemu=qemu-system-x86 ;; arm64) qemu=qemu-system-arm ;; esac
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends "$qemu" fakeroot cpio
+          case "$ARCH" in amd64) qemu='qemu-system-x86' ;; arm64) qemu='qemu-system-arm' ;; esac
+          packages=(python3-jsonschema)
+          if [[ "$TEST_BOOT" == true ]]; then packages+=("$qemu" fakeroot cpio); fi
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends "${packages[@]}"
       - name: Verify packages, boot and install in both distributions
         run: bash scripts/validate-kernel.sh bundle
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

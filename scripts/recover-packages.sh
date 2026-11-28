@@ -32,15 +32,25 @@ jq -e --arg branch "$branch" --argjson repo "$repo_id" --argjson workflow "$work
 sha=$(jq -er '.head_sha | select(test("^[0-9a-f]{40}$"))' run.json)
 revision=$(jq -er .run_number run.json)
 deb_version="${version/-rc/~rc}-$revision"
+legacy_name=''
+if [[ "$source" == diagnostics && "$profile" == generic ]]; then legacy_name="diagnostics-$version-$arch"; fi
 gh api --paginate --slurp "$api/actions/runs/$run_id/artifacts?per_page=100" \
-  | jq -e --arg name "$name" '[.[].artifacts[] | select(.name==$name and .expired==false)] |
+  | jq -e --arg name "$name" --arg legacy "$legacy_name" '
+      [.[].artifacts[] | select(.expired==false)] as $all |
+      [$all[] | select(.name==$name)] |
+      if length==0 and $legacy!="" then [$all[] | select(.name==$legacy)] else . end |
       if length==1 then first else error("Missing or ambiguous artifact") end' > artifact.json
 artifact_id=$(jq -er .id artifact.json)
 digest=$(jq -er '.digest | select(test("^sha256:[a-f0-9]{64}$"))' artifact.json)
 gh api "$api/actions/artifacts/$artifact_id/zip" > artifact.zip
 printf '%s  artifact.zip\n' "${digest#sha256:}" | sha256sum --check --strict
 python3 "$scripts/recover-archive.py" zip artifact.zip extracted
-folder=$(python3 "$scripts/recover-archive.py" verify "$PWD/extracted")
+selected=$(jq -er .name artifact.json)
+if [[ -n "$legacy_name" && "$selected" == "$legacy_name" ]]; then
+    folder=$(python3 "$scripts/recover-archive.py" legacy-debs "$PWD/extracted" "$deb_version" "$arch")
+else
+    folder=$(python3 "$scripts/recover-archive.py" verify "$PWD/extracted")
+fi
 mkdir packages
 shopt -s nullglob
 # Keep any completed package. Repackage a staged directory only when its
@@ -71,7 +81,7 @@ if [[ "$source" == raw ]]; then
         --arg version "$version" --arg deb "$deb_version" '
         .commit==$sha and .arch==$arch and (.profile // "generic")==$profile and
         .version==$version and .deb_version==$deb' "$folder/build-info.json" >/dev/null
-elif [[ -f "$folder/package-staging.tar.zst" ]]; then
+elif [[ "$selected" == "$name" && -f "$folder/package-staging.tar.zst" ]]; then
     zstd -dc "$folder/package-staging.tar.zst" | python3 "$scripts/recover-archive.py" staging staging
     for dir in staging/debian/linux-*; do
         [[ -f "$dir/DEBIAN/control" ]] || continue

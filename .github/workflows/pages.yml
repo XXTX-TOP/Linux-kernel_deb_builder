@@ -10,7 +10,8 @@ on:
   workflow_dispatch:
   release:
     types: [published, unpublished, deleted, edited]
-  workflow_run:
+  # Re-render from the default branch and public release API, independent of the upstream artifact.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: ["Build kernel deb packages"]
     types: [completed]
     branches: [triple]

@@ -20,7 +20,7 @@ planner = module("planner", "scripts/plan-builds.py")
 
 def release(moniker, version, eol=False):
     name = f"linux-{version}.tar.xz"
-    return dict(moniker=moniker, version=version, iseol=eol, source=f"https://cdn.kernel.org/{name}")
+    return dict(moniker=moniker, version=version, iseol=eol, source=f"https://cdn.kernel.org/pub/linux/kernel/v{version.split('.')[0]}.x/{name}")
 
 
 class ReleaseTests(unittest.TestCase):
@@ -46,7 +46,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(installer.apt_arguments("purge", *pair, "7.2"), ["apt", "purge", "--", *pair])
 
     @patch.dict("os.environ", GITHUB_REPOSITORY="owner/repo", GITHUB_REF_NAME="triple")
-    @patch("subprocess.check_output", return_value=b'[{"draft":true,"prerelease":false}]')
+    @patch("subprocess.check_output", return_value=b'[[{"draft":true,"prerelease":false}]]')
     def test_unpublished_release_is_rebuilt(self, _):
         self.assertEqual(len(planner.plan("7.3.6", "all", incremental=True)["include"]), 2)
 
@@ -56,8 +56,8 @@ class MatrixTests(unittest.TestCase):
             {"arch":"arm64", "runner":"ubuntu-24.04-arm", "reuse":""}])
 
     @patch.object(planner, "unchanged", side_effect=lambda sha, paths: "config" not in paths)
-    @patch.object(planner, "previous_release", return_value=(
-        {"target_commitish":"a"*40, "tag_name":"kernel-v7.3.6-r1"},
+    @patch.object(planner, "find_release", return_value=(
+        "kernel-v7.3.6-r1", "a"*40,
         {"compatibility-amd64.log", "compatibility-arm64.log"}))
     def test_only_one_arch_needs_recompilation(self, previous, unchanged):
         targets = planner.plan("7.3.6", "all", incremental=True)["include"]
@@ -65,8 +65,8 @@ class MatrixTests(unittest.TestCase):
                          [("amd64",""), ("arm64","kernel-v7.3.6-r1")])
 
     @patch.object(planner, "unchanged", return_value=True)
-    @patch.object(planner, "previous_release", return_value=(
-        {"target_commitish":"a"*40, "tag_name":"kernel-v7.3.6-r1"},
+    @patch.object(planner, "find_release", return_value=(
+        "kernel-v7.3.6-r1", "a"*40,
         {"compatibility-amd64.log", "compatibility-arm64.log"}))
     def test_current_public_release_skips_both(self, previous, unchanged):
         self.assertEqual(planner.plan("7.3.6", "all", incremental=True), {"include":[]})

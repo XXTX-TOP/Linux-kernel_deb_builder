@@ -25,6 +25,24 @@ class RecoveryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "mismatch"):
                 RECOVER["verify_bundle"](folder)
 
+    def test_legacy_changes_covers_all_binary_packages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            content = b"completed-deb"
+            (root / "image.deb").write_bytes(content)
+            changes = root / "kernel.changes"
+            changes.write_text(
+                "Format: 1.8\nArchitecture: arm64\nVersion: 7.3.6-1068\nChecksums-Sha256:\n"
+                f" {hashlib.sha256(content).hexdigest()} {len(content)} image.deb\n"
+            )
+            verify = RECOVER["verify_legacy_debs"]
+            self.assertEqual(verify(root, "7.3.6-1068", "arm64"), root)
+            with self.assertRaisesRegex(ValueError, "differs"):
+                verify(root, "7.3.6-9", "arm64")
+            (root / "extra.deb").touch()
+            with self.assertRaisesRegex(ValueError, "cover all"):
+                verify(root, "7.3.6-1068", "arm64")
+
     def test_zip_path_must_stay_relative(self):
         with tempfile.TemporaryDirectory() as tmp:
             file = Path(tmp) / "data.zip"

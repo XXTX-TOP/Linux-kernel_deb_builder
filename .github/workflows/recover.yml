@@ -38,7 +38,7 @@ jobs:
         env:
           ARCH: ${{ inputs.architecture }}
         run: |
-          if [[ "$ARCH" == arm64 ]]; then qemu=qemu-system-arm; else qemu=qemu-system-x86; fi
+          if [[ "$ARCH" == arm64 ]]; then qemu='qemu-system-arm'; else qemu='qemu-system-x86'; fi
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends "$qemu" build-essential cpio fakeroot jq zstd
       - name: Verify source, recover packages and rerun checks

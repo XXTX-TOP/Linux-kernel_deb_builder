@@ -3,7 +3,8 @@ name: Approved kernel build request
 on:
   issues:
     types: [labeled]
-  issue_comment:
+  # The authorizer checks repository write access and accepts only three enumerated fields.
+  issue_comment: # zizmor: ignore[dangerous-triggers]
     types: [created]
 
 permissions: {}

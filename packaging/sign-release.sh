@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # The GitHub kernel-release environment holds only the signing subkey.
 set -euo pipefail
+trap 'echo "[E5002] Repository signing failed at line $LINENO" >&2' ERR
+[[ $# == 2 && -d "$1" && -f "$2" ]] || { echo "[E1001] Expected ASSETS PUBLIC_KEY" >&2; exit 2; }
 assets=$1 public_key=$2
 export GNUPGHOME
 GNUPGHOME=$(mktemp -d)

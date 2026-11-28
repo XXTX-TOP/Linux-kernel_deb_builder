@@ -32,3 +32,9 @@ bash scripts/compat-test.sh /path/to/kernel-build-bundle
 | 管道往返 | 父子进程通过两个管道传递一个字节 5,000 次的总耗时，包含建管道、创建和回收子进程 |
 
 运行摘要给出中位数、最小值、最大值，以及候选版本中位数相对基线的变化百分比，正值表示耗时增加。从 Artifacts 下载 `qemu-benchmark-<架构>`，可取得逐次纳秒读数 `samples.csv`、每次启动的串口日志、两个版本的构建记录和 `environment.txt`。第 0 轮的预热读数保留在 CSV 中，汇总只采用第 1 至 5 轮。宿主负载、发行包的内核配置和模拟器都会影响结果，解读时应同时查看样本范围。本测试覆盖 QEMU 来宾的微型工作负载，真机吞吐、外设和生产负载性能需单独测量。[QEMU 直接启动文档](https://www.qemu.org/docs/master/system/linuxboot.html)
+
+## 签名 APT 仓库安装
+
+正式发布前，amd64 和 arm64 作业各自在 Debian 13、Ubuntu 24.04 测试完整的签名仓库，共四组。运行器用仓库提交中的公钥验证 `InRelease` 和发布文件清单，再将同一公钥提供给容器中的 APT。四组测试都只向 APT 请求指定修订的 `linux-xxtxtop-desktop` 元包。先通过模拟安装核实求解器选中镜像、头文件和 `xkernel`，再实际安装，核对每个包的版本、架构、镜像和头文件路径，并执行 `xkernel list`、`xkernel check` 及卸载。
+
+在带 Docker 的受支持原生 Linux 运行器上，可用 `bash packaging/test-apt.sh /path/to/signed-assets <元包版本>` 对已签名的发布目录复测。元包版本为包含构建修订的 Debian 版本，例如 `7.3.6-42`；增量发布中，镜像与头文件的预期版本取自签名构建记录。

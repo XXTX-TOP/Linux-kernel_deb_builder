@@ -2,6 +2,7 @@ name: Project checks
 
 on:
   pull_request:
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -15,21 +16,53 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Install verified actionlint and ShellCheck binaries
+          fetch-depth: 0
+      - name: Install verified linters and secret scanner
         working-directory: ${{ runner.temp }}
         run: |
           curl -fsSL --retry 3 -o actionlint.tgz \
             https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
           curl -fsSL --retry 3 -o shellcheck.txz \
             https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz
+          curl -fsSL --retry 3 -o gitleaks.tgz \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
           sha256sum -c <<'SUMS'
+          551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tgz
           8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint.tgz
           8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198  shellcheck.txz
           SUMS
           mkdir lint-tools
+          tar -xzf gitleaks.tgz -C lint-tools gitleaks
           tar -xzf actionlint.tgz -C lint-tools actionlint
           tar -xJf shellcheck.txz -C lint-tools --strip-components=1 shellcheck-v0.11.0/shellcheck
           echo "$RUNNER_TEMP/lint-tools" >> "$GITHUB_PATH"
+      - name: Install locked Python analysis tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-venv python3-apt
+          /usr/bin/python3 -m venv "$RUNNER_TEMP/quality-venv"
+          "$RUNNER_TEMP/quality-venv/bin/python" -m pip install --require-hashes \
+            --only-binary=:all: -r .github/quality/requirements.txt
+          echo "$RUNNER_TEMP/quality-venv/bin" >> "$GITHUB_PATH"
+      - name: Scan the source tree and proposed commits for secrets
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gitleaks dir --redact --no-banner .
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            [[ "$PR_BASE" =~ ^[0-9a-f]{40}$ && "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
+            gitleaks git --redact --no-banner --log-opts="$PR_BASE..$PR_HEAD" .
+          fi
+      - name: Audit workflow security and external action SHA pins
+        run: |
+          zizmor --offline --strict-collection --no-exit-codes --format json .github > "$RUNNER_TEMP/audit.json"
+          jq -r '.[] | [.determinations.severity, .ident, .desc] | @tsv' "$RUNNER_TEMP/audit.json"
+          jq -e 'all(.[]; .determinations.severity != "High" and .ident != "unpinned-uses")' "$RUNNER_TEMP/audit.json"
+      - name: Check maintained Python scripts and typed interfaces
+        run: |
+          ruff check .
+          mypy
       - name: Check Actions workflows and build scripts
         run: |
           actionlint
@@ -39,10 +72,6 @@ jobs:
         run: /usr/bin/python3 -m unittest discover -v -s tests
       - name: Build and inspect the xkernel Debian package
         run: |
-          if ! /usr/bin/python3 -c 'import apt'; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends python3-apt
-          fi
           stage="$RUNNER_TEMP/xkernel-check"
           mkdir "$stage"
           version=1.0-1

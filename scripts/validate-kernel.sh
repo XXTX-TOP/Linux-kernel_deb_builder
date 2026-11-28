@@ -19,6 +19,7 @@ fi
 bash "$repo/scripts/compat-test.sh" "$bundle" 2>&1 | tee compatibility.log
 jq --arg commit "$(git -C "$repo" rev-parse HEAD)" --argjson boot "$boot" \
     '.tested_commit=$commit | .qemu_boot_passed=$boot | .compatibility_passed=true' build-info.json > info.tmp
+/usr/bin/python3 -m jsonschema --instance info.tmp "$repo/schemas/build-info.schema.json"
 mv info.tmp build-info.json
 rm SHA256SUMS
 sha256sum -- * > SHA256SUMS

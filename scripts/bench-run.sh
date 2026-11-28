@@ -5,8 +5,8 @@ arch=$1 baseline=$(realpath "$2") candidate=$(realpath "$3") out=$4
 scripts=$(cd "$(dirname "$0")" && pwd)
 [[ $(dpkg --print-architecture) == "$arch" ]]
 case "$arch" in
-    amd64) qemu=qemu-system-x86_64; machine=q35; cpu=max; console=ttyS0; uname_arch=x86_64 ;;
-    arm64) qemu=qemu-system-aarch64; machine=virt; cpu=cortex-a72; console=ttyAMA0; uname_arch=aarch64 ;;
+    amd64) qemu='qemu-system-x86_64'; machine=q35; cpu=max; console=ttyS0; uname_arch=x86_64 ;;
+    arm64) qemu='qemu-system-aarch64'; machine=virt; cpu='cortex-a72'; console=ttyAMA0; uname_arch=aarch64 ;;
     *) exit 2 ;;
 esac
 if cmp -s "$baseline/kernel" "$candidate/kernel"; then
@@ -47,8 +47,17 @@ for round in 0 1 2 3 4 5; do
         dir=${!variant}
         release=$(jq -er .kernelrelease "$dir/build-info-$arch.json")
         log="round-$round-$variant.log"
-        timeout --kill-after=5s 240s "$qemu" "${args[@]}" -kernel "$dir/kernel" > "$log" 2>&1
-        marker=$(tr -d '\r' < "$log" | grep '^XXTX_BENCH ')
+        timeout --kill-after=5s 240s "$qemu" "${args[@]}" -kernel "$dir/kernel" > "$log" 2>&1 || {
+            status=$?
+            echo "QEMU benchmark failed for $variant ($release), exit $status" >&2
+            tail -40 "$log" >&2
+            exit "$status"
+        }
+        marker=$(tr -d '\r' < "$log" | grep '^XXTX_BENCH ') || {
+            echo "Missing benchmark result for $variant ($release)" >&2
+            tail -40 "$log" >&2
+            exit 1
+        }
         [[ "$marker" != *$'\n'* ]]
         read -r _ actual actual_arch boot getpid pipe extra <<< "$marker"
         [[ "$release" == "$actual" && "$actual_arch" == "$uname_arch" && -z "$extra" ]]

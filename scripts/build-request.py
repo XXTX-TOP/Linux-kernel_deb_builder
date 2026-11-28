@@ -5,6 +5,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import TypedDict
 
 FIELDS = {
     "Architecture": ("all", "amd64", "arm64"),
@@ -14,7 +15,32 @@ FIELDS = {
 APPROVAL = "/xkernel approve"
 
 
-def inputs(body):
+class Label(TypedDict):
+    name: str
+
+
+class OptionalIssueFields(TypedDict, total=False):
+    labels: list[Label]
+    pull_request: object
+
+
+class Issue(OptionalIssueFields):
+    state: str
+    body: str
+    number: int
+
+
+class ApprovalDetails(TypedDict, total=False):
+    comment: dict[str, str]
+    label: Label
+
+
+class ApprovalEvent(ApprovalDetails):
+    issue: Issue
+    action: str
+
+
+def inputs(body: str) -> dict[str, str]:
     # Match the complete ordered form. Reject duplicate sections, free text and Markdown.
     lines = [line.strip() for line in body.splitlines() if line.strip()]
     if len(lines) != 2 * len(FIELDS):
@@ -27,13 +53,13 @@ def inputs(body):
     return result
 
 
-def approved(event, current_issue, permission):
+def approved(event: ApprovalEvent, current_issue: Issue, permission: str) -> dict[str, str]:
     issue = event["issue"]
     if ("pull_request" in issue or "pull_request" in current_issue
             or issue["state"] != "open" or current_issue["state"] != "open"):
         raise ValueError("An open issue is required.")
     command = event["action"] == "created" and event.get("comment", {}).get("body", "").strip() == APPROVAL
-    label = (event["action"] == "labeled" and event.get("label", {}).get("name") == "build-approved"
+    label = (event["action"] == "labeled" and "label" in event and event["label"]["name"] == "build-approved"
              and any(item["name"] == "build-approved" for item in current_issue.get("labels", [])))
     if permission not in {"admin", "maintain", "write"} or not (command or label):
         raise ValueError("A current repository writer must approve by comment or build-approved label.")
@@ -43,7 +69,7 @@ def approved(event, current_issue, permission):
     return request
 
 
-def main():
+def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("event", type=Path)
     p.add_argument("current_issue", type=Path)

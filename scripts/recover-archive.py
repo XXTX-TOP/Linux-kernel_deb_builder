@@ -1,4 +1,5 @@
 """Unpack build artifacts into a new directory and verify the producer's manifest."""
+from email.parser import Parser
 import hashlib
 from pathlib import Path, PurePosixPath
 import re
@@ -27,6 +28,46 @@ def unpack_zip(archive, dest):
             source.extract(item, dest)
 
 
+def check_digest(path, expected):
+    digest = hashlib.sha256()
+    with path.open("rb") as blob:
+        for block in iter(lambda: blob.read(1024 * 1024), b""):
+            digest.update(block)
+    if digest.hexdigest() != expected:
+        raise ValueError(f"Checksum mismatch: {path.name}")
+
+
+def verify_legacy_debs(root, version, arch):
+    # The GitHub-authenticated outer archive identifies this original build.
+    # The enclosed Debian .changes manifest identifies the exact completed DEBs.
+    changes = list(root.rglob("*.changes"))
+    if len(changes) != 1:
+        raise ValueError("Expected a single Debian .changes file in legacy diagnostics")
+    folder = changes[0].parent
+    fields = Parser().parsestr(changes[0].read_text(encoding="utf-8"))
+    if fields.get_all("Version") != [version] or fields.get_all("Architecture") != [arch]:
+        raise ValueError("Legacy .changes version or architecture differs from run")
+    checksums = fields.get_all("Checksums-Sha256", [])
+    if len(checksums) != 1:
+        raise ValueError("Missing or ambiguous .changes SHA-256 table")
+    verified = set()
+    for line in checksums[0].strip().splitlines():
+        match = re.fullmatch(r"\s*([0-9a-f]{64})\s+([0-9]+)\s+([A-Za-z0-9._+~-]+)", line)
+        if not match:
+            raise ValueError("Invalid .changes SHA-256 entry")
+        digest, size, name = match.groups()
+        if not name.endswith(".deb"):
+            continue
+        path = folder / name
+        if path in verified or path.stat().st_size != int(size):
+            raise ValueError(f"Duplicate or wrong-sized legacy package: {name}")
+        check_digest(path, digest)
+        verified.add(path)
+    if not verified or verified != set(root.rglob("*.deb")):
+        raise ValueError(".changes must cover all recovered binary packages")
+    return folder
+
+
 def verify_bundle(root):
     manifests = list(root.rglob("SHA256SUMS"))
     if len(manifests) != 1:
@@ -41,12 +82,7 @@ def verify_bundle(root):
         expected, name = match.groups()
         if name in {".", "..", "SHA256SUMS"} or name in verified:
             raise ValueError(f"Invalid checksum filename: {name}")
-        digest = hashlib.sha256()
-        with (folder / name).open("rb") as blob:
-            for block in iter(lambda: blob.read(1024 * 1024), b""):
-                digest.update(block)
-        if digest.hexdigest() != expected:
-            raise ValueError(f"Checksum mismatch: {name}")
+        check_digest(folder / name, expected)
         verified.add(name)
     files = {p for p in root.rglob("*") if p.is_file() and p != manifest}
     if not verified or files != {folder / name for name in verified}:
@@ -93,7 +129,9 @@ if __name__ == "__main__":
         unpack_zip(Path(args[0]), Path(args[1]))
     elif command == "verify":
         print(verify_bundle(Path(args[0])))
+    elif command == "legacy-debs":
+        print(verify_legacy_debs(Path(args[0]), args[1], args[2]))
     elif command == "staging":
         unpack_staging(Path(args[0]), sys.stdin.buffer)
     else:
-        raise SystemExit("Expected zip, verify or staging")
+        raise SystemExit("Expected zip, verify, legacy-debs or staging")

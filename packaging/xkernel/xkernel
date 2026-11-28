@@ -60,14 +60,23 @@ def select_version(versions, request, compare):
 
 
 def image_deps(version):
+    def split_version(value):
+        match = re.fullmatch(r"(\d+\.\d+(?:\.\d+)?)-([1-9]\d*)", value)
+        if not match:
+            raise Refused(f"Unexpected project package version: {value!r}")
+        return match[1], int(match[2])
+
+    upstream, meta_revision = split_version(version.version)
     pairs = {}
     for item in version.record.get("Depends", "").split(","):
         match = re.fullmatch(r"\s*linux-(image|headers)-([^\s()]+)\s*\(=\s*([^\s()]+)\)\s*", item)
         if match:
             kind, release, revision = match.groups()
-            if not PROJECT_RELEASE.fullmatch(release) or revision != version.version or kind in pairs:
+            image_upstream, image_revision = split_version(revision)
+            if (not PROJECT_RELEASE.fullmatch(release) or kind in pairs or image_upstream != upstream
+                    or image_revision > meta_revision or release.split("-", 1)[0] not in (upstream, upstream + ".0")):
                 raise Refused("Unexpected kernel dependency in the project metapackage.")
-            pairs[kind] = release
+            pairs[kind] = (release, revision)
     if set(pairs) != {"image", "headers"} or pairs["image"] != pairs["headers"]:
         raise Refused("The metapackage must pin one matching image and header pair.")
     return pairs["image"]
@@ -150,8 +159,8 @@ def record_boot(cache, packages, running):
     save(STATE / "boots" / (running + ".json"), {
         "boot_id": boot_id, "boot_time": boot_time, "machine": machine_id(), "identity": identity})
     meta = cache[META].installed if META in cache else None
-    if meta and image_deps(meta) == running and identity["version"] == meta.version and trusted(meta):
-        save(STATE / "managed" / (running + ".json"), {"version": meta.version})
+    if meta and trusted(meta) and image_deps(meta) == (running, identity["version"]):
+        save(STATE / "managed" / (running + ".json"), {"version": identity["version"]})
     print(f"Recorded successful local boot {running} ({boot_id}).")
 
 
@@ -251,23 +260,23 @@ def install(cache, requested, upgrading, compare):
     if upgrading and not existing:
         raise Refused(f"Install {META} first.")
     version = select_version([v for v in meta.versions if trusted(v)] if meta else [], requested, compare)
-    release = image_deps(version)
+    release, image_version = image_deps(version)
     if upgrading and compare(version.version, existing.version) <= 0:
         print(f"Installed {existing.version}; newest configured stable is {version.version}.")
         return
-    pinned = [META, f"linux-image-{release}", f"linux-headers-{release}"]
-    for name in pinned[1:]:
+    pinned = {META: version.version, f"linux-image-{release}": image_version, f"linux-headers-{release}": image_version}
+    for name in (f"linux-image-{release}", f"linux-headers-{release}"):
         available = cache.get(name)
-        if not available or not any(v.version == version.version and trusted(v) for v in available.versions):
-            raise Refused(f"Missing authenticated {name}={version.version}.")
+        if not available or not any(v.version == image_version and trusted(v) for v in available.versions):
+            raise Refused(f"Missing authenticated {name}={image_version}.")
     require_root()
     # Inherit APT's normal interactive confirmation; prohibit package removals.
     cmd = ["apt-get", "--no-remove", "-o", "APT::Get::AllowUnauthenticated=false", "install"]
-    subprocess.run(cmd + [f"{name}={version.version}" for name in pinned], check=True)
+    subprocess.run(cmd + [f"{name}={revision}" for name, revision in pinned.items()], check=True)
     result = inventory()
-    if any(result.get(name) != version.version for name in pinned):
+    if any(result.get(name) != revision for name, revision in pinned.items()):
         raise Refused("APT did not install the complete selected release.")
-    save(STATE / "managed" / (release + ".json"), {"version": version.version})
+    save(STATE / "managed" / (release + ".json"), {"version": image_version})
     print(f"Installed {release}. Reboot manually to use it.")
 
 
@@ -297,7 +306,7 @@ def main():
         releases = [v for v in meta.versions if trusted(v)] if meta else []
         if cmd == "list":
             for v in releases:
-                print(v.version, image_deps(v), v.architecture)
+                print(v.version, *image_deps(v), v.architecture)
             if not releases:
                 raise Refused("No project versions in trusted APT indexes. Check the source and run apt update.")
         else:
@@ -342,7 +351,7 @@ def main():
                     continue
                 reachable.append(release)
             current_meta = apt.Cache().get(META)
-            meta_release = image_deps(current_meta.installed) if current_meta and current_meta.installed else None
+            meta_release = image_deps(current_meta.installed)[0] if current_meta and current_meta.installed else None
             targets = cleanup_plan(current, running, reachable, records("managed"), meta_release,
                                    apt_pkg.version_compare)
             held = set(output("apt-mark", "showhold").splitlines())

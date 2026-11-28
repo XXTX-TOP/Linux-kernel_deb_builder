@@ -18,7 +18,7 @@ FEATURES = (
 )
 
 
-def audit(config, arch, profile, output):
+def audit(config: Path, arch: str, profile: str, output: Path) -> None:
     resolved = {}
     for line in config.read_text().splitlines():
         entry = re.fullmatch(r"CONFIG_([A-Z0-9_]+)=(.*)", line)
@@ -28,7 +28,7 @@ def audit(config, arch, profile, output):
             off = re.fullmatch(r"# CONFIG_([A-Z0-9_]+) is not set", line)
             if off:
                 resolved[off[1]] = "n"
-    required = BOOT + ARCH_BOOT[arch]
+    required: tuple[str, ...] = BOOT + ARCH_BOOT[arch]
     if profile == "minimal":
         required += VM + (("PCI_HOST_GENERIC", "VIRTIO_MMIO") if arch == "arm64" else ("ACPI",))
     lines = ["symbol\tresolved\trequirement"]
@@ -40,7 +40,7 @@ def audit(config, arch, profile, output):
         raise ValueError("Boot-critical options must be built in: " + ", ".join(missing))
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("arch", choices=ARCH_BOOT)
     parser.add_argument("profile", choices=("generic", "minimal"))

@@ -9,3 +9,6 @@
 /config                  @XXTX-TOP
 /configs/                @XXTX-TOP
 /config-x/               @XXTX-TOP
+/src/kernel_builder/     @XXTX-TOP
+/pyproject.toml          @XXTX-TOP
+/SECURITY.md             @XXTX-TOP

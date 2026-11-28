@@ -75,11 +75,11 @@ bash build_action.sh
 
 CI 从实际生成的镜像包提取内核，在对应架构的 QEMU 虚拟机中启动到 initramfs 用户空间，核对客体的内核发行标识和机器架构。此测试覆盖通用虚拟硬件启动，两个发行版容器还会验证 initramfs、头文件外部模块的编译和包卸载；开发板、厂商驱动及生产负载需在具体设备上验证。本地设置 `BOOT_TEST=1` 可执行同一测试。构建失败时，可在该次运行下载已保留的诊断文件。
 
-只有默认分支的正式版双架构构建可进入 `kernel-release` 发布环境。流水线验证两个软件包集、签署 APT 索引和资产清单、用 APT 读取两个架构的索引，最后将完整草稿发布。单架构和候选版仍可从 Actions 下载。发行签名使用 `RELEASE_SIGNING_SUBKEY` 和 `RELEASE_SIGNING_PASSPHRASE` 环境 Secrets，公钥保存在 `keys/release.asc`。
+只有默认分支的正式版双架构构建可进入 `kernel-release` 发布环境。流水线验证两个软件包集、签署 APT 索引和资产清单、在两个原生架构的 Debian 13 和 Ubuntu 24.04 中从签名源实际安装元包、核对镜像与头文件，最后将完整草稿发布。单架构和候选版仍可从 Actions 下载。发行签名使用 `RELEASE_SIGNING_SUBKEY` 和 `RELEASE_SIGNING_PASSPHRASE` 环境 Secrets，公钥保存在 `keys/release.asc`。
 
-## 其他项目文件
+## 项目维护
 
-`install_kernel.cpp` 是实验性本地安装工具，可用 `g++ -o install_kernel install_kernel.cpp -lstdc++fs -static-libstdc++` 编译，安装流程仍待验证。
+构建、测试和发布接口见 [GitHub Actions 使用说明](docs/github-actions.md)。早期 GUI、C++ 试验工具和原始材料的保留方式见 [历史归档](legacy/README.md)。贡献者请先阅读 [开发规范](CONTRIBUTING.md)。
 
 # 本项目由JetBrains提供编程软件支持：
 

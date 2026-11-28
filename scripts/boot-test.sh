@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Boot the kernel extracted from its Debian package and verify the guest identity.
 set -euo pipefail
+if [[ $# -lt 3 || $# -gt 4 ]]; then echo "Usage: $0 IMAGE_DEB RELEASE [KERNEL_TREE] LOG" >&2; exit 2; fi
+scripts=$(cd "$(dirname "$0")" && pwd)
 image=$(realpath "$1"); release=$2; log=$(realpath -m "${4:-$3}")
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
@@ -13,25 +15,21 @@ case "$(dpkg-deb -f "$image" Architecture)" in
         if gzip -t kernel 2>/dev/null; then mv kernel kernel.gz; gzip -d kernel.gz; fi ;;
     *) exit 2 ;;
 esac
-cat > init.c <<'C'
-#include <stdio.h>
-#include <sys/reboot.h>
-#include <sys/utsname.h>
-#include <unistd.h>
-int main(void) {
-    struct utsname u;
-    if (uname(&u) == 0) {
-        printf("XXTX_BOOT_OK %s %s\n", u.release, u.machine);
-        fflush(stdout);
-    }
-    reboot(RB_POWER_OFF);
-    for (;;) pause();
-}
-C
-cc -Os -static -o init init.c
+cc -Os -static -o init "$scripts/boot-init.c"
 mkdir root root/dev
 cp init root/
 (cd root && fakeroot sh -ec 'mknod dev/console c 5 1; chmod 600 dev/console; find . | cpio -o -H newc --owner=0:0') | gzip -n > initramfs.gz
-timeout 240 "${qemu[@]}" -accel tcg -m 1024 -smp 2 -nographic -no-reboot \
-    -kernel kernel -initrd initramfs.gz -append "console=$console rdinit=/init panic=-1" > "$log" 2>&1
-tr -d '\r' < "$log" | grep -Fx "XXTX_BOOT_OK $release $machine"
+# A direct kernel/initramfs boot needs no NIC or network option ROM.
+status=0
+timeout --kill-after=5s 240s "${qemu[@]}" -accel tcg -m 1024 -smp 2 -nographic -no-reboot -nic none \
+    -kernel kernel -initrd initramfs.gz -append "console=$console rdinit=/init panic=-1" > "$log" 2>&1 || status=$?
+marker="XXTX_BOOT_OK $release $machine"
+if (( status == 0 )); then
+    if tr -d '\r' < "$log" | grep -Fx -- "$marker"; then exit 0; fi
+    echo "Guest did not report expected marker: $marker" >&2
+    status=1
+else
+    echo "QEMU boot failed with status $status for $release ($machine)" >&2
+fi
+tail -n 40 "$log" >&2
+exit "$status"
