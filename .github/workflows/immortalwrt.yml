@@ -22,6 +22,7 @@ jobs:
       - run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y signify-openbsd build-essential flex bison gawk gcc-multilib g++-multilib gettext libncurses-dev libssl-dev python3-setuptools python3-pyelftools rsync unzip libelf-dev xsltproc zstd file wget
+          if [[ $MODE == imagebuilder ]]; then sudo apt-get install --no-install-recommends -y qemu-utils genisoimage; fi
       - id: build
         run: python3 immortalwrt/build.py "$MODE" --device "$DEVICE" --work "$RUNNER_TEMP/immortalwrt" --output firmware
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
