@@ -1,0 +1,27 @@
+name: Verify public signed RPM and Pacman repositories
+on:
+  workflow_dispatch:
+    inputs:
+      tag: {description: Published formats-v release tag, type: string, required: true}
+permissions: {contents: read}
+jobs:
+  clients:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: amd64, distro: openEuler-24.03-LTS-SP3}
+          - {arch: arm64, distro: openEuler-24.03-LTS-SP3}
+          - {arch: amd64, distro: Anolis-23}
+          - {arch: arm64, distro: Anolis-23}
+          - {arch: amd64, distro: OpenCloudOS-9}
+          - {arch: amd64, distro: pacman}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - env:
+          TAG: ${{ inputs.tag }}
+          PLATFORM: ${{ matrix.distro }}
+        run: bash scripts/formats/public-test.sh "$TAG" "$PLATFORM"
