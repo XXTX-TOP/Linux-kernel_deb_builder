@@ -48,10 +48,9 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           if [[ -n "$RUN_ID" ]]; then
-            published=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" |
-              jq 'any(.[].jobs[]; .name == "publish" and .conclusion == "success")')
-            if [[ "$published" != true ]]; then
-              echo "The source build did not publish a release." >> "$GITHUB_STEP_SUMMARY"
+            TAG=$(python3 scripts/xao/producer-event.py kernel-tag "$RUN_ID")
+            if [[ -z $TAG ]]; then
+              echo 'No kernel publication from this run.' >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
           fi

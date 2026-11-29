@@ -25,6 +25,8 @@ gh api repos/XXTX-TOP/Linux-kernel_deb_builder/dispatches --input - <<'JSON'
 JSON
 ```
 
+正常内核发布后，项目按生产运行编号定位固定标签，并核对标签提交。比较同一上游版本相邻修订的镜像和头文件摘要，只有原生包发生变化才自动申请额外的发行版矩阵。工具链生产运行完成后，只有实际晋级或发布的镜像能进入按原生摘要复测的队列。[生产事件入口](../.github/workflows/producer-events.yml)
+
 跨仓库调用方需要对目标仓库有相应的事件发送权限。公开下载、浏览成绩和提交表单可使用 [Kernel Center](https://xxtx-top.github.io/Linux-kernel_deb_builder/)。事件仅接受预定义字段和取值。涉及已有包、固件、提交或工件的任务会从 GitHub 查询原始身份，并在消费时核对签名或摘要。[事件路由](../.github/workflows/event-router.yml) · [GitHub 工作流调度 API](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)
 
 ## 验证与故障处理
