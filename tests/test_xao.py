@@ -157,3 +157,14 @@ class AutomaticRecoveryMetrics(unittest.TestCase):
         self.assertEqual(outcome(report,source,dict(attempt,conclusion='failure')),'failed')
         self.assertEqual(outcome(report,source,dict(attempt,triggering_actor={'login':'maintainer'})),'unresolved')
         self.assertEqual(outcome(report,source,None),'unresolved')
+
+
+class GitHubReadBackoff(unittest.TestCase):
+    def test_rate_limits_honor_server_reset_and_permission_errors_remain_terminal(self):
+        folder = Path(__file__).resolve().parents[1]/'scripts/xao'
+        with patch.object(sys, 'path', [str(folder), *sys.path]):
+            from github_api import backoff
+        self.assertEqual(backoff({'x-ratelimit-remaining':'0','x-ratelimit-reset':'1120'},403,'',1000,0),122)
+        self.assertEqual(backoff({'retry-after':'93'},429,'',1000,0),93)
+        self.assertEqual(backoff({},503,'',1000,0),5)
+        self.assertIsNone(backoff({},403,'insufficient permission',1000,0))
