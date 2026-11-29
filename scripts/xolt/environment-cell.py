@@ -2,15 +2,14 @@
 import hashlib
 import json
 import os
+import runpy
 from pathlib import Path
 import subprocess
 import sys
 import time
 
 HERE = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(HERE))
 # Reuse the exact object set used by the existing Lab build comparisons.
-import runpy
 TARGETS = runpy.run_path(str(HERE / "lab-build.py"))["SAMPLE"]
 
 
@@ -47,7 +46,7 @@ def main():
         build.mkdir()
         run(["/opt/make-source/configure", "--disable-nls", "--without-guile"], cwd=build,
             env={**os.environ, "CFLAGS": "-O2", "CC": "gcc-14"})
-        run(["make", "-j" + n, "make"], cwd=build)
+        run(["make", "-j" + n], cwd=build)
         make = str(build / "make")
         extra["host_make_sha256"] = sha(make)
     if case == "T09" and variant == "bookworm":
@@ -88,7 +87,9 @@ def main():
     if cache == "ccache":
         run(["ccache", "-z"])
     elif cache == "sccache":
-        run(["sccache", "--start-server"])
+        available = subprocess.run(["sccache", "--show-stats"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if available.returncode:
+            run(["sccache", "--start-server"])
         run(["sccache", "--zero-stats"])
     if case == "diagnostic":
         cmd = (["perf", "stat", "-o", "/evidence/counters.txt", "-e",

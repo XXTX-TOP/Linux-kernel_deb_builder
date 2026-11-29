@@ -11,7 +11,7 @@ if [[ $1 == --make ]]; then
             if [[ $(uname -m) == aarch64 ]]; then flags+=' -mcpu=native'; else flags+=' -march=native -mtune=native'; fi
         fi
         (cd "$out/build" && CFLAGS="$flags" "$src/configure" --prefix="$out" --disable-nls --without-guile &&
-            make -j"$(nproc)" make && mkdir -p "$out/bin" && install -m755 make "$out/bin/make")
+            make -j"$(nproc)" && mkdir -p "$out/bin" && install -m755 make "$out/bin/make")
         printf '%s\n' "$flags" > "$out/flags"
     done
     exit
