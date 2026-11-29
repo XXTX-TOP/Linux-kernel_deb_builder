@@ -26,6 +26,7 @@ source_label=$(docker inspect --format '{{index .Config.Labels "org.opencontaine
 revision_label=$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGE")
 [[ $source_label == "https://github.com/$GITHUB_REPOSITORY" ]]
 compiler=$COMPONENT
+compiler_environment=()
 if [[ $FAMILY == xolt ]]; then
     [[ $revision_label == "$(jq -er '.source_commit // .commit' "$work/producer/report.json")" ]]
     optimization=$(jq -er .optimization "$work/producer/report.json")
@@ -34,6 +35,7 @@ if [[ $FAMILY == xolt ]]; then
     if [[ $COMPONENT == binutils ]]; then compiler=gcc; fi
 elif [[ $FAMILY == upstream ]]; then
     [[ $COMPONENT == clang && $revision_label == "$SOURCE_COMMIT" ]]
+    compiler_environment=(-e XOLT_PROVENANCE=/opt/kernel-llvm/provenance.json)
     config_id=$(docker image inspect "$IMAGE" --format '{{.Id}}')
     jq -e --arg arch "$ARCH" --arg id "$config_id" \
         '.suite=="XOLT compiler comparison" and .arch==$arch and .baseline=="upstream" and .environment.image==$id and
@@ -59,11 +61,14 @@ IFS=$'\t' read -r resolved source <<< "$selected"
 [[ $resolved == "$VERSION" ]]
 docker run --rm --init --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" -e HOME=/tmp \
     --mount "type=bind,src=$work/checkout,dst=/src" --workdir=/src -e GITHUB_RUN_NUMBER -e EXPECTED_ARCH="$ARCH" \
-    -e COMPILER="$compiler" -e PROFILE=minimal -e USE_CCACHE=false -e DEB_COMPRESSION=fast -e GITHUB_OUTPUT=/src/build.output \
+    "${compiler_environment[@]}" -e COMPILER="$compiler" -e PROFILE=minimal -e USE_CCACHE=false -e DEB_COMPRESSION=fast -e GITHUB_OUTPUT=/src/build.output \
     "$IMAGE" bash build_action.sh "$VERSION" "$source" 2>&1 | tee "$evidence/compile.log"
 bundle=$(sed -n 's|^directory=/src/artifact/||p' "$work/checkout/build.output")
 [[ $bundle == "$VERSION/$ARCH/minimal/build-"* && $bundle != *..* ]]
 bundle="$work/checkout/artifact/$bundle"
+if [[ $FAMILY == upstream ]]; then
+    cmp "$evidence/compiler-origin.json" "$bundle/toolchain-provenance.json"
+fi
 phase=packaged-kernel-boot-and-native-install
 export TEST_BOOT=true PROFILE=minimal
 bash scripts/validate-kernel.sh "$bundle" 2>&1 | tee "$evidence/validation.log"
