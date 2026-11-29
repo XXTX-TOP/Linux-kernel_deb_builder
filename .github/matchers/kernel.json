@@ -1,0 +1,74 @@
+{
+  "problemMatcher": [
+    {
+      "owner": "xao-gcc-clang",
+      "pattern": [
+        {
+          "regexp": "^([\\w./+@-]+):(\\d+):(?:(\\d+):)?\\s*(?:fatal )?(error|warning):\\s*(.+)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "message": 5
+        }
+      ]
+    },
+    {
+      "owner": "xao-kbuild",
+      "pattern": [
+        {
+          "regexp": "^make(?:\\[\\d+\\])?: \\*\\*\\* \\[([^:\\]]+):(\\d+): ([^\\]]+)\\]",
+          "file": 1,
+          "line": 2,
+          "message": 3
+        }
+      ]
+    },
+    {
+      "owner": "xao-linker",
+      "pattern": [
+        {
+          "regexp": "^(?:.*?/)?(?:[^\\s/:]*-)?(?:ld|ld\\.lld): (?:error: )?(.+undefined reference to.+|undefined symbol:.+)$",
+          "message": 1
+        }
+      ]
+    },
+    {
+      "owner": "xao-checkpatch",
+      "pattern": [
+        {
+          "regexp": "^(?:ERROR|WARNING|CHECK):([A-Z_]+):\\s*(.*)$",
+          "code": 1,
+          "message": 2
+        }
+      ]
+    },
+    {
+      "owner": "xao-tap",
+      "pattern": [
+        {
+          "regexp": "^\\s*(?:#\\s*)*not ok\\s+\\d+\\s*(?:-\\s*)?(.+)$",
+          "message": 1
+        }
+      ]
+    },
+    {
+      "owner": "xao-qemu",
+      "pattern": [
+        {
+          "regexp": "^.*(Kernel panic - not syncing:.+|qemu-system-\\S+: (?:failed|could not|unable).+)$",
+          "message": 1
+        }
+      ]
+    },
+    {
+      "owner": "xao-openwrt",
+      "pattern": [
+        {
+          "regexp": "^.*(ERROR: package/.+ failed to build|Cannot satisfy the following dependencies.+)$",
+          "message": 1
+        }
+      ]
+    }
+  ]
+}

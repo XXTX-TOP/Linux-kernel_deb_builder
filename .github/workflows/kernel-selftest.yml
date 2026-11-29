@@ -79,6 +79,8 @@ jobs:
           bash scripts/lab/input.sh
           jq -er '"version=" + .version, "source=" + .source' bundle/build-info.json >> "$GITHUB_OUTPUT"
 
+      - name: Register build diagnostics
+        run: echo "::add-matcher::$GITHUB_WORKSPACE/.github/matchers/kernel.json"
       - name: Boot the target kernel and run guest tests
         if: matrix.suite == 'kernel-selftest'
         run: bash scripts/lab/guest.sh bundle lab-output

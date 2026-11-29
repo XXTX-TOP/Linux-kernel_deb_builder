@@ -37,6 +37,8 @@ jobs:
           mkdir -p lab-source/linux lab-output
           bash scripts/verified-source.sh "$version" "$source" "$PWD/lab-source"
           cp lab-source/upstream.fingerprint lab-output/
+      - name: Register build diagnostics
+        run: echo "::add-matcher::$GITHUB_WORKSPACE/.github/matchers/kernel.json"
       - name: Build and boot the diagnostic kernel with list and memcpy tests
         run: |
           set -euo pipefail

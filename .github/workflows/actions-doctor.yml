@@ -1,0 +1,85 @@
+name: Actions failure diagnosis
+run-name: Diagnose run ${{ inputs.run_id || github.event.workflow_run.id }}
+on:
+  # Reads job logs as data at the trusted workflow SHA. No upstream artifacts or code are executed.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    types: [completed]
+    workflows:
+      - Project checks
+      - Build kernel deb packages
+      - Cross-build Linux for RISC-V and LoongArch
+      - Lab build performance
+      - Build and validate OpenWrt
+      - Build and boot ImmortalWrt
+      - Build and qualify XOLT from source
+      - Run upstream KUnit in a diagnostic UML kernel
+      - Kernel guest and distribution lab
+  workflow_dispatch:
+    inputs:
+      run_id: {type: string, description: Completed source workflow run ID, required: true}
+      retry: {type: boolean, description: Retry one eligible transient failure, default: false}
+permissions: {}
+concurrency:
+  group: actions-doctor-${{ inputs.run_id || github.event.workflow_run.id }}
+  queue: max
+  cancel-in-progress: false
+env:
+  SOURCE_RUN: ${{ inputs.run_id || github.event.workflow_run.id }}
+  DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+jobs:
+  diagnose:
+    if: >-
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion != 'success' &&
+      github.event.workflow_run.conclusion != 'skipped' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == github.event.repository.default_branch &&
+      contains(fromJSON('["push","workflow_dispatch","schedule","repository_dispatch"]'), github.event.workflow_run.event)))
+    permissions: {contents: read, actions: read}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      eligible: ${{ steps.doctor.outputs.eligible }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - id: doctor
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/xao/doctor.py diagnose "$SOURCE_RUN" report/report.json
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: actions-doctor-${{ env.SOURCE_RUN }}-${{ steps.doctor.outputs.attempt }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: report/report.json
+          if-no-files-found: error
+          retention-days: 30
+  check:
+    needs: diagnose
+    permissions: {actions: read, contents: read, checks: write}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: {artifact-ids: '${{ needs.diagnose.outputs.artifact }}', path: report, merge-multiple: true}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/xao/doctor.py check "$SOURCE_RUN" report/report.json
+  retry:
+    needs: [diagnose, check]
+    if: needs.diagnose.outputs.eligible == 'true' && (github.event_name == 'workflow_run' || inputs.retry)
+    permissions: {contents: read, actions: write}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {ref: '${{ github.sha }}', persist-credentials: false}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: {artifact-ids: '${{ needs.diagnose.outputs.artifact }}', path: report, merge-multiple: true}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/xao/doctor.py retry "$SOURCE_RUN" report/report.json

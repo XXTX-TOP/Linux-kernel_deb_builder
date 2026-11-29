@@ -24,6 +24,7 @@ LEAVES = {
 }
 ADVICE = {
     "source-integrity": "Review the upstream signature, expected digest and pinned key.",
+    "host-tools": "Inspect the runner tool or socket path and reuse verified build inputs after repair.",
     "disk": "Inspect filesystem usage and release unused runner storage before rebuilding.",
     "memory": "Check peak memory and reduce the next build’s parallelism.",
     "compiler": "Inspect the first compiler, linker or Kbuild diagnostic at the indicated file and line.",
@@ -42,6 +43,7 @@ ADVICE = {
 TRANSIENT = {"network", "apt-network", "source-network", "registry-network"}
 RULES = [
     ("source-integrity", r"BAD signature|checksum (mismatch|failed)|computed hash did not match|FAILED open or read|WARNING: \d+ computed checksum"),
+    ("host-tools", r"gpg: (?:error running .*gpg-agent|can.t connect to the agent|failed to start agent)|File name too long"),
     ("disk", r"No space left on device|insufficient disk space"),
     ("memory", r"Out of memory: Killed process|oom-kill:|Cannot allocate memory|Killed signal terminated program cc1"),
     ("qemu", r"Kernel panic - not syncing|qemu-system-\S+: (?:failed|could not|couldn.t|invalid|unable)"),
@@ -282,6 +284,12 @@ def main():
         report = collect(args.run_id)
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(json.dumps(report, indent=2) + "\n")
+        if os.getenv("GITHUB_STEP_SUMMARY"):
+            with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+                print(f"[Source run {report['source_run_id']}, attempt {report['source_attempt']}]({report['source_url']})", file=summary)
+                for row in report["jobs"]:
+                    url = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{args.run_id}/job/{row['job_id']}"
+                    print(f"- [Job {row['job_id']}]({url}) · {row['category']} · {row['advice']}", file=summary)
         if os.getenv("GITHUB_OUTPUT"):
             with open(os.environ["GITHUB_OUTPUT"], "a") as output:
                 print("eligible=" + str(bool(report["retry_job_id"])).lower(), file=output)

@@ -60,6 +60,8 @@ jobs:
             openwrt-2-${{ runner.arch }}-${{ inputs.version }}-${{ env.PLATFORM }}-${{ inputs.mode }}-
       - name: Install OpenWrt host dependencies
         run: sudo bash scripts/xolt/support-deps.sh openwrt
+      - name: Register build diagnostics
+        run: echo "::add-matcher::$GITHUB_WORKSPACE/.github/matchers/kernel.json"
       - id: build
         name: Verify release and build the requested device
         run: |
