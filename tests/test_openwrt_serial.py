@@ -60,3 +60,17 @@ class LocalSerialProtocol(unittest.TestCase):
             with log.open('ab') as stream:
                 stream.write(marker)
             self.assertTrue(ready(log, offset))
+
+
+    def test_kernel_message_before_upgrade_identity(self):
+        import runpy
+        import sys
+        from unittest.mock import patch
+
+        root = Path(__file__).resolve().parents[1] / 'openwrt'
+        with patch.object(sys, 'path', [str(root), *sys.path]):
+            check = runpy.run_path(str(root / 'upgrade-lab.py'))['retained_identity']
+        fields = ('25.12.6', 'x86/64', '6.12.112', 'a' * 32)
+        output = '[ 10.7069] i2c_dev: i2c /dev entries driver\n' + ' '.join(fields)
+        self.assertTrue(check(output, *fields))
+        self.assertFalse(check(output, *fields[:3], 'b' * 32))

@@ -44,6 +44,11 @@ def ready(sock, process, log, offset=0, previous=None):
     raise RuntimeError('OpenWrt did not boot with a new boot ID')
 
 
+def retained_identity(output, version, target, kernel, nonce):
+    # Kernel messages can arrive on this console while the shell prints its result.
+    return output.splitlines().count(f'{version} {target} {kernel} {nonce}') == 1
+
+
 def verify(firmware, report):
     manifest=json.loads((firmware/'upgrade.json').read_text())
     arch,version=manifest['target'],manifest['version']
@@ -97,7 +102,7 @@ def verify(firmware, report):
                 if status: raise RuntimeError('Guest refused to start sysupgrade')
                 second=ready(sock,vm,log,offset,first)
                 status, evidence=serial(sock,". /etc/openwrt_release; printf '%s %s %s %s' \"$DISTRIB_RELEASE\" \"$DISTRIB_TARGET\" \"$(uname -r)\" \"$(cat /etc/xxtx-upgrade-trial)\"")
-                if status or evidence.strip()!=f"{version} {arch} {manifest['kernel']['version']} {stamp}":
+                if status or not retained_identity(evidence, version, arch, manifest['kernel']['version'], stamp):
                     raise RuntimeError(f'Upgraded guest identity or retained configuration mismatch: {evidence}')
                 if witness:
                     installed, _ = serial(sock, 'command -v iperf3 && iperf3 --version')
