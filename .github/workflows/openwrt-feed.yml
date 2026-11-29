@@ -20,11 +20,8 @@ jobs:
           python3 openwrt/sdk-feed.py tools firmware "$RUNNER_TEMP/feed-tools"
           bash openwrt/index-feed.sh feed "$RUNNER_TEMP/feed-tools/sdk"
           bash openwrt/test-feed.sh feed "$RUNNER_TEMP/feed-tools/rootfs.tar.gz"
-          cp "$RUNNER_TEMP/feed-tools/rootfs.tar.gz" .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: {name: tested-feed, path: feed, retention-days: 7}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with: {name: verified-rootfs, path: rootfs.tar.gz, retention-days: 1, compression-level: 0}
   sign:
     needs: prepare
     runs-on: ubuntu-24.04
@@ -73,27 +70,6 @@ jobs:
           gh release edit "$tag" --draft=false --latest=false
   public-client:
     needs: publish
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    uses: ./.github/workflows/openwrt-feed-client.yml
     permissions: {contents: read}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with: {persist-credentials: false}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with: {name: verified-rootfs}
-      - env: {TAG: '${{ needs.publish.outputs.tag }}'}
-        run: |
-          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
-          mkdir feed
-          gpg --batch --dearmor -o "$RUNNER_TEMP/public.gpg" keys/release.asc
-          cd feed
-          for file in SHA256SUMS SHA256SUMS.sig feed.json; do curl -fsSL --retry 4 "$base/$file" -o "$file"; done
-          gpgv --keyring "$RUNNER_TEMP/public.gpg" SHA256SUMS.sig SHA256SUMS
-          if [[ $(jq -er .format feed.json) == apk ]]; then key=xxtx-feed.pem; else key=xxtx-feed.pub; fi
-          curl -fsSL --retry 4 "$base/$key" -o "$key"
-          for file in feed.json "$key"; do
-            digest=$(sha256sum "$file")
-            grep -Fxq "$digest" SHA256SUMS
-          done
-          cd ..
-          bash openwrt/test-feed.sh feed rootfs.tar.gz "$base"
+    with: {tag: '${{ needs.publish.outputs.tag }}'}

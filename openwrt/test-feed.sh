@@ -24,11 +24,19 @@ if [[ -z $remote ]]; then
     curl -fsS --retry 4 --retry-connrefused "$remote/feed.json" >/dev/null
 fi
 client() { sudo chroot "$root" "$@"; }
+retry_client() {
+    local attempt
+    for attempt in 1 2 3; do
+        if client "$@"; then return 0; fi
+        sleep "$((attempt * 2))"
+    done
+    return 1
+}
 case "$(jq -er .format "$feed/feed.json")" in
     apk)
         sudo cp "$feed/xxtx-feed.pem" "$root/etc/apk/keys/"
         printf '%s/packages.adb\n' "$remote" | sudo tee "$root/etc/apk/repositories.d/99-xxtx.list" >/dev/null
-        client /usr/bin/apk update
+        retry_client /usr/bin/apk update
         client /usr/bin/apk add luci-app-xxtx-upgrade xxtx-platform
         client /usr/bin/apk info -e luci-app-xxtx-upgrade xxtx-platform
         ;;
@@ -38,7 +46,7 @@ case "$(jq -er .format "$feed/feed.json")" in
         [[ $key =~ ^[0-9a-f]{16}$ ]]
         sudo cp "$feed/xxtx-feed.pub" "$root/etc/opkg/keys/$key"
         printf 'src/gz xxtx %s\n' "$remote" | sudo tee -a "$root/etc/opkg/customfeeds.conf" >/dev/null
-        client /bin/opkg update
+        retry_client /bin/opkg update
         client /bin/opkg install luci-app-xxtx-upgrade xxtx-platform
         client /bin/opkg status luci-app-xxtx-upgrade | grep -Eq '^Status: .* installed$'
         ;;

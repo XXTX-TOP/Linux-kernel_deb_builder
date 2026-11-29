@@ -1,0 +1,39 @@
+name: Verify public native OpenWrt package installation
+on:
+  workflow_dispatch:
+    inputs:
+      tag: {type: string, required: true, description: Signed openwrt-feed release tag}
+  workflow_call:
+    inputs:
+      tag: {type: string, required: true}
+permissions: {contents: read}
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - env: {TAG: '${{ inputs.tag }}'}
+        run: |
+          [[ $TAG =~ ^openwrt-feed-v(24\.10\.8|25\.12\.6)-r[1-9][0-9]*$ ]]
+          version=${BASH_REMATCH[1]}
+          owner=${GITHUB_REPOSITORY%%/*}
+          base="https://${owner,,}.github.io/${GITHUB_REPOSITORY#*/}/openwrt/feeds/$TAG"
+          mkdir feed
+          cd feed
+          for attempt in {1..36}; do
+            if curl -fsSL --max-time 12 "$base/SHA256SUMS.sig" -o SHA256SUMS.sig; then break; fi
+            sleep 15
+          done
+          gpg --batch --dearmor -o "$RUNNER_TEMP/project.gpg" ../keys/release.asc
+          curl -fsSL --retry 3 "$base/SHA256SUMS" -o SHA256SUMS
+          gpgv --keyring "$RUNNER_TEMP/project.gpg" SHA256SUMS.sig SHA256SUMS
+          for file in feed.json "$([[ $version == 25.* ]] && echo xxtx-feed.pem || echo xxtx-feed.pub)"; do
+            curl -fsSL --retry 3 "$base/$file" -o "$file"
+            grep -Fxq "$(sha256sum "$file")" SHA256SUMS
+          done
+          [[ $(jq -er .version feed.json) == "$version" && $TAG == "openwrt-feed-v$version-r$(jq -er .run_id feed.json)" ]]
+          cd ..
+          python3 openwrt/feed-rootfs.py "$version" "$RUNNER_TEMP"
+          bash openwrt/test-feed.sh feed "$RUNNER_TEMP/rootfs.tar.gz" "$base"

@@ -334,6 +334,7 @@ def main():
         (site / "apt").mkdir(exist_ok=True)
         (site / "apt/mirrors.txt").write_text(mirror_list(args.repository, result["releases"]))
         subprocess.run([sys.executable, ROOT / "scripts/formats/public-index.py", args.repository, site], cwd=ROOT, check=True)
+        subprocess.run([sys.executable, ROOT / "openwrt/public-feeds.py", args.repository, site], cwd=ROOT, check=True)
         subprocess.run([sys.executable, ROOT / "openwrt/public-index.py", args.repository,
                         site / "api/v1/openwrt-releases.json"], cwd=ROOT, check=True)
 
