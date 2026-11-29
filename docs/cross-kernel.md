@@ -11,6 +11,8 @@
 
 成功产物 `cross-linux-<version>-<arch>-<hardware>` 包含镜像与头文件 DEB、有效配置、串口日志、上游签名者指纹、构建说明与 SHA-256 校验清单。实验记录 `lab-report-cross-<arch>-<hardware>` 保存各阶段证据和原始日志，保留期为 14 天。
 
+LoongArch 内核启用 128 位 LSX，满足 Debian loong64 用户态的 LA64 v1.0 指令集基线。缺少该配置时，静态链接的 Debian 初始化程序也可能在启动时收到 SIGILL。[Debian 架构基线](https://wiki.debian.org/ArchitectureSpecificsMemo#loong64)
+
 ## 厂商配置片段
 
 | 架构 | 参数 | 启用的上游能力 |
