@@ -1,6 +1,6 @@
 # XKTRUST 发布审计与软件物料清单
 
-在 **Actions → Audit and attest public release inventories** 输入固定发布标签，例如 `kernel-v7.3.6-r1093`。该入口支持内核 DEB、RPM/Pacman/TAR、OpenWrt 固件及其 SDK 软件源。GitHub 在公开仓库提供基于短期 OIDC 身份的产物证明。每次审计重新匿名下载公开附件，核对 GitHub 的大小、摘要以及项目发布密钥签署的 SHA256SUMS；APT Release 和各渠道附加签名同时验证。报告中的 `github_release_immutable` 直接来自 GitHub Release API，反映平台对本条发布的实际设置。[GitHub 产物证明](https://docs.github.com/en/actions/concepts/security/artifact-attestations)
+在 **Actions → Audit and attest public release inventories** 输入固定发布标签，例如 `kernel-v7.3.6-r1093`。该入口支持内核 DEB、RPM/Pacman/TAR、OpenWrt 固件及其 SDK 软件源。GitHub 在公开仓库提供基于短期 OIDC 身份的产物证明。工作流以只读 GitHub API 列出资产，以避免共享 runner 的匿名 API 配额限制。下载步骤没有凭据，每次审计重新匿名下载公开附件，核对 GitHub 的大小、摘要以及项目发布密钥签署的 SHA256SUMS；APT Release 和各渠道附加签名同时验证。报告中的 `github_release_immutable` 直接来自 GitHub Release API，反映平台对本条发布的实际设置。[GitHub 产物证明](https://docs.github.com/en/actions/concepts/security/artifact-attestations)
 
 `release.spdx.json` 为 SPDX 2.3，`release.cdx.json` 为 CycloneDX 1.6。两份清单均记录本次发布可安装附件的 SHA-256。DEB、RPM 和 Pacman 包的版本和架构取自包内控制数据；OpenWrt 固件还列出签名的已解析软件包列表。审计单元是发布软件包与固件组件，历史发布无法提供的源文件许可证保留为 NOASSERTION。
 

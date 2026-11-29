@@ -70,11 +70,11 @@ def release_file(url, dest):
     )
 
 
-def verified_release(repo, tag, root):
+def verified_release(repo, tag, root, catalog=None):
     if not re.fullmatch(r"[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+", repo) or not TAG.fullmatch(tag):
         raise ValueError("Expected a signed project release tag")
     api = f"https://api.github.com/repos/{repo}"
-    data = public_json(f"{api}/releases/tags/{tag}")
+    data = json.loads(catalog.read_text()) if catalog else public_json(f"{api}/releases/tags/{tag}")
     if data["draft"] or data["tag_name"] != tag or not data["published_at"]:
         raise ValueError("Expected a public published release")
     base = f"https://github.com/{repo}/releases/download/{tag}/"
@@ -288,9 +288,10 @@ def main():
     parser.add_argument("repository")
     parser.add_argument("tag")
     parser.add_argument("out", type=Path)
+    parser.add_argument("--catalog", type=Path, help="Official release API response fetched separately")
     args = parser.parse_args()
     out = args.out.resolve()
-    release, signed, signers, base = verified_release(args.repository, args.tag, out / "assets")
+    release, signed, signers, base = verified_release(args.repository, args.tag, out / "assets", args.catalog)
     entries = inventory(out / "assets", signed, args.tag)
     records = bom_records(entries, out / "assets", base)
     sp, cd = bills(args.tag, release, records)
@@ -301,6 +302,7 @@ def main():
         release=release["html_url"],
         tag=args.tag,
         anonymous=True,
+        catalog_source="separate GitHub API lookup" if args.catalog else "anonymous GitHub API",
         github_release_immutable=release.get("immutable"),
         github_assets=len(release["assets"]),
         signed_assets=len(signed),
