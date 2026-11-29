@@ -216,6 +216,7 @@
     "ff583678137b560fcdcfe4d50a6b": {
       "attempted_at": "2026-11-29T18:01:25.598106+00:00",
       "base_key": "ff583678137b560fcdcfe4d50a6b",
+      "conclusion": "success",
       "created_at": "2026-11-29T18:01:09.801830+00:00",
       "event": "cross-validation",
       "identity": "cross",
@@ -229,9 +230,10 @@
       "recipe": "f9dc04c27e287c66ab7a13bf9e56227667fad8fb9644f172cfe3c0c24a8a90f4",
       "request_run": "46292796963",
       "requested_commit": "b5ddbf7cb96e951d0d2207cf71047129b2014630",
+      "run_commit": "b5ddbf7cb96e951d0d2207cf71047129b2014630",
       "run_id": 46292842255,
       "slots": 2,
-      "status": "submitted",
+      "status": "completed",
       "url": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46292842255",
       "workflow": "cross-kernel.yml"
     }
