@@ -43,7 +43,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       refresh: ${{ steps.freshness.outputs.refresh }}
-    timeout-minutes: 25
+    timeout-minutes: 80
     env:
       VITE_REPOSITORY: ${{ github.repository }}
       VITE_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}

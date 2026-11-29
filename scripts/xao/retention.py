@@ -3,11 +3,10 @@ import argparse
 import hashlib
 import json
 import re
-import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from github_api import REPOSITORY, repo
+from github_api import REPOSITORY, download_artifact, repo
 from provenance import asset
 
 MAX_BYTES = 2 * 1024 * 1024
@@ -47,8 +46,7 @@ def origin(row, run, repository):
 def preserve(identity, out):
     path = out / (str(identity['id']) + '.zip')
     with path.open('xb') as f:
-        subprocess.run(['gh', 'api', f'repos/{REPOSITORY}/actions/artifacts/{identity["id"]}/zip'],
-                       stdout=f, check=True, timeout=90)
+        download_artifact(f'repos/{REPOSITORY}/actions/artifacts/{identity["id"]}/zip', f, timeout=90)
     if path.stat().st_size != identity['size'] or 'sha256:'+hashlib.sha256(path.read_bytes()).hexdigest() != identity['digest']:
         path.unlink()
         raise ValueError('Downloaded artifact size or SHA-256 differs from the original upload')

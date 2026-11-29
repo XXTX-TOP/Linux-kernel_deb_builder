@@ -19,6 +19,7 @@ from urllib.request import HTTPRedirectHandler, build_opener, urlopen
 from apt_mirrors import mirror_list
 from validated_artifacts import NoArtifact, RunIndex, in_job
 from lab_records import WORKFLOWS as LAB_WORKFLOWS, historical_rows, report_rows
+from xao.github_api import download_artifact, get_page
 
 from center_records import (
     BUILD_ARTIFACT, arch_statistics, archived_deb_sizes, benchmark_row, compatibility_rows, compilation_record,
@@ -40,12 +41,17 @@ CONFIGS = [
 
 
 def gh_api(endpoint, raw=False, pages=False):
-    args = ["gh", "api", endpoint]
-    if raw:
-        args += ["-H", "Accept: application/vnd.github.raw+json"]
-    if pages:
-        args += ["--paginate", "--slurp"]
-    return json.loads(subprocess.check_output(args, timeout=120))
+    result = []
+    page = 1
+    while True:
+        url = endpoint if page == 1 else f"{endpoint}{'&' if '?' in endpoint else '?'}page={page}"
+        data, more = get_page(url, raw=raw, wait_budget=3600)
+        if not pages:
+            return data
+        result.append(data)
+        if not more:
+            return result
+        page += 1
 
 
 def cached_jobs(run, cached):
@@ -138,8 +144,7 @@ def artifact_files(api, a, directory, names):
         with tempfile.NamedTemporaryFile(dir=directory, delete=False) as blob:
             partial = Path(blob.name)
             try:
-                subprocess.run(["gh", "api", f"{api}/actions/artifacts/{a['id']}/zip"], stdout=blob,
-                               check=True, timeout=900)
+                download_artifact(f"{api}/actions/artifacts/{a['id']}/zip", blob, wait_budget=3600, timeout=900)
             except BaseException:
                 partial.unlink(missing_ok=True)
                 raise

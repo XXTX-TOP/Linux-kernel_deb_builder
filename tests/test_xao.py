@@ -183,6 +183,24 @@ class AutomaticRecoveryMetrics(unittest.TestCase):
 
 
 class GitHubReadBackoff(unittest.TestCase):
+    def test_zip_retry_replaces_the_partial_file_and_preserves_permission_failures(self):
+        import subprocess
+        import tempfile
+        folder = Path(__file__).resolve().parents[1]/'scripts/xao'
+        with patch.object(sys, 'path', [str(folder), *sys.path]):
+            import github_api
+        def transfer(*args, stdout, **kwargs):
+            stdout.write(b'bad partial' if not calls else b'ZIP')
+            calls.append(1)
+            return subprocess.CompletedProcess([], 1 if len(calls)==1 else 0, stderr=b'gh: HTTP 503')
+        calls = []
+        with tempfile.TemporaryFile() as out, patch.object(github_api.subprocess, 'run', side_effect=transfer), patch.object(github_api.time, 'sleep'):
+            github_api.download_artifact('repos/a/b/actions/artifacts/1/zip', out)
+            out.seek(0)
+            self.assertEqual(out.read(), b'ZIP')
+        with tempfile.TemporaryFile() as out, patch.object(github_api.subprocess, 'run', return_value=subprocess.CompletedProcess([], 1, stderr=b'HTTP 403')), patch.object(github_api, 'api', return_value={'resources':{'core':{'remaining':3,'reset':1000}}}), self.assertRaises(RuntimeError):
+            github_api.download_artifact('repos/a/b/actions/artifacts/1/zip', out)
+
     def test_rate_limits_honor_server_reset_and_permission_errors_remain_terminal(self):
         folder = Path(__file__).resolve().parents[1]/'scripts/xao'
         with patch.object(sys, 'path', [str(folder), *sys.path]):

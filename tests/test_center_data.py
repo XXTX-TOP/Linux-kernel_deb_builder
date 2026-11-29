@@ -14,6 +14,14 @@ RECORDS = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/cent
 
 
 class CenterTests(unittest.TestCase):
+    def test_export_reads_next_page_only_when_github_advertises_one(self):
+        scripts = Path(__file__).resolve().parents[1] / 'scripts'
+        with patch.object(sys, 'path', [str(scripts), *sys.path]):
+            api = runpy.run_path(str(scripts/'center-data.py'))['gh_api']
+        with patch.dict(api.__globals__, get_page=unittest.mock.Mock(side_effect=[({'items':[1]}, True), ({'items':[2]}, False)])):
+            self.assertEqual(api('repos/a/b/actions/artifacts?per_page=100', pages=True), [{'items':[1]}, {'items':[2]}])
+            self.assertEqual(api.__globals__['get_page'].call_args.args[0], 'repos/a/b/actions/artifacts?per_page=100&page=2')
+
     def test_compilation_uses_verified_debs_and_cacheable_calls(self):
         info = dict(version="7.3.6", kernelrelease="7.3.6-arm64", deb_version="7.3.6-2", arch="arm64",
                     profile="minimal", parallel_jobs=4, compile_seconds=30)
