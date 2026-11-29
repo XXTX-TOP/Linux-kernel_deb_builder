@@ -54,6 +54,24 @@
       "status": "queued",
       "workflow": "toolchain-retest.yml"
     },
+    "67c232cb9b66bbd9bfdca9233475": {
+      "created_at": "2026-11-29T16:11:39.109090+00:00",
+      "event": "kernel-build-completed",
+      "identity": "e40a5991246bfa5aa51b61912d727349d9e1df3b",
+      "inputs": {
+        "architecture": "all",
+        "distribution": "all",
+        "profile": "generic",
+        "source_ref": "run:46277828904"
+      },
+      "key": "67c232cb9b66bbd9bfdca9233475",
+      "priority": 3,
+      "recipe": "2911727e6f9b186bffd554f0e765d6d480c08db0cc577526b991d4267b60c5b9",
+      "request_run": "46282551820",
+      "slots": 3,
+      "status": "queued",
+      "workflow": "distribution-packages.yml"
+    },
     "a59e7bbf501eac532fc121b72bb1": {
       "created_at": "2026-11-29T15:50:56.428194+00:00",
       "duplicate_count": 1,
