@@ -13,3 +13,7 @@ gh workflow run formats.yml -R XXTX-TOP/Linux-kernel_deb_builder --ref triple -f
 ```
 
 **Publish verified distribution formats** 对一个已完成的双架构全格式运行进行签发。RPM 包和 DNF repomd、Pacman 包与仓库数据库、总 SHA256SUMS 分别有项目签名。源码构建证据和每一架构的原始内核修订保存在发行资产的 input JSON 中。分发使用独立 `formats-v…` 标签，DEB 的滚动 APT 地址继续指向稳定内核发行。
+
+## 公开软件源
+
+[发行版与硬件页面](https://xxtx-top.github.io/Linux-kernel_deb_builder/#/platforms) 提供每次已发布版本的独立 DNF .repo、Pacman 仓库段和软件包下载。Pages 部署时重新检查项目签名与仓库元数据；软件包从对应的固定 Release 下载。使用 DNF 时按照本机架构选择 .repo，保持 `gpgcheck=1` 和 `repo_gpgcheck=1`。Pacman 用户先导入并核对项目公钥指纹，再信任该公钥和启用仓库段中的包与数据库签名检查。

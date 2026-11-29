@@ -78,3 +78,15 @@ test('uses a verified OpenWrt device and prevents conflicting performance featur
   await page.locator('input[type=search]').fill('ax6000')
   await expect(command).toHaveValue(/-f target=mediatek\/filogic -f device=[a-z0-9_-]*ax6000/)
 })
+
+test('offers only architectures and hardware valid for the chosen distribution',async({page})=>{
+  await page.goto('/#/platforms')
+  await page.getByLabel(/发行版|Distribution/,{exact:true}).selectOption('deepin-23')
+  await expect(page.locator('textarea')).toHaveValue(/-f architecture=amd64/)
+  await page.getByLabel(/硬件配置|Hardware profile/).selectOption('hygon')
+  await expect(page.locator('textarea')).toHaveValue(/-f hardware=hygon/)
+  await page.getByLabel(/操作|Operation/,{exact:true}).selectOption('formats')
+  await page.getByLabel(/格式|Format/,{exact:true}).selectOption('pacman')
+  await page.getByPlaceholder('kernel-v7.3.6-r1079').fill('kernel-v7.3.6-r1079')
+  await expect(page.locator('textarea')).toHaveValue(/formats.yml.*-f architecture=amd64.*-f format=pacman/)
+})
