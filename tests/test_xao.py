@@ -64,3 +64,15 @@ class ActionsMetrics(unittest.TestCase):
         r=stats([dict(run,jobs=[job,dict(job,conclusion='skipped'),dict(job,runner_id=None)])])
         self.assertEqual((r['average_first_runner_wait_seconds'],r['runner_seconds'],r['average_execution_seconds']),(10,15,15))
         self.assertIsNone(stats([])['average_first_runner_wait_seconds'])
+
+
+class ArtifactIdentity(unittest.TestCase):
+    def test_digest_refers_to_exact_run_and_repository(self):
+        with patch.object(sys, 'path', [str(Path(__file__).resolve().parents[1] / 'scripts/xao'), *sys.path]):
+            from provenance import asset
+        row = dict(id=2, name='raw', size_in_bytes=15, expired=False, digest='sha256:'+'a'*64,
+                   workflow_run=dict(id=3,head_sha='a'*40,repository_id=1,head_repository_id=1))
+        self.assertEqual(asset(row,3,'a'*40,'a'*64,2,1)['id'],2)
+        for change in [dict(expired=True),dict(digest='sha256:'+'b'*64),dict(id=18)]:
+            with self.assertRaises(ValueError):
+                asset(dict(row,**change),3,'a'*40,'a'*64,2,1)

@@ -56,5 +56,10 @@ case "$kind" in
 esac
 python3 "$policy" verified-signer "$kind" "$work/verification" > "$work/upstream.fingerprint" ||
     signature_error "$?" "the signature does not meet the release-key policy"
+source_hash=$(sha256sum "$work/source.tar")
+source_commit=$(git get-tar-commit-id < "$work/source.tar") || source_commit=''
+if [[ $kind == git-tag ]]; then source_commit=$(git -C "$work/upstream.git" rev-parse "v$version^{commit}"); fi
+jq -n --arg kind "$kind" --arg hash "${source_hash%% *}" --arg commit "$source_commit" \
+    '{kind:$kind,tar_sha256:$hash,git_commit:(if $commit=="" then null else $commit end)}' > "$work/upstream-source.json"
 tar -xf "$work/source.tar" -C "$work/linux" --strip-components=1
 rm "$work/source.tar"
