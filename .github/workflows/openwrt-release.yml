@@ -16,6 +16,15 @@ jobs:
         with: {persist-credentials: false, fetch-depth: 0}
       - env: {INPUT_RUN: '${{ inputs.run_id }}', GH_TOKEN: '${{ github.token }}'}
         run: bash openwrt/fetch-run.sh "$INPUT_RUN"
+      - name: Test sysupgrade and configuration retention inside a throwaway VM
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-system-arm qemu-efi-aarch64 e2fsprogs
+          python3 openwrt/upgrade-lab.py firmware upgrade-lab
+          cp upgrade-lab/upgrade-test.json firmware/
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: {name: sysupgrade-test, path: upgrade-lab/, retention-days: 14, if-no-files-found: ignore}
       - env:
           RELEASE_SIGNING_SUBKEY: ${{ secrets.RELEASE_SIGNING_SUBKEY }}
           RELEASE_SIGNING_PASSPHRASE: ${{ secrets.RELEASE_SIGNING_PASSPHRASE }}

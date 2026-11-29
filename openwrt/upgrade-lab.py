@@ -1,0 +1,99 @@
+"""Perform a configuration-preserving sysupgrade only inside a disposable QEMU disk."""
+import argparse
+import gzip
+import json
+import runpy
+import secrets
+import shutil
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+from build import ROOT, asset, digest, metadata, run
+
+serial = runpy.run_path(str(ROOT/'network-console.py'))['run']
+
+
+def ready(sock, process, previous=None):
+    deadline = time.monotonic()+240
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError('QEMU stopped before OpenWrt became ready')
+        try:
+            rc, text = serial(sock, 'test -s /etc/openwrt_release && cat /proc/sys/kernel/random/boot_id', 5)
+            val=text.strip()
+            if rc == 0 and len(val)==36 and val != previous:
+                return val
+        except (OSError, RuntimeError, TimeoutError):
+            pass
+        time.sleep(2)
+    raise RuntimeError('OpenWrt did not boot with a new boot ID')
+
+
+def verify(firmware, report):
+    manifest=json.loads((firmware/'upgrade.json').read_text())
+    arch,version=manifest['target'],manifest['version']
+    params={'x86/64':('combined','qemu-system-x86_64',['-machine','q35','-cpu','max']),
+        'armsr/armv8':('combined-efi','qemu-system-aarch64',['-machine','virt','-cpu','cortex-a57','-bios',
+                                                       '/usr/share/qemu-efi-aarch64/QEMU_EFI.fd'])}
+    kind,qemu,flags=params[arch]
+    candidates=[i for i in manifest['images'] if (i['type'],i['filesystem'])==(kind,'ext4')]
+    if len(candidates)!=1:
+        raise ValueError('Missing unique ext4 image for upgrade trial')
+    name=candidates[0]['name']
+    if digest(firmware/name)!=candidates[0]['sha256']:
+        raise ValueError('Candidate digest differs from verified manifest')
+    with tempfile.TemporaryDirectory() as tmp:
+        path=Path(tmp); sources=path/'upstream'; sources.mkdir(); media=path/'media'; media.mkdir()
+        base,files,info=metadata(version,arch,sources)
+        if not any(r['name']==name for r in info['profiles']['generic']['images']):
+            raise ValueError('Upstream and candidate layouts do not match')
+        stock=asset(base,files,name,path/'official.img.gz')
+        with gzip.open(stock,'rb') as blob, (path/'guest.raw').open('wb') as disk:
+            shutil.copyfileobj(blob,disk)
+        shutil.copyfile(firmware/name,media/'upgrade.img.gz')
+        payload=path/'payload.ext4'
+        run('truncate','-s',str((media/'upgrade.img.gz').stat().st_size*2+16*1024**2),payload)
+        run('mkfs.ext4','-q','-d',media,payload)
+        sock=path/'serial.sock'
+        cmd=[qemu,*flags,'-smp','2','-m','768','-display','none','-monitor','none','-nic','none',
+             '-chardev',f'socket,id=s,path={sock},server=on,wait=off,logfile={report / "upgrade-console.log"}',
+             '-serial','chardev:s','-drive',f'file={path / "guest.raw"},format=raw,if=virtio',
+             '-drive',f'file={payload},format=raw,if=virtio,readonly=on']
+        started=time.monotonic()
+        with subprocess.Popen(cmd) as vm:
+            try:
+                first=ready(sock,vm)
+                stamp=secrets.token_hex(16)
+                setup=(f"mkdir -p /mnt/trial && mount -t ext4 -o ro,noload /dev/vdb /mnt/trial && "
+                       f"cp /mnt/trial/upgrade.img.gz /tmp/trial.img.gz && umount /mnt/trial && "
+                       f"echo {stamp} > /etc/xxtx-upgrade-trial && echo /etc/xxtx-upgrade-trial >> /etc/sysupgrade.conf && "
+                       f"sysupgrade -T /tmp/trial.img.gz && sysupgrade -b /tmp/trial-backup.tgz && "
+                       f"tar -tzf /tmp/trial-backup.tgz | grep -F 'etc/xxtx-upgrade-trial'")
+                status, evidence=serial(sock,setup,120)
+                (report/'upgrade-preflight.log').write_text(evidence)
+                if status: raise RuntimeError('Guest sysupgrade test or backup failed')
+                status,_=serial(sock,"(sleep 3; sysupgrade /tmp/trial.img.gz) </dev/null >/dev/console 2>&1 &",12)
+                if status: raise RuntimeError('Guest refused to start sysupgrade')
+                second=ready(sock,vm,first)
+                status, evidence=serial(sock,". /etc/openwrt_release; printf '%s %s %s %s' \"$DISTRIB_RELEASE\" \"$DISTRIB_TARGET\" \"$(uname -r)\" \"$(cat /etc/xxtx-upgrade-trial)\"")
+                if status or evidence.strip()!=f"{version} {arch} {manifest['kernel']['version']} {stamp}":
+                    raise RuntimeError(f'Upgraded guest identity or retained configuration mismatch: {evidence}')
+                return dict(name='sysupgrade with retained configuration',status='PASS',seconds=round(time.monotonic()-started,2),
+                    detail=dict(target=arch,original='official same-release image',candidate=candidates[0]['sha256'],
+                                before=first,after=second,version=version,retained=True))
+            finally:
+                vm.terminate()
+                try: vm.wait(timeout=8)
+                except subprocess.TimeoutExpired: vm.kill()
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('firmware',type=Path)
+    parser.add_argument('report',type=Path)
+    args=parser.parse_args()
+    args.report.mkdir(exist_ok=True)
+    record=verify(args.firmware.resolve(),args.report.resolve())
+    (args.report/'upgrade-test.json').write_text(json.dumps(record,indent=2)+'\n')
