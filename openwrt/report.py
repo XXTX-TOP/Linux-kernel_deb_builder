@@ -7,7 +7,7 @@ target, version, mode, outcome = sys.argv[3:]
 network.mkdir(exist_ok=True)
 info = json.loads((firmware / 'firmware.json').read_text()) if (firmware / 'firmware.json').exists() else {}
 tests = [dict(name=mode, status='PASS' if outcome == 'success' else 'ERROR',
-              seconds=info.get('seconds'), detail=info.get('device', target))]
+              seconds=None if mode == 'network-services' else info.get('seconds'), detail=info.get('device', target))]
 if (network / 'passed.tsv').exists():
     for line in (network / 'passed.tsv').read_text().splitlines():
         name, seconds = line.split('\t')
@@ -22,7 +22,7 @@ if (network / 'feature-tests.tsv').exists():
         if status not in ('PASS', 'SKIP', 'FAIL', 'ERROR'):
             raise ValueError(f'Invalid lab result {status!r}')
         tests.append(dict(name=name, status=status, seconds=int(seconds), detail=detail))
-if mode in ('full', 'imagebuilder'):
+if mode in ('full', 'imagebuilder', 'network-services'):
     virtual = target in ('x86/64', 'armsr/armv8')
     tests.append(dict(name='QEMU network validation', status=('PASS' if (network / 'network-complete').exists()
                       else 'ERROR') if virtual else 'SKIP', detail='Isolated LAN/WAN' if virtual else 'Physical board required'))

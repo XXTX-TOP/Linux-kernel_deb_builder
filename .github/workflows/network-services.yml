@@ -32,13 +32,21 @@ jobs:
           for file in firmware.json "$name"; do grep -Fxq "$(sha256sum "$file")" SHA256SUMS; done
           echo "TARGET=$target" >> "$GITHUB_ENV"
       - name: Start verified guest and exercise both sides of its network
+        id: network
         env: {OPENWRT_HTTP_SERVICE: '${{ job.services.http.id }}'}
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-system-arm qemu-efi-aarch64 iproute2 dnsmasq-base dnsutils udhcpc iperf3 wireguard-tools
           bash openwrt/network-lab.sh firmware network "$TARGET"
           grep -q '^HTTP job service from guest and routed LAN' network/passed.tsv
-          python3 openwrt/report.py firmware network "$TARGET" "$(jq -r .version firmware/firmware.json)" imagebuilder success
+          grep -q '^UDP syslog from guest and routed LAN' network/passed.tsv
+          if jq -e '.features | index("routing") != null' firmware/firmware.json >/dev/null; then
+            grep -q '^FRRouting BGP prefix exchange' network/passed.tsv
+          fi
+      - name: Record the guest test outcome for Kernel Center
+        if: always() && steps.network.outcome != 'skipped'
+        env: {RESULT: '${{ steps.network.outcome }}'}
+        run: python3 openwrt/report.py firmware network "$TARGET" "$(jq -er .version firmware/firmware.json)" network-services "$RESULT"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: {name: 'lab-report-service-${{ github.run_id }}-${{ github.run_attempt }}', path: network/, retention-days: 30, if-no-files-found: ignore}

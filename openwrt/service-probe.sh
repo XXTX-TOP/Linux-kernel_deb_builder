@@ -22,3 +22,4 @@ python3 "$here/network-console.py" "$console" 'uclient-fetch -qO - http://198.18
 grep -Fxq "$nonce" "$report/service-response.txt"
 printf 'HTTP job service from guest and routed LAN\t%s\n' "$((SECONDS-started))" >> "$report/passed.tsv"
 docker inspect --format '{{.Image}}' "$container" > "$report/service-image.txt"
+bash "$here/service-protocols.sh" "$container" "$console" "$report" "$4"
