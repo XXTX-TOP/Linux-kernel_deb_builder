@@ -14,7 +14,7 @@ FIELDS = ("Channel", "Version", "LTS series", "Architecture", "Profile", "Compil
 OLD_FIELDS = ("Architecture", "Profile", "Channel")
 CHOICES = {"channel": ("stable", "mainline", "longterm", "exact"),
            "architecture": ("all", "amd64", "arm64"), "profile": ("generic", "balanced", "minimal"),
-           "compiler": ("gcc", "clang"), "cache": ("true", "false")}
+           "compiler": ("gcc", "clang", "kernel-clang"), "cache": ("true", "false")}
 APPROVAL = "/xkernel approve"
 
 

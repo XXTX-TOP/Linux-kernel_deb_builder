@@ -154,6 +154,7 @@ bundle_packages() {
     mv -- "${packages[@]}" bundle/
     cp "$KBUILD_OUTPUT/.config" bundle/kernel.config
     cp "$KBUILD_OUTPUT/config-features.tsv" bundle/
+    if [[ -n ${XOLT_PROVENANCE:-} ]]; then cp "$XOLT_PROVENANCE" bundle/toolchain-provenance.json; fi
     if [[ -f incremental.json ]]; then cp incremental.json bundle/; fi
     if [[ "${USE_CCACHE:-false}" == true ]]; then
         ccache --show-log-stats > bundle/ccache.txt

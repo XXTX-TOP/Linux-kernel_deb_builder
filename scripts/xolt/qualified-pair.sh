@@ -3,7 +3,7 @@ set -euo pipefail
 row=$(python3 get-newest-version.py exact --version "$VERSION")
 IFS=$'\t' read -r version source <<< "$row"
 [[ $version == "$VERSION" ]]
-case "$ARCH" in amd64) qemu=qemu-system-x86 ;; arm64) qemu=qemu-system-arm ;; *) exit 2 ;; esac
+case "$ARCH" in amd64) qemu='qemu-system-x86' ;; arm64) qemu='qemu-system-arm' ;; *) exit 2 ;; esac
 sudo apt-get update
 sudo apt-get install -y --no-install-recommends "$qemu" cpio fakeroot
 root=$PWD

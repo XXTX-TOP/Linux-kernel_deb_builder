@@ -37,6 +37,10 @@ class RequestTests(unittest.TestCase):
             body = build_form().replace("### Version\n\n_No response_\n\n", blank)
             self.assertEqual(tool["inputs"](body)["version"], "")
 
+    def test_signed_pgo_toolchain_remains_an_explicit_choice(self):
+        self.assertEqual(tool["inputs"](build_form(compiler="kernel-clang"))["compiler"], "kernel-clang")
+        self.assertEqual(tool["inputs"](build_form())["compiler"], "gcc")
+
     def test_checked_pins_and_closed_parameters(self):
         for fields in ({"channel": "exact"}, {"version": "6.12.30"}, {"channel": "exact", "version": "6.12-rc1"},
                        {"series": "6.12"}, {"channel": "longterm", "series": "6.12.30"},

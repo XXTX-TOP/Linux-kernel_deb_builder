@@ -42,7 +42,7 @@ jobs:
       SOURCE: ${{ inputs.source }}
       EXPECTED_ARCH: ${{ inputs.arch }}
       PROFILE: ${{ inputs.profile }}
-      COMPILER: ${{ inputs.compiler }}
+      COMPILER: ${{ inputs.compiler == 'kernel-clang' && 'clang' || inputs.compiler }}
       CONFIG_PATH: ${{ inputs.config_path }}
       USE_CCACHE: ${{ inputs.cache }}
       SOURCE_CACHE: ${{ github.workspace }}/.kernel-cache/source
@@ -64,7 +64,7 @@ jobs:
         with:
           compiler: ${{ inputs.compiler }}
           producer-repository: ${{ fromJSON(toJSON(job)).workflow_repository }}
-          image-digest: ${{ vars[fromJSON('{"gcc":"KERNEL_TOOLCHAIN_GCC_DIGEST","clang":"KERNEL_TOOLCHAIN_CLANG_DIGEST"}')[inputs.compiler]] }}
+          image-digest: ${{ inputs.compiler != 'kernel-clang' && vars[fromJSON('{"gcc":"KERNEL_TOOLCHAIN_GCC_DIGEST","clang":"KERNEL_TOOLCHAIN_CLANG_DIGEST"}')[inputs.compiler]] || '' }}
           registry-token: ${{ github.token }}
       - name: Restore upstream archive
         if: inputs.cache && inputs.reuse == '' && endsWith(env.SOURCE, '.xz')

@@ -40,6 +40,6 @@ for setting in "${pair[@]}"; do (
     cp "$build"/{build-info.json,kernel.config,boot.log,SHA256SUMS,config-features.tsv} "$dest/"
     jq -n --arg setting "$setting" --arg experiment "$experiment" --arg image "$XOLT_IMAGE" --arg order "$order" \
       --argjson wall "$((SECONDS-start))" '{setting:$setting,experiment:$experiment,image:$image,order:$order,total_seconds:$wall}' > "$dest/sample.json"
-    rm -rf -- "$build" "$dest/bin"
+    rm -rf -- "$build" "${dest:?}/bin"
 ); done
 python3 scripts/xolt/report.py reports

@@ -108,7 +108,7 @@ async function copyLink() {
           <label class="field" for="build-compiler">
             <span>{{ t('编译工具链', 'Compiler toolchain') }}</span>
             <select id="build-compiler" v-model="form.compiler" :aria-invalid="!!errors.compiler">
-              <option value="gcc">GCC</option><option value="clang">LLVM / Clang</option>
+              <option value="gcc">GCC</option><option value="clang">LLVM / Clang</option><option value="kernel-clang">kernel.org LLVM (PGO)</option>
             </select>
             <small v-if="errors.compiler" class="builder-error">{{ errorText[errors.compiler] }}</small>
           </label>

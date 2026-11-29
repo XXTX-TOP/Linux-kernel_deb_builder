@@ -2,7 +2,7 @@ name: Prepare native Linux kernel toolchain
 description: Select a pinned project image or install the native Ubuntu toolchain
 inputs:
   compiler:
-    description: gcc or clang
+    description: gcc, clang or signed kernel.org kernel-clang
     required: true
   image-digest:
     description: Optional immutable SHA-256 digest for the producer's matching compiler image

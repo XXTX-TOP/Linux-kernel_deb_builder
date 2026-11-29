@@ -2,7 +2,7 @@ export const choices = {
   channel: ['stable', 'longterm', 'mainline', 'exact'],
   arch: ['all', 'amd64', 'arm64'],
   profile: ['generic', 'balanced', 'minimal'],
-  compiler: ['gcc', 'clang'],
+  compiler: ['gcc', 'clang', 'kernel-clang'],
   cache: ['true', 'false'],
 } as const
 

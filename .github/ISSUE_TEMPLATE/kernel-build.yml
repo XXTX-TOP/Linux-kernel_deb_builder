@@ -45,7 +45,7 @@ body:
     id: compiler
     attributes:
       label: Compiler
-      description: "gcc 或 clang。"
+      description: "gcc、clang 或 kernel-clang（kernel.org 签名工具链）。"
       value: gcc
     validations:
       required: true

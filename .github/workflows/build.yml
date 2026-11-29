@@ -62,7 +62,7 @@ on:
       profile: {description: Kernel configuration, type: choice, options: [generic, balanced, minimal], default: generic}
       distribution: {description: Target userland for the upstream kernel, type: choice, options: [upstream, deepin-25, deepin-23, openkylin-3, openkylin-2], default: upstream}
       hardware: {description: Upstream processor and platform configuration, type: choice, options: [generic, hygon, zhaoxin, phytium, kunpeng, cix], default: generic}
-      compiler: {description: Toolchain, type: choice, options: [gcc, clang], default: gcc}
+      compiler: {description: Toolchain, type: choice, options: [gcc, clang, kernel-clang], default: gcc}
       config_path: {description: Optional tracked full config for a single architecture, type: string}
       compression: {description: 'DEB compression (auto selects compact for releases and fast for test builds)', type: choice, options: [auto, fast, balanced, compatible, compact], default: auto}
       cache_size: {description: Object cache capacity, type: choice, options: [2G, 1G, 3G], default: 2G}

@@ -2,11 +2,19 @@
 set -euo pipefail
 action=$(cd "$(dirname "$0")" && pwd)
 compiler=${1:?expected compiler} digest=${2:-} repo=${3:?expected workflow repository}
-[[ $compiler == gcc || $compiler == clang ]]
+[[ $compiler == gcc || $compiler == clang || $compiler == kernel-clang ]]
 arch=$(dpkg --print-architecture)
 # Only discard optional preinstalled SDKs on GitHub's disposable native runners.
 if [[ ${RUNNER_ENVIRONMENT:-} == github-hosted ]]; then
     sudo rm -rf /usr/local/lib/android /usr/share/dotnet
+fi
+if [[ $compiler == kernel-clang ]]; then
+    sudo bash "$action/install.sh" clang
+    prefix="$RUNNER_TEMP/xolt-llvm-23.1.6"
+    bash "$action/../../../scripts/xolt/kernel-llvm.sh" 23.1.6 "$prefix"
+    printf '%s/bin\n' "$prefix" >> "$GITHUB_PATH"
+    printf 'KERNEL_TOOLCHAIN_IMAGE=\nXOLT_PROVENANCE=%s/provenance.json\n' "$prefix" >> "$GITHUB_ENV"
+    exit 0
 fi
 if [[ -n "$digest" ]]; then
     if [[ $digest =~ ^sha256:[a-f0-9]{64}$ && $repo =~ ^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$ ]]; then
