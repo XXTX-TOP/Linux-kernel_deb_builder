@@ -19,7 +19,7 @@ jobs:
         with: {persist-credentials: false, fetch-depth: 0}
       - env: {ARCH: '${{ inputs.arch }}'}
         run: |
-          if [[ $ARCH == arm64 ]]; then qemu=qemu-system-arm; else qemu=qemu-system-x86; fi
+          if [[ $ARCH == arm64 ]]; then qemu='qemu-system-arm'; else qemu='qemu-system-x86'; fi
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends "$qemu" build-essential fakeroot cpio jq zstd
       - env:

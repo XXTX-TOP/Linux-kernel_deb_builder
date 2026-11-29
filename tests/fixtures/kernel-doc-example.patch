@@ -1,10 +1,11 @@
-diff --git a/Documentation/admin-guide/xxtx-ci-example.rst b/Documentation/admin-guide/xxtx-ci-example.rst
-new file mode 100644
---- /dev/null
-+++ b/Documentation/admin-guide/xxtx-ci-example.rst
-@@ -0,0 +1,5 @@
-+====================
-+Kernel CI test patch
-+====================
-+
-+This temporary document exercises patch application in the XXTX build lab.
+diff --git a/README b/README
+--- a/README
++++ b/README
+@@ -20,6 +20,7 @@ All users should be familiar with:
+ * Building requirements: Documentation/process/changes.rst
+ * Code of Conduct: Documentation/process/code-of-conduct.rst
+ * License: See COPYING
++* Testing guide: Documentation/dev-tools/testing-overview.rst
+ 
+ Documentation can be built with make htmldocs or viewed online at:
+ https://www.kernel.org/doc/html/latest/

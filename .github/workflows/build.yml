@@ -286,7 +286,10 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.ref_name }}
+          persist-credentials: false
       - name: Refresh release information for desktop tools
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
@@ -296,8 +299,8 @@ jobs:
             python3 get-newest-version.py --update-snapshots txt
             if git diff --quiet -- txt; then exit 0; fi
             git add -- txt
-            git commit -m "Refresh kernel.org release information"
-            if git push origin "HEAD:$GITHUB_REF_NAME"; then exit 0; fi
+            git commit -m "chore(kernel): refresh upstream release snapshots"
+            if git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin "HEAD:$GITHUB_REF_NAME"; then exit 0; fi
             echo "Snapshot push failed on attempt $attempt" >&2
           done
           exit 1
