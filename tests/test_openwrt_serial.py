@@ -1,6 +1,7 @@
 import importlib.util
-import re
 import socket
+import subprocess
+import time
 import tempfile
 import threading
 import unittest
@@ -22,13 +23,19 @@ class LocalSerialProtocol(unittest.TestCase):
                 conn, _ = server.accept()
                 with conn:
                     self.assertEqual(conn.recv(1), b'\r')
-                    line = b''
-                    while not line.endswith(b'\r'):
-                        line += conn.recv(1024)
-                    token = re.search(rb'__LAB_BEGIN_([a-f0-9]+)__', line)[1]
-                    conn.sendall(line + b'\r\n__LAB_BEGIN_' + token + b'__\r\n\x1b[1;94mfeature unavailable\x1b[0m\r\n__LAB_END_' + token + b'__:77\r\n')
+                    wire = b''
+                    while b'__LAB_END_' not in wire or not wire.endswith(b'\r'):
+                        wire += conn.recv(1024)
+                    self.assertLess(max(map(len, wire.split(b'\r'))), 255)
+                    self.assertRegex(wire, rb'__LAB_BEGIN_([a-f0-9]+)__')
+                    result = subprocess.run(['sh'], input=wire.replace(b'\r', b'\n'), capture_output=True, check=True)
+                    self.assertTrue(result.stdout.endswith(b':77\n'))
+                    conn.sendall(wire + b'\r\n' + result.stdout[:-2])
+                    time.sleep(0.1)
+                    conn.sendall(result.stdout[-2:])
 
             worker = threading.Thread(target=guest)
             worker.start()
-            self.assertEqual(console.run(path, "printf 'feature unavailable'; exit 77", 3), (77, 'feature unavailable'))
+            command = ": '" + ("chunked; $quoted " * 65) + "'; printf '\\033[1;94mfeature unavailable\\033[0m'; exit 77"
+            self.assertEqual(console.run(path, command, 3), (77, 'feature unavailable'))
             worker.join()
