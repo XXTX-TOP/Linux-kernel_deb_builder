@@ -1,0 +1,71 @@
+name: Build and boot UEFI kernel and QCOW2 images
+on:
+  workflow_dispatch:
+    inputs:
+      source: {description: 'Trusted build run:ID or signed release tag', type: string, required: true}
+      arch: {description: Native target, type: choice, options: [amd64, arm64, all]}
+      profile: {description: Configuration of the verified kernel, type: choice, options: [generic, balanced, minimal]}
+permissions: {contents: read, actions: read}
+jobs:
+  images:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ inputs.arch == 'all' && fromJSON('["amd64","arm64"]') || fromJSON(format('["{0}"]', inputs.arch)) }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 65
+    env:
+      ARCH: ${{ matrix.arch }}
+      PROFILE: ${{ inputs.profile }}
+      SOURCE_REF: ${{ inputs.source }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: Install native UEFI image tools
+        run: |
+          if [[ "$ARCH" == amd64 ]]; then firmware=(ovmf qemu-system-x86); else firmware=(qemu-efi-aarch64 qemu-system-arm); fi
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends "${firmware[@]}" systemd-ukify systemd-boot-efi \
+            e2fsprogs gdisk dosfstools mtools qemu-utils python3-jsonschema
+      - name: Verify previously tested kernel
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: LAB_BUNDLE_DIR="$PWD/bundle" bash scripts/bench-fetch.sh "$SOURCE_REF" "$ARCH" verified "$PROFILE"
+      - id: images
+        run: |
+          mkdir -p results
+          date +%s > results/start
+          bash scripts/images/build.sh bundle verified/kernel results
+      - if: always()
+        env: {OUTCOME: '${{ steps.images.outcome }}'}
+        run: |
+          mkdir -p results
+          status=ERROR
+          if [[ "$OUTCOME" == success ]]; then status=PASS; elif [[ "$OUTCOME" == failure ]]; then status=FAIL; fi
+          seconds=0
+          if [[ -s results/start ]]; then seconds=$(( $(date +%s) - $(<results/start) )); fi
+          version=$(jq -r .version bundle/build-info.json 2>/dev/null || true)
+          compiler=$(jq -r .compiler bundle/build-info.json 2>/dev/null || true)
+          jq -n --arg arch "$ARCH" --arg version "$version" --arg profile "$PROFILE" --arg compiler "$compiler" \
+            --arg status "$status" --argjson seconds "$seconds" \
+            '{schema_version:1,suite:"boot-images",$arch,$version,$profile,$compiler,baseline:null,
+              environment:"Debian trixie root disk, QEMU UEFI, systemd-stub UKI",
+              tests:[{name:"uki-on-qcow2-installed-system",$status,$seconds,
+                detail:"UKI on the GPT ESP; guest.json records uname, systemd, EFI state, root FS and native kernel package identity."}]}' > results/report.json
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: lab-report-boot-images-${{ matrix.arch }}-${{ github.run_attempt }}
+          path: |
+            results/*.log
+            results/*.json
+            results/*.txt
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: verified-boot-images-${{ matrix.arch }}-${{ inputs.profile }}
+          path: |
+            results/*.efi
+            results/*.qcow2
+            results/SHA256SUMS
+          compression-level: 0
+          if-no-files-found: error
