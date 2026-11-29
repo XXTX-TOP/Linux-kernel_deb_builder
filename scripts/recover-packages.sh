@@ -46,6 +46,9 @@ shopt -s nullglob
 # binary package is missing, never overwrite the original uploaded binary.
 for file in "$folder"/*.deb; do cp -- "$file" packages/; done
 if [[ "$source" == raw ]]; then
+    if [[ -f "$folder/toolchain-provenance.json" ]]; then
+        cp -- "$folder/toolchain-provenance.json" packages/
+    fi
     compile_sha=$sha
     if [[ -f "$folder/reused-from.txt" ]]; then
         tag=$(<"$folder/reused-from.txt")

@@ -25,8 +25,13 @@ if data.get('ID', '').lower() != sys.argv[2] or not re.fullmatch(re.escape(sys.a
     sys.exit('The installed userland does not match the selected family and major version.')
 PY
 printf '%s\n' "$image" > "$out/image-ref.txt"
+tools=$(mktemp -d)
+trap 'rm -rf -- "$tools"' EXIT
+bash "$repo/scripts/compat-toolchain.sh" "$bundle" "$tools/llvm"
+mounts=()
+if [[ -d $tools/llvm ]]; then mounts+=(--mount "type=bind,src=$tools/llvm,dst=/opt/xxtx-llvm,readonly"); fi
 timeout --kill-after=10s 18m docker run --rm --platform "linux/$arch" \
-    --mount "type=bind,src=$bundle,dst=/packages,readonly" \
+    "${mounts[@]}" --mount "type=bind,src=$bundle,dst=/packages,readonly" \
     --mount "type=bind,src=$repo/scripts/compat-container.sh,dst=/compat.sh,readonly" \
     --mount "type=bind,src=/etc/ssl/certs/ca-certificates.crt,dst=/vendor-ca.crt,readonly" \
     -e "VENDOR_TARGET=$target" -e CHECK_DKMS=true "$image" bash /compat.sh "$arch" 2>&1 | tee "$out/install.log"

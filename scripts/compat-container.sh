@@ -85,8 +85,13 @@ MODULE_DESCRIPTION("XXTX external module compatibility check");
 C
 toolchain=()
 if grep -Fxq 'CONFIG_CC_IS_CLANG=y' "/boot/config-$release"; then
-    apt-get install -y --no-install-recommends clang lld llvm
-    toolchain=(LLVM=1)
+    if [[ -e /packages/toolchain-provenance.json ]]; then
+        /opt/xxtx-llvm/bin/clang --version
+        toolchain=(LLVM=/opt/xxtx-llvm/bin/)
+    else
+        apt-get install -y --no-install-recommends clang lld llvm
+        toolchain=(LLVM=1)
+    fi
 elif grep -Fqx 'CONFIG_INIT_STACK_ALL_ZERO=y' "/boot/config-$release" &&
         ! gcc -ftrivial-auto-var-init=zero -x c -c /dev/null -o /dev/null 2>/dev/null; then
     # Jammy ships GCC 11 by default and offers GCC 12 in its official archive.

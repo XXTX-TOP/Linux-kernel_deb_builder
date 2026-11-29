@@ -1,6 +1,15 @@
 # XXTX Optimized Linux Toolchain
 
 在常规 **Build kernel deb packages** 或下载中心的「在线构建」也可以选择 `kernel-clang`。这条入口在 amd64 和 arm64 安装已锁定并验签的 23.1.6，使用原有配置、编译、启动和发行版安装验证，工具链来源写入工件的 `toolchain-provenance.json`。
+使用此选项构建的内核可能采用发行版自带旧版 Clang 不认识的编译选项。构建外部模块时，先下载构建工件中的 `toolchain-provenance.json`，按其中的版本安装同一份 kernel.org 工具链，再给 Kbuild 传入绝对路径。下例适用于这个仓库生成的内核头文件。
+
+```bash
+prefix="$HOME/.local/xxtx-llvm-$(jq -er .version toolchain-provenance.json)"
+mkdir -p "$(dirname "$prefix")"
+bash scripts/xolt/kernel-llvm.sh "$(jq -er .version toolchain-provenance.json)" "$prefix"
+make -C "/lib/modules/$(uname -r)/build" M="$PWD" LLVM="$prefix/bin/" modules
+```
+
 
 在 GitHub Actions 的 **Compare native kernel toolchains** 选择 Linux 正式版本、配置和实验。每台原生 amd64 或 arm64 运行器顺序编译两次，构建源码每次验签，关闭编译缓存，构建 DEB 并在 QEMU 中读取实际内核标识。两次共用一个按摘要锁定的容器、同一份配置输入、四路并发和 zstd 等级 3。通过 `order=ba` 可对调顺序，检查文件系统缓存与运行次序带来的偏差。[运行实验](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/workflows/xolt-compare.yml)
 
