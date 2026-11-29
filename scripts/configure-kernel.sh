@@ -52,6 +52,22 @@ case "$profile" in
         ;;
     *) echo "Unknown kernel profile: $profile" >&2; exit 2 ;;
 esac
+fragments=()
+distribution=${DISTRIBUTION:-upstream}
+hardware=${HARDWARE:-generic}
+if [[ $distribution != upstream || $hardware != generic ]]; then
+    variant=$(python3 "$repo/scripts/native-variant.py" "$arch" "$distribution" "$hardware")
+    while IFS= read -r fragment; do fragments+=("$repo/$fragment"); done < <(jq -r '.fragments[]' <<< "$variant")
+    scripts/kconfig/merge_config.sh -m -O "$out" "$config_file" "${fragments[@]}"
+    label=$profile
+    if [[ -n $custom ]]; then label=custom; fi
+    localversion="-$arch-xxtxtop-$label$(jq -r .suffix <<< "$variant")"
+    scripts/config --file "$config_file" --set-str LOCALVERSION "$localversion" --disable LOCALVERSION_AUTO
+fi
 bash "$repo/config_setup.sh" "$config_file"
 "${configure_make[@]}" olddefconfig
+if ((${#fragments[@]})); then
+    python3 "$repo/scripts/cross-evidence.py" config "$config_file" "${fragments[@]}"
+    grep -Fxq "CONFIG_LOCALVERSION=\"$localversion\"" "$config_file"
+fi
 python3 "$repo/scripts/audit-kconfig.py" "$arch" "$profile" "$config_file" "$out/config-features.tsv"

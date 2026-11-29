@@ -10,6 +10,8 @@ on:
       lts_series: {type: string, default: ''}
       architecture: {type: string, default: all}
       profile: {type: string, default: generic}
+      distribution: {type: string, default: upstream}
+      hardware: {type: string, default: generic}
       compiler: {type: string, default: gcc}
       config_path: {type: string, default: ''}
       cache: {type: boolean, default: true}
@@ -53,6 +55,8 @@ jobs:
           SERIES: ${{ inputs.lts_series }}
           TARGET: ${{ inputs.architecture }}
           PROFILE: ${{ inputs.profile }}
+          DISTRIBUTION: ${{ inputs.distribution }}
+          HARDWARE: ${{ inputs.hardware }}
           COMPILER: ${{ inputs.compiler }}
           BEFORE: ${{ inputs.before }}
           CONFIG_PATH: ${{ inputs.config_path }}
@@ -66,6 +70,9 @@ jobs:
           [[ "$COMPILER" == gcc || "$COMPILER" == clang ]]
           [[ "$COMPRESSION" =~ ^(fast|balanced|compatible|compact)$ ]]
           [[ "$CACHE_SIZE" =~ ^[1-3]G$ && "$BUILD_JOBS" =~ ^(auto|4|5|6|8)$ ]]
+          variant=$(python3 scripts/native-variant.py "$TARGET" "$DISTRIBUTION" "$HARDWARE")
+          TARGET=$(jq -r .target <<< "$variant")
+          suffix=$(jq -r .suffix <<< "$variant")
           if [[ -n "$CONFIG_PATH" && ( "$TARGET" == all || "$PROFILE" != generic ) ]]; then
             echo "A custom configuration must target one architecture and the generic profile" >&2
             exit 2
@@ -76,11 +83,12 @@ jobs:
           release=$(python3 get-newest-version.py "${params[@]}")
           IFS=$'\t' read -r version source <<< "$release"
           opts=()
-          if [[ "$INCREMENTAL" == true ]]; then opts+=(--incremental); fi
-          if [[ -n "$BEFORE" ]]; then opts+=(--before "$BEFORE"); fi
+          if [[ -z "$suffix" && "$INCREMENTAL" == true ]]; then opts+=(--incremental); fi
+          if [[ -z "$suffix" && -n "$BEFORE" ]]; then opts+=(--before "$BEFORE"); fi
           matrix=$(python3 scripts/plan-builds.py "$version" "$TARGET" "${opts[@]}")
           count=$(jq '.include | length' <<< "$matrix")
           full=$(jq -r '([.include[].arch] | sort) == ["amd64","arm64"]' <<< "$matrix")
+          if [[ -n "$suffix" ]]; then full=false; fi
           printf 'version=%s\nsource=%s\nmatrix=%s\nbuild=%s\nfull=%s\n' "$version" "$source" "$matrix" \
             "$([[ $count -gt 0 ]] && echo true || echo false)" "$full" >> "$GITHUB_OUTPUT"
           printf 'Linux %s · %s · %s · %s targets\n' "$version" "$CHANNEL" "$PROFILE" "$count" >> "$GITHUB_STEP_SUMMARY"
@@ -104,6 +112,8 @@ jobs:
       version: ${{ needs.resolve.outputs.version }}
       source: ${{ needs.resolve.outputs.source }}
       profile: ${{ inputs.profile }}
+      distribution: ${{ inputs.distribution }}
+      hardware: ${{ inputs.hardware }}
       compiler: ${{ inputs.compiler }}
       config_path: ${{ inputs.config_path }}
       cache: ${{ inputs.cache }}

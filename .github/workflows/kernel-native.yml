@@ -10,6 +10,8 @@ on:
       arch: {type: string, required: true}
       reuse: {type: string, default: ''}
       profile: {type: string, default: generic}
+      distribution: {type: string, default: upstream}
+      hardware: {type: string, default: generic}
       compiler: {type: string, default: gcc}
       config_path: {type: string, default: ''}
       cache: {type: boolean, default: true}
@@ -21,6 +23,11 @@ on:
 permissions:
   contents: read
   actions: read
+env:
+  DISTRIBUTION: ${{ inputs.distribution }}
+  HARDWARE: ${{ inputs.hardware }}
+  VARIANT_SUFFIX: ${{ (inputs.distribution != 'upstream' || inputs.hardware != 'generic') && format('-{0}-{1}', inputs.distribution, inputs.hardware) || '' }}
+  CACHE_PREFIX: ${{ (inputs.distribution != 'upstream' || inputs.hardware != 'generic') && format('variant-v1-{0}-{1}', inputs.distribution, inputs.hardware) || 'obj-v2' }}
 jobs:
   compile:
     permissions:
@@ -86,11 +93,11 @@ jobs:
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: .kernel-cache/objects
-          key: obj-v2-${{ inputs.arch }}-${{ inputs.compiler }}-${{ steps.toolchain.outputs.id }}-${{ inputs.profile }}-${{ steps.toolchain.outputs.series }}-${{ inputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ${{ env.CACHE_PREFIX }}-${{ inputs.arch }}-${{ inputs.compiler }}-${{ steps.toolchain.outputs.id }}-${{ inputs.profile }}-${{ steps.toolchain.outputs.series }}-${{ inputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            obj-v2-${{ inputs.arch }}-${{ inputs.compiler }}-${{ steps.toolchain.outputs.id }}-${{ inputs.profile }}-${{ steps.toolchain.outputs.series }}-${{ inputs.version }}-
-            obj-v2-${{ inputs.arch }}-${{ inputs.compiler }}-${{ steps.toolchain.outputs.id }}-${{ inputs.profile }}-${{ steps.toolchain.outputs.series }}-
-            obj-v2-${{ inputs.arch }}-${{ inputs.compiler }}-${{ steps.toolchain.outputs.id }}-${{ inputs.profile }}-
+            ${{ env.CACHE_PREFIX }}-${{ inputs.arch }}-${{ inputs.compiler }}-${{ steps.toolchain.outputs.id }}-${{ inputs.profile }}-${{ steps.toolchain.outputs.series }}-${{ inputs.version }}-
+            ${{ env.CACHE_PREFIX }}-${{ inputs.arch }}-${{ inputs.compiler }}-${{ steps.toolchain.outputs.id }}-${{ inputs.profile }}-${{ steps.toolchain.outputs.series }}-
+            ${{ env.CACHE_PREFIX }}-${{ inputs.arch }}-${{ inputs.compiler }}-${{ steps.toolchain.outputs.id }}-${{ inputs.profile }}-
       - name: Build Debian packages
         if: inputs.reuse == ''
         id: packages
@@ -113,10 +120,12 @@ jobs:
         env:
           TAG: ${{ inputs.reuse }}
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/reuse-release.sh "$TAG" "$EXPECTED_ARCH" recovered
+        run: |
+          [[ -z "$VARIANT_SUFFIX" ]]
+          bash scripts/reuse-release.sh "$TAG" "$EXPECTED_ARCH" recovered
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: raw-linux-${{ env.VERSION }}-${{ inputs.arch }}-${{ inputs.profile }}
+          name: raw-linux-${{ env.VERSION }}-${{ inputs.arch }}-${{ inputs.profile }}${{ env.VARIANT_SUFFIX }}
           path: ${{ steps.packages.outputs.directory || 'recovered' }}
           compression-level: 0
           retention-days: 7
@@ -126,7 +135,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: diagnostics-${{ env.VERSION }}-${{ inputs.arch }}-${{ inputs.profile }}
+          name: diagnostics-${{ env.VERSION }}-${{ inputs.arch }}-${{ inputs.profile }}${{ env.VARIANT_SUFFIX }}
           path: diagnostics/
           include-hidden-files: true
           if-no-files-found: ignore
@@ -150,7 +159,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: raw-linux-${{ env.VERSION }}-${{ inputs.arch }}-${{ inputs.profile }}
+          name: raw-linux-${{ env.VERSION }}-${{ inputs.arch }}-${{ inputs.profile }}${{ env.VARIANT_SUFFIX }}
           path: bundle
       - name: Install validation dependencies
         env:
@@ -165,7 +174,7 @@ jobs:
         run: bash scripts/validate-kernel.sh bundle
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: linux-${{ env.VERSION }}-${{ inputs.arch }}${{ inputs.profile != 'generic' && format('-{0}', inputs.profile) || '' }}
+          name: linux-${{ env.VERSION }}-${{ inputs.arch }}${{ inputs.profile != 'generic' && format('-{0}', inputs.profile) || '' }}${{ env.VARIANT_SUFFIX }}
           path: bundle/
           if-no-files-found: error
           compression-level: 0
@@ -173,11 +182,12 @@ jobs:
       - name: Upload lightweight test evidence for Kernel Center
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: metadata-${{ env.VERSION }}-${{ inputs.arch }}-${{ inputs.profile }}
+          name: metadata-${{ env.VERSION }}-${{ inputs.arch }}-${{ inputs.profile }}${{ env.VARIANT_SUFFIX }}
           path: |
             bundle/build-info.json
             bundle/kernel.config
             bundle/config-features.tsv
+            bundle/distro-*
             bundle/compatibility.log
             bundle/boot.log
             bundle/ccache.txt
@@ -191,7 +201,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: validation-${{ env.VERSION }}-${{ inputs.arch }}-${{ inputs.profile }}
+          name: validation-${{ env.VERSION }}-${{ inputs.arch }}-${{ inputs.profile }}${{ env.VARIANT_SUFFIX }}
           path: bundle/*.log
           if-no-files-found: ignore
           overwrite: true

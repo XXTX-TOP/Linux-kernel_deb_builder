@@ -169,15 +169,19 @@ bundle_packages() {
     jq -n --arg arch "$arch" --arg version "$version" --arg release "$release" \
         --arg deb_version "$KDEB_PKGVERSION" --arg commit "$commit" --arg source "$source" \
         --arg signer "$signer" --arg compiler "$tool_version" --arg profile "$profile" \
+        --arg distribution "${DISTRIBUTION:-upstream}" --arg hardware "${HARDWARE:-generic}" \
         --argjson seconds "$elapsed" --argjson packing "$package_seconds" --argjson jobs "$jobs" --argjson boot_test "${BOOT_TEST:-0}" \
         --arg compression "${DEB_COMPRESSION:-compact}" --arg algorithm "$KDEB_COMPRESS" --argjson level "$DPKG_DEB_COMPRESSOR_LEVEL" \
         --argjson ccache "$cache_record" --arg cc "$KERNEL_CC" \
         '{arch:$arch,version:$version,kernelrelease:$release,deb_version:$deb_version,commit:$commit,
-          source:$source,profile:$profile,compile_seconds:$seconds,parallel_jobs:$jobs,
+          source:$source,profile:$profile,distribution:$distribution,hardware:$hardware,compile_seconds:$seconds,parallel_jobs:$jobs,
           cc_command:$cc,ccache:$ccache,package_seconds:$packing,compression:{profile:$compression,algorithm:$algorithm,level:$level},
           upstream_signer:$signer,compiler:$compiler,qemu_boot_passed:($boot_test==1)}' > bundle/build-info.json
     (cd bundle && sha256sum -- * > SHA256SUMS)
     parent="$repo/artifact/$version/$arch/$profile"
+    if [[ ${DISTRIBUTION:-upstream} != upstream || ${HARDWARE:-generic} != generic ]]; then
+        parent="$parent/${DISTRIBUTION:-upstream}-${HARDWARE:-generic}"
+    fi
     mkdir -p "$parent"
     output="$parent/build-${work##*.}"
     if [[ ${KBUILD_REPRODUCIBLE_PATH:-false} == true ]]; then

@@ -21,6 +21,7 @@ for arch in amd64 arm64; do
     info="$bundle/build-info.json"
     jq -e --arg arch "$arch" --arg version "$version" --arg commit "$commit" \
        '.arch==$arch and .version==$version and .tested_commit==$commit and .profile=="generic" and
+        (.distribution // "upstream")=="upstream" and (.hardware // "generic")=="generic" and
         (.compiler | startswith("gcc ")) and .qemu_boot_passed==true and .compatibility_passed==true' "$info" >/dev/null
     release=$(jq -r .kernelrelease "$info")
     [[ "$release" =~ ^[0-9][a-z0-9.+-]+$ ]]

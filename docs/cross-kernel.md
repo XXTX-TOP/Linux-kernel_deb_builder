@@ -24,3 +24,11 @@
 | riscv64 | `spacemit` | 进迭时空 SoC 和 K1 引脚控制器 |
 
 配置片段只对所列上游能力做逐项复核，属于编译配置证据。跨架构运行结果对应具体 QEMU virt、固件和目标内核。实体机主板、固件、设备树、显卡、网络控制器及发行版安装需要记录对应的机型与实测日志。[硬件片段](../configs/hardware/)
+
+## 原生发行版及硬件变种
+
+在 **Build kernel deb packages** 中选择 `distribution` 和 `hardware`。`upstream` 与 `generic` 是原有通用构建。可选用户空间包括 `deepin-23`、`deepin-25`、`openkylin-2` 和 `openkylin-3`。`architecture=all` 会选取发行版镜像与处理器配置同时支持的架构，例如 `deepin-23` 只构建 amd64，而 `openkylin-3` 配合 `phytium` 只构建 arm64。指定不兼容的单一架构会在开始编译前报错。[原生构建入口](../.github/workflows/build.yml) · [固定镜像清单](../configs/distributions/targets.json)
+
+变种使用验签后的 kernel.org 源码。在选定的通用、精简或均衡配置上合并架构、用户空间和可选硬件片段，逐项核验最终 Kconfig。`linux-image`、`linux-headers`、`/lib/modules`、缓存和 Actions 工件各自保留发行版与硬件身份。下载经验证的 DEB 请到该次运行的 `linux-…-<distribution>-<hardware>` 工件。通用签名 APT 仓库继续使用标准构建。需要厂商维护的源码和打包规则时可使用独立的 Vendor kernel 工作流。
+
+发行版选项会额外拉取该架构的固定镜像，核实 `/etc/os-release` 后实际安装内核、生成 initramfs、编译外部模块并卸载。安装证据随构建保存为 `distro-install.log`、`distro-os-release.txt` 和构建记录中的镜像摘要。用户空间镜像的 major 版本和具体发行版 SP/桌面 ISO 分别记录。

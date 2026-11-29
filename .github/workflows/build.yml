@@ -25,6 +25,9 @@ on:
       - scripts/check-header-abi.py
       - scripts/kbuild-observe.py
       - scripts/configure-kernel.sh
+      - scripts/native-variant.py
+      - scripts/cross-evidence.py
+      - scripts/distro-target.py
       - scripts/audit-kconfig.py
       - scripts/verified-source.sh
       - scripts/plan-builds.py
@@ -56,6 +59,8 @@ on:
       version: {description: 'Exact stable version (for exact only)', type: string}
       lts_series: {description: 'LTS series, for example 6.12 (longterm only)', type: string}
       profile: {description: Kernel configuration, type: choice, options: [generic, balanced, minimal], default: generic}
+      distribution: {description: Target userland for the upstream kernel, type: choice, options: [upstream, deepin-25, deepin-23, openkylin-3, openkylin-2], default: upstream}
+      hardware: {description: Upstream processor and platform configuration, type: choice, options: [generic, hygon, zhaoxin, phytium, kunpeng, cix], default: generic}
       compiler: {description: Toolchain, type: choice, options: [gcc, clang], default: gcc}
       config_path: {description: Optional tracked full config for a single architecture, type: string}
       compression: {description: 'DEB compression (auto selects compact for releases and fast for test builds)', type: choice, options: [auto, fast, balanced, compatible, compact], default: auto}
@@ -80,6 +85,7 @@ jobs:
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
       (inputs.channel || 'stable') == 'stable' && (inputs.architecture || 'all') == 'all' &&
       (inputs.profile || 'generic') == 'generic' && (inputs.compiler || 'gcc') == 'gcc' &&
+      (inputs.distribution || 'upstream') == 'upstream' && (inputs.hardware || 'generic') == 'generic' &&
       (inputs.compression == '' || inputs.compression == 'auto' || inputs.compression == 'compact' || inputs.compression == 'compatible') &&
       !inputs.config_path && (github.event_name != 'workflow_dispatch' || (inputs.boot_test && inputs.publish))
     permissions:
@@ -88,6 +94,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       version: ${{ steps.reserve.outputs.version }}
+      reserved: ${{ steps.reserve.outputs.reserved }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -97,21 +104,20 @@ jobs:
         name: Pin the candidate commit before compilation
         env:
           GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           row=$(python3 get-newest-version.py stable)
           IFS=$'\t' read -r version _ <<< "$row"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           if [[ $GITHUB_EVENT_NAME != workflow_dispatch ]]; then
             plan=$(python3 scripts/plan-builds.py "$version" all --incremental)
-            if [[ $(jq '.include | length' <<< "$plan") == 0 ]]; then exit 0; fi
+            if [[ $(jq '.include | length' <<< "$plan") == 0 ]]; then
+              echo 'The current signed release covers these inputs.' >> "$GITHUB_STEP_SUMMARY"
+              echo 'reserved=false' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
           fi
-          tag="kernel-v$version-r$GITHUB_RUN_NUMBER"
-          api="repos/$GITHUB_REPOSITORY"
-          refs=$(gh api "$api/git/matching-refs/tags/$tag")
-          if ! jq -e --arg ref "refs/tags/$tag" 'any(.[]; .ref==$ref)' <<< "$refs" >/dev/null; then
-            gh api --method POST "$api/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" >/dev/null
-          fi
-          [[ $(gh api "$api/commits/$tag" --jq .sha) == "$GITHUB_SHA" ]]
+          bash packaging/reserve-candidate.sh "$version" "$DEFAULT_BRANCH"
 
   kernel:
     permissions:
@@ -120,8 +126,7 @@ jobs:
       packages: read
     needs: [quality, candidate]
     if: >-
-      !cancelled() && needs.quality.result == 'success' &&
-      (needs.candidate.result == 'success' || needs.candidate.result == 'skipped')
+      !cancelled() && needs.quality.result == 'success'
     uses: ./.github/workflows/kernel.yml
     with:
       channel: ${{ needs.candidate.outputs.version && 'exact' || inputs.channel || 'stable' }}
@@ -129,6 +134,8 @@ jobs:
       lts_series: ${{ inputs.lts_series || '' }}
       architecture: ${{ inputs.architecture || 'all' }}
       profile: ${{ inputs.profile || 'generic' }}
+      distribution: ${{ inputs.distribution || 'upstream' }}
+      hardware: ${{ inputs.hardware || 'generic' }}
       compression: ${{ inputs.compression && inputs.compression != 'auto' && inputs.compression || (github.event_name != 'workflow_dispatch' || inputs.publish) && 'compact' || 'fast' }}
       cache_size: ${{ inputs.cache_size || '2G' }}
       build_jobs: ${{ inputs.build_jobs || 'auto' }}
@@ -142,14 +149,17 @@ jobs:
 
   release-tests:
     needs: [kernel, candidate]
-    if: needs.kernel.outputs.full == 'true'
+    if: >-
+      !cancelled() && needs.kernel.result == 'success' && needs.kernel.outputs.full == 'true' &&
+      needs.candidate.result != 'skipped'
     uses: ./.github/workflows/kernel-selftest.yml
     with:
       version: ${{ needs.kernel.outputs.version }}
       level: L3
 
   sign:
-    needs: [kernel, release-tests]
+    needs: [kernel, release-tests, candidate]
+    if: needs.candidate.outputs.reserved == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     environment: kernel-release
@@ -242,6 +252,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash packaging/publish-release.sh assets "$VERSION" "$GITHUB_RUN_NUMBER"
 
+  requested-publication:
+    needs: [publish]
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.publish && needs.publish.result != 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: |
+          echo "::error::The requested release was not published. Check the standard stable inputs and release gates."
+          exit 1
+
   snapshots:
     timeout-minutes: 10
     concurrency:
@@ -250,6 +270,7 @@ jobs:
     needs: kernel
     if: >-
       needs.kernel.result == 'success' &&
+      (inputs.distribution || 'upstream') == 'upstream' && (inputs.hardware || 'generic') == 'generic' &&
       github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-24.04
     permissions:
