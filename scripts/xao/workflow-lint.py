@@ -36,7 +36,7 @@ def normalize(workflow):
         for step in job["steps"]:
             if "parallel" in step:
                 sub = step["parallel"]
-                if set(step) - {"parallel", "name"} or not isinstance(sub, list) or not 1 <= len(sub) <= 10:
+                if set(step) != {"parallel"} or not isinstance(sub, list) or not 1 <= len(sub) <= 10:
                     raise ValueError("Invalid parallel step group")
                 if any(set(item) & {"parallel", "wait", "cancel", "wait-all", "background"} for item in sub):
                     raise ValueError("Parallel groups must contain plain run or uses steps")

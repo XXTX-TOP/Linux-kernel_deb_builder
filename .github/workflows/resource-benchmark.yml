@@ -14,8 +14,7 @@ jobs:
         id: monitor
         background: true
         run: python3 scripts/xao/resources.py "$RUNNER_TEMP/resources" --interval 0.5 --limit 180
-      - name: Run independent test suites with a common start barrier
-        parallel:
+      - parallel:
           - env: {SIDE: resolver, OTHER: request, CASE: test_builder.py}
             run: bash scripts/xao/parallel-check.sh
           - env: {SIDE: request, OTHER: resolver, CASE: test_build_request.py}

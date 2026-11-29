@@ -5,6 +5,7 @@ import os
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlencode
 
 from github_api import repo
 
@@ -57,8 +58,10 @@ def main():
         if pr and checked[pr]:
             removable.append(entry["id"])
             if args.apply:
-                fresh = repo(f"/actions/caches/{entry['id']}")
-                if candidate(fresh, datetime.now(timezone.utc), args.days) == pr and inactive_closed_pr(pr):
+                query = urlencode({"key": entry["key"], "ref": entry["ref"]})
+                fresh = next((row for row in pages(f"/actions/caches?{query}", "actions_caches")
+                              if row["id"] == entry["id"]), None)
+                if fresh and candidate(fresh, datetime.now(timezone.utc), args.days) == pr and inactive_closed_pr(pr):
                     repo(f"/actions/caches/{entry['id']}", method="DELETE")
                     removed.append(entry["id"])
     by_ref = {}
