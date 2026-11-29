@@ -34,3 +34,5 @@ LoongArch 内核启用 128 位 LSX，满足 Debian loong64 用户态的 LA64 v1.
 变种使用验签后的 kernel.org 源码。在选定的通用、精简或均衡配置上合并架构、用户空间和可选硬件片段，逐项核验最终 Kconfig。`linux-image`、`linux-headers`、`/lib/modules`、缓存和 Actions 工件各自保留发行版与硬件身份。下载经验证的 DEB 请到该次运行的 `linux-…-<distribution>-<hardware>` 工件。通用签名 APT 仓库继续使用标准构建。需要厂商维护的源码和打包规则时可使用独立的 Vendor kernel 工作流。
 
 发行版选项会额外拉取该架构的固定镜像，核实 `/etc/os-release` 后实际安装内核、生成 initramfs、编译外部模块并卸载。安装证据随构建保存为 `distro-install.log`、`distro-os-release.txt` 和构建记录中的镜像摘要。用户空间镜像的 major 版本和具体发行版 SP/桌面 ISO 分别记录。
+
+实体机操作者可以提交带准确运行内核、板卡和驱动的只读 JSON，供其他用户按机型核对。[社区硬件测试记录](hardware-report.md)

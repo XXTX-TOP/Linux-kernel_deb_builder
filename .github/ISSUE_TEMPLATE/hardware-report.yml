@@ -1,0 +1,40 @@
+name: Report a kernel hardware test
+description: 提交你亲自启动内核的机型、采集记录及实际验证的设备。
+title: "[Hardware test] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        在实际启动的 Linux 上运行仓库中的只读采集工具，核对输出后手动提交。请只填写你实际操作过的机型。不需要填写主机名、序列号、用户信息、网络地址或完整启动日志。[采集与证据要求](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/blob/triple/docs/hardware-report.md)
+  - type: input
+    id: source
+    attributes:
+      label: 内核来源
+      description: 固定 GitHub Release 或本仓库 Actions 运行链接，并写明安装的镜像软件包文件名。
+    validations: {required: true}
+  - type: input
+    id: machine
+    attributes:
+      label: 机型和板卡
+      description: 填写可公开的商品型号及板卡版本。
+    validations: {required: true}
+  - type: textarea
+    id: report
+    attributes:
+      label: 只读采集 JSON
+      render: json
+      description: 粘贴已逐字段检查的 hardware-report.py 输出。
+    validations: {required: true}
+  - type: textarea
+    id: checks
+    attributes:
+      label: 实际测试项与结果
+      description: 写清操作、通过或失败及现象。例如使用哪个显示输出、哪种存储设备，哪些设备尚未测试。
+    validations: {required: true}
+  - type: checkboxes
+    id: attestation
+    attributes:
+      label: 提交者确认
+      options:
+        - label: 我在上述设备上进行了所述测试，并已检查所有公开内容。
+          required: true

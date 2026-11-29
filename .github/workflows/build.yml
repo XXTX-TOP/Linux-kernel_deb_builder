@@ -14,7 +14,7 @@ on:
       - .github/actions/**
       - configs/**
       - src/**
-      - schemas/**
+      - schemas/build-info.schema.json
       - .github/workflows/ci.yml
       - docs/xkernel.md
       - build_action.sh

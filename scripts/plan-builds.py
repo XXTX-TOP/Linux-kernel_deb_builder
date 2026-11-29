@@ -15,7 +15,7 @@ CONFIGS = {"amd64": "config", "arm64": "config-x/arm64/desktop.config"}
 COMMON = [
     ".github/workflows/kernel.yml", ".github/workflows/kernel-native.yml", ".github/actions", "build_action.sh", "scripts/configured-release.sh", "config_setup.sh",
     "get-newest-version.py", "scripts/configure-kernel.sh", "scripts/kbuild-observe.py", "scripts/verified-source.sh",
-    "src/kernel_builder", "schemas", "scripts/boot-init.c", "scripts/check-packages.sh", "scripts/audit-kconfig.py", "scripts/compat-container.sh", "scripts/boot-test.sh", "scripts/compat-test.sh",
+    "src/kernel_builder", "schemas/build-info.schema.json", "scripts/boot-init.c", "scripts/check-packages.sh", "scripts/audit-kconfig.py", "scripts/compat-container.sh", "scripts/boot-test.sh", "scripts/compat-test.sh",
     "scripts/check-header-abi.py", "packaging/portable-host-tools.mk", "scripts/validate-kernel.sh", "configs/common", "keys/release.asc",
 ]
 DISTRIBUTION = [".github/workflows/build.yml", ".github/workflows/kernel-selftest.yml", "scripts/lab", "packaging", "docs/xkernel.md"]

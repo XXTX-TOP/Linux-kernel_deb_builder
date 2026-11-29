@@ -1,0 +1,240 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Community observation of a running Linux kernel on a reported machine",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "collected_at",
+    "environment",
+    "virtualization_probe",
+    "architecture",
+    "kernel_release",
+    "cpu",
+    "board",
+    "bound_drivers",
+    "boot"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "collected_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "environment": {
+      "enum": [
+        "virtualized",
+        "unconfirmed",
+        "physical_self_reported"
+      ]
+    },
+    "virtualization_probe": {
+      "$ref": "#/definitions/description"
+    },
+    "architecture": {
+      "$ref": "#/definitions/description"
+    },
+    "kernel_release": {
+      "$ref": "#/definitions/description"
+    },
+    "cpu": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "vendor",
+        "part",
+        "online"
+      ],
+      "properties": {
+        "model": {
+          "$ref": "#/definitions/description"
+        },
+        "vendor": {
+          "$ref": "#/definitions/description"
+        },
+        "part": {
+          "$ref": "#/definitions/description"
+        },
+        "online": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        }
+      }
+    },
+    "board": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sys_vendor",
+        "product_name",
+        "board_vendor",
+        "board_name",
+        "device_tree_model"
+      ],
+      "properties": {
+        "sys_vendor": {
+          "$ref": "#/definitions/description"
+        },
+        "product_name": {
+          "$ref": "#/definitions/description"
+        },
+        "board_vendor": {
+          "$ref": "#/definitions/description"
+        },
+        "board_name": {
+          "$ref": "#/definitions/description"
+        },
+        "device_tree_model": {
+          "$ref": "#/definitions/description"
+        }
+      }
+    },
+    "bound_drivers": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pci": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]{1,80}$"
+          }
+        },
+        "usb": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]{1,80}$"
+          }
+        },
+        "platform": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]{1,80}$"
+          }
+        },
+        "i2c": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]{1,80}$"
+          }
+        },
+        "mmc": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]{1,80}$"
+          }
+        },
+        "virtio": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]{1,80}$"
+          }
+        },
+        "serio": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]{1,80}$"
+          }
+        },
+        "soc": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]{1,80}$"
+          }
+        }
+      }
+    },
+    "boot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "running_kernel_observed",
+        "efi",
+        "device_tree",
+        "uptime_seconds"
+      ],
+      "properties": {
+        "running_kernel_observed": {
+          "const": true
+        },
+        "efi": {
+          "type": "boolean"
+        },
+        "device_tree": {
+          "type": "boolean"
+        },
+        "uptime_seconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        }
+      }
+    }
+  },
+  "definitions": {
+    "description": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "environment": {
+            "const": "physical_self_reported"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "virtualization_probe": {
+            "enum": [
+              "none",
+              null
+            ]
+          },
+          "architecture": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kernel_release": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  ]
+}
