@@ -204,10 +204,22 @@ def main():
         run(*args, 'image', 'JSON_OVERVIEW_IMAGE_INFO=1', cwd=tool)
     elif opts.mode == 'sdk':
         shutil.copytree(ROOT / 'packages/xxtx-platform', tool / 'package/xxtx-platform')
+        run('gpg', '--batch', '--dearmor', '-o', tool / 'package/xxtx-platform/files/release.gpg', ROOT.parent / 'keys/release.asc')
+        # SDK packages include the LuCI frontend and a CLI that verifies project signatures.
+        feeds = (work / 'feeds.buildinfo').read_text()
+        (tool / 'feeds.conf').write_text(feeds)
+        run('scripts/feeds', 'update', 'luci', cwd=tool)
+        shutil.copytree(ROOT / 'packages/luci-app-xxtx-upgrade', tool / 'package/luci-app-xxtx-upgrade')
         run('make', 'defconfig', cwd=tool, stdin=subprocess.DEVNULL)
-        run('make', '-j4', 'package/xxtx-platform/compile', 'V=s', cwd=tool)
+        run('make', '-j4', 'package/xxtx-platform/compile', 'package/luci-app-xxtx-upgrade/compile', 'V=s', cwd=tool)
     result = tool / 'bin/targets' / opts.target
     found = sorted((tool / 'bin').rglob('xxtx-platform*.apk' if opts.version.startswith('25.') else 'xxtx-platform*.ipk')) if opts.mode == 'sdk' else sorted(result.glob('openwrt-*'))
+    if opts.mode == 'sdk':
+        ext = 'apk' if opts.version.startswith('25.') else 'ipk'
+        ui = list((tool / 'bin').rglob('luci-app-xxtx-upgrade*.' + ext))
+        if len(ui) != 1 or len(found) != 1:
+            raise ValueError('Expected exactly one CLI and one LuCI package')
+        found += ui
     firmware = [p for p in found if p.is_file() and (opts.mode == 'sdk' or p.name.startswith(info['profiles'][opts.device]['image_prefix'] + '-'))]
     if not firmware or (opts.mode != 'sdk' and not any(p.name.endswith(('.img.gz', '.itb', '.bin', '.ubi', '.trx')) for p in firmware)):
         raise ValueError('No matching device firmware or SDK package was produced')

@@ -18,3 +18,9 @@ gh workflow run openwrt-build.yml --ref triple -f version=25.12.6 -f target=x86/
 运行工件 `openwrt-firmware` 包含固件、实际大小、文件摘要、上游签名和设备清单；`lab-report-openwrt` 提供阶段耗时。对 x86/64 和 ARM64 虚拟目标，实验室从生成的磁盘映像启动 QEMU，使用独立 LAN/WAN 命名空间验证 DHCP、DNS、NAT 转发及 TCP/UDP 吞吐。吞吐量受托管运行器与模拟设备影响。实体路由器的无线、交换芯片和救援分区需要对应板卡记录。固件构建工作流拥有只读权限，实验工件可从对应 Actions 运行下载。
 
 发行依据见 [官方版本目录](https://downloads.openwrt.org/releases/)、[OpenWrt 发布标签](https://github.com/openwrt/openwrt/releases)、[上游签名公钥仓库](https://github.com/openwrt/keyring/tree/fbae29d730f81c892f52e0ff00fe867444aeeae6)。
+
+## 固件签名与升级
+
+通过完整 QEMU 网络检查的虚拟设备固件可在 **Publish verified OpenWrt firmware** 中按构建运行 ID 签发。发布任务核对来源工作流、默认分支、提交、GitHub 工件摘要、设备元数据、各镜像摘要与实测报告。固件签名步骤使用受保护的项目发布子钥。标签使用 `openwrt-v<版本>-r<原始构建ID>`，发布时显式设置 `--latest=false`。使用 [已签名固件索引](https://xxtx-top.github.io/Linux-kernel_deb_builder/api/v1/openwrt-releases.json) 查询已经对外提供的记录。尚无通过检查的发行时，索引为空。
+
+SDK 产出的 `xxtx-platform` 提供板卡身份和升级工具，`luci-app-xxtx-upgrade` 在 LuCI 系统菜单提供入口。使用 `xxtx-upgrade platform` 查询本机，`xxtx-upgrade packages` 列出已安装软件，`xxtx-upgrade list` 查询发行。通用 x86/ARM 虚拟机可以运行 `xxtx-upgrade prepare TAG` 校验版本、发布签名、target、根文件系统、EFI 布局和磁盘镜像摘要，再运行系统自带的兼容检查并生成配置备份。将备份复制到另一台设备后，可执行工具显示的升级命令。硬件救援步骤取决于设备的分区方案，应保留厂商恢复手册与可用救援镜像。

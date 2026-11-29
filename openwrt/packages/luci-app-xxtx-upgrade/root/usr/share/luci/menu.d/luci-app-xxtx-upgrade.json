@@ -1,0 +1,1 @@
+{"admin/system/xxtx":{"title":"XXTX Firmware","order":80,"action":{"type":"view","path":"xxtx/firmware"},"depends":{"acl":["luci-base"]}}}

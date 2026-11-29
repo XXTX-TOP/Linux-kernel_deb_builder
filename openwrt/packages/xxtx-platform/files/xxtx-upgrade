@@ -1,0 +1,48 @@
+#!/bin/sh
+set -eu
+repo=XXTX-TOP/Linux-kernel_deb_builder
+index=https://xxtx-top.github.io/Linux-kernel_deb_builder/api/v1/openwrt-releases.json
+case "${1:-list}" in
+ list) exec uclient-fetch -qO - "$index" ;;
+ platform) exec ubus call system board ;;
+ packages)
+    if command -v apk >/dev/null; then exec apk list --installed; fi
+    exec opkg list-installed ;;
+ prepare) ;;
+ *) echo 'Usage: xxtx-upgrade list|platform|packages|prepare TAG' >&2; exit 2 ;;
+esac
+[ "$#" = 2 ]
+tag=$2
+printf '%s\n' "$tag" | grep -Eq '^openwrt-v[0-9]+\.[0-9]+\.[0-9]+-r[1-9][0-9]*$'
+[ "$(id -u)" = 0 ]
+umask 077
+dir=$(mktemp -d /tmp/xxtx-upgrade.XXXXXXXX)
+trap 'rm -rf "$dir"' EXIT
+cd "$dir"
+base="https://github.com/$repo/releases/download/$tag"
+for name in upgrade.json upgrade.json.sig; do uclient-fetch -qO "$name" "$base/$name"; done
+gpgv --keyring /usr/share/xxtx-platform/release.gpg upgrade.json.sig upgrade.json
+board=$(ubus call system board)
+target=$(printf '%s' "$board" | jsonfilter -e '@.release.target')
+[ "$target" = "$(jsonfilter -i upgrade.json -e '@.target')" ]
+[ "$(jsonfilter -i upgrade.json -e '@.device')" = generic ]
+[ "openwrt-v$(jsonfilter -i upgrade.json -e '@.version')-r$(jsonfilter -i upgrade.json -e '@.run_id')" = "$tag" ]
+case "$target" in x86/64|armsr/armv8) ;; *) echo 'A physical board requires device-specific recovery verification.' >&2; exit 2 ;; esac
+fstype=$(printf '%s' "$board" | jsonfilter -e '@.rootfs_type')
+case "$fstype" in squashfs|ext4) ;; *) echo 'Unable to identify the boot filesystem.' >&2; exit 2 ;; esac
+itype=combined
+[ ! -d /sys/firmware/efi ] || itype=combined-efi
+entry=$(jsonfilter -i upgrade.json -e "@.images[@.filesystem='$fstype' && @.type='$itype']")
+[ -n "$entry" ]
+name=$(printf '%s' "$entry" | jsonfilter -e '@.name')
+hash=$(printf '%s' "$entry" | jsonfilter -e '@.sha256')
+printf '%s\n' "$name" | grep -Eq '^openwrt-[a-zA-Z0-9_.+-]+\.img\.gz$'
+printf '%s\n' "$hash" | grep -Eq '^[a-f0-9]{64}$'
+uclient-fetch -O "$name" "$base/$name"
+printf '%s  %s\n' "$hash" "$name" | sha256sum -c -
+sysupgrade -T "$dir/$name"
+sysupgrade -b "$dir/config-backup.tar.gz"
+[ -s "$dir/config-backup.tar.gz" ]
+trap - EXIT
+printf 'Verified firmware: %s/%s\nConfiguration backup: %s/config-backup.tar.gz\n' "$dir" "$name" "$dir"
+printf 'After copying the backup off the device, apply with: sysupgrade %s/%s\n' "$dir" "$name"

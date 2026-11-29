@@ -22,7 +22,7 @@ on:
     types: [published, unpublished, deleted, edited]
   # Only the default branch supplies executable code. Artifact contents are parsed as bounded data.
   workflow_run: # zizmor: ignore[dangerous-triggers]
-    workflows: ["Build kernel deb packages", "Recover and verify Debian packages", "Compare verified kernels in QEMU", "Kernel fault injection", "Lab build performance", "Kernel guest and distribution lab", "Weekly deep guest validation", "Run upstream KUnit in a diagnostic UML kernel", "Publish native kernel toolchains", "Verify distribution packages", "Test one-time xkernel GRUB rollback", "Independent kernel reproducibility check", "Package verified kernels", "Boot verified official distribution media", "Cross-build Linux for RISC-V and LoongArch", "Build and validate OpenWrt"]
+    workflows: ["Build kernel deb packages", "Recover and verify Debian packages", "Compare verified kernels in QEMU", "Kernel fault injection", "Lab build performance", "Kernel guest and distribution lab", "Weekly deep guest validation", "Run upstream KUnit in a diagnostic UML kernel", "Publish native kernel toolchains", "Verify distribution packages", "Test one-time xkernel GRUB rollback", "Independent kernel reproducibility check", "Package verified kernels", "Boot verified official distribution media", "Cross-build Linux for RISC-V and LoongArch", "Build and validate OpenWrt", "Build and boot UEFI kernel and QCOW2 images", "Inspect or rebuild the distribution's native kernel", "Publish verified OpenWrt firmware"]
     types: [completed]
     branches: [triple]
 
@@ -66,7 +66,9 @@ jobs:
       - name: Export trusted public data
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/center-data.py --repository "$GITHUB_REPOSITORY" --output web/dist/api/v1
+        run: |
+          python3 scripts/center-data.py --repository "$GITHUB_REPOSITORY" --output web/dist/api/v1
+          python3 openwrt/public-index.py "$GITHUB_REPOSITORY" web/dist/api/v1/openwrt-releases.json
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: web/dist
