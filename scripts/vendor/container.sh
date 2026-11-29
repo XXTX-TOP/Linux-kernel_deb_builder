@@ -178,13 +178,18 @@ if [[ $target == openkylin-* ]]; then
         if [[ $arch == amd64 ]]; then buildroots+=("$official/amd64-stage0"); fi
     fi
     archive_signer_fingerprint=09FFC10EA273DD29A986B1108B313CEAFF592D96
+    : > "$work/build-archives.list"
     for uri in "${buildroots[@]}"; do
-        printf 'deb [signed-by=%s,%s] %s %s main\n' "$keylist" "$archive_signer_fingerprint" "$uri" "${suites[0]}" >> "$work/vendor.list"
+        printf 'deb [signed-by=%s,%s] %s %s main\n' "$keylist" "$archive_signer_fingerprint" "$uri" "${suites[0]}" >> "$work/build-archives.list"
     done
     # The build farm uses the supplemental repack to fill missing dependencies.
     # Its "-ok0" versions can sort above the main archive's tested version set.
     printf 'Package: *\nPin: release o=apt-archive\nPin-Priority: 100\n' > "$work/preferences"
-    apt-get update
+    # Refresh the build farm's supplemental archives only. The exact distribution
+    # indexes used for binary/source selection above are already authenticated.
+    apt-get -o "Dir::Etc::sourcelist=$work/build-archives.list" -o APT::Get::List-Cleanup=false \
+        -o Acquire::Retries=3 -o Acquire::https::Timeout=30 update
+    cat "$work/build-archives.list" >> "$work/vendor.list"
     apt-cache policy binutils binutils-common libiberty-dev gcc clang-21 > "$out/toolchain-policy.txt"
     cp "$work/preferences" "$out/build-preferences"
     cp "$work/vendor.list" "$out/build-sources.list"
