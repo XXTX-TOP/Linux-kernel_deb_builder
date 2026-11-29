@@ -16,7 +16,7 @@ def tests(log, family, major, expected, completed):
     guest = identities[0] if ok else ("", "", "", "")
     ok = bool(ok and guest[0] == family and re.match(rf"^{re.escape(major)}(?:\.|$)", guest[1])
               and (expected is None or expected == guest[2]) and f"XXTX_LIVE_END {guest[2]}" in log.splitlines()
-              and "XXTX_UEFI_GRUB" in log and completed)
+              and f"XXTX_UEFI_LIVE {guest[2]}" in log.splitlines() and completed)
     add("iso-live-boot", "PASS" if ok else "ERROR", " / ".join(guest) if ok else "Missing verified UEFI, userspace, kernel or completed guest probe. See serial.log and workflow logs.")
     desktop = re.search(r"^XXTX_DESKTOP (x11|wayland) user$", log, re.M)
     greeter = re.search(r"^XXTX_GREETER (x11|wayland)$", log, re.M)
@@ -44,7 +44,7 @@ if __name__ == "__main__":
                  os.environ["OUTCOME"] == "success")
     report = dict(schema_version=1, suite="distro-vm", arch="amd64", version=info.get("version", media[1]),
                   profile=info.get("profile", "vendor"), compiler=info.get("compiler", "vendor"), baseline=media[1],
-                  environment=dict(distro=distro, edition=media[1], boot="UEFI GRUB Live", kernel=os.environ["MODE"],
+                  environment=dict(distro=distro, edition=media[1], boot="UEFI UKI Live", kernel=os.environ["MODE"],
                                    image_url=media[6], checksum_url=media[7], algorithm=media[4], checksum=media[5]),
                   tests=rows)
     (root / "report.json").write_text(json.dumps(report, indent=2) + "\n")

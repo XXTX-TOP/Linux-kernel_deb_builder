@@ -4,7 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 report = runpy.run_path(str(ROOT / "scripts/lab/distro-vm-report.py"))["tests"]
-LOG = "\n".join(("XXTX_UEFI_GRUB deepin-25", "XXTX_LIVE deepin 25.3 7.3.6-test overlay",
+LOG = "\n".join(("XXTX_UEFI_LIVE 7.3.6-test", "XXTX_LIVE deepin 25.3 7.3.6-test overlay",
                  "XXTX_GREETER wayland", "XXTX_LIVE_END 7.3.6-test"))
 
 
@@ -16,6 +16,7 @@ class LiveMediaTests(unittest.TestCase):
         self.assertEqual(rows[1]["status"], "PASS")
         for log, family, major, release in ((LOG, "openkylin", "25", None), (LOG, "deepin", "2", None),
                 (LOG, "deepin", "25", "other"), (LOG.replace("XXTX_LIVE_END", ""), "deepin", "25", None),
+                (LOG.replace("XXTX_UEFI_LIVE 7.3.6-test", "XXTX_UEFI_LIVE other"), "deepin", "25", None),
                 (LOG + "\n" + LOG, "deepin", "25", None)):
             with self.subTest(family=family, major=major, release=release):
                 self.assertEqual(report(log, family, major, release, True)[0]["status"], "ERROR")

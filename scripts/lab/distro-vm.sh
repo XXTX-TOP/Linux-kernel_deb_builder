@@ -54,7 +54,7 @@ UNIT
 ln -sf ../xxtx-live-probe.service "$base/etc/systemd/system/multi-user.target.wants/xxtx-live-probe.service"
 HOOK
 chmod +x extra/scripts/init-bottom/zz-xxtx-lab
-selected="(\$live)$kernel"
+
 if [[ $mode == project ]]; then
     release=$(jq -er .kernelrelease "$bundle/build-info.json")
     [[ $release =~ ^[0-9][A-Za-z0-9.+_-]+$ ]]
@@ -77,32 +77,27 @@ if [[ $mode == project ]]; then
             install -Dm644 "$path" "$destination/${path#"$srcroot/"}"
         done <<< "$modules"
     done
-    cp "pkg/boot/vmlinuz-$release" project-kernel
-    selected="(\$probe)/project-kernel"
+    cp "pkg/boot/vmlinuz-$release" selected-kernel
+else
+    xorriso -osirrox on -indev media.iso -extract "$kernel" selected-kernel
 fi
 (cd extra && find . -print0 | sort -z | cpio --null -o -H newc --owner=0:0) | gzip -1n > extra.gz
 if [[ $family == deepin ]]; then options='boot=live union=overlay locales=C.UTF-8'; else options='boot=casper locale=C.UTF-8 live ignore_uuid'; fi
-cat > grub.cfg <<CFG
-serial --unit=0 --speed=115200
-terminal_output serial
-search --file --set=live $initrd
-search --file --set=probe /xxtx-probe
-echo XXTX_UEFI_GRUB $id
-linux $selected $options console=tty0 console=ttyS0,115200 panic=10
-initrd (\$live)$initrd (\$probe)/extra.gz
-boot
-CFG
-cp grub.cfg "$out/"
-grub-mkstandalone -O x86_64-efi --fonts='' --locales='' -o BOOTX64.EFI "boot/grub/grub.cfg=grub.cfg"
-size=$((64 + $(du -m extra.gz | cut -f1) * 2))
-if [[ $mode == project ]]; then size=$((size + 32)); fi
+cmdline="$options console=tty0 console=ttyS0,115200 panic=10"
+printf '%s\n' "$cmdline" > "$out/cmdline.txt"
+# Embed both initrds in the boot image. The firmware and stub only need to
+# open the removable EFI executable; the live system itself locates the ISO.
+# Kernel release identity is measured inside the guest after switching root.
+ukify=/usr/lib/systemd/ukify
+if [[ ! -x $ukify ]]; then ukify=$(command -v ukify); fi
+"$ukify" build --linux selected-kernel --initrd vendor-initrd --initrd extra.gz \
+    --cmdline "$cmdline" --output BOOTX64.EFI
+"$ukify" inspect BOOTX64.EFI > "$out/uki-sections.txt"
+size=$((32 + $(du -m BOOTX64.EFI | cut -f1)))
 truncate -s "${size}M" esp.img
 mkfs.vfat -F 32 esp.img >/dev/null
 mmd -i esp.img ::/EFI ::/EFI/BOOT
 mcopy -i esp.img BOOTX64.EFI ::/EFI/BOOT/BOOTX64.EFI
-touch xxtx-probe
-mcopy -i esp.img xxtx-probe extra.gz ::/
-if [[ $mode == project ]]; then mcopy -i esp.img project-kernel ::/; fi
 # A raw FAT volume alone is not an EFI System Partition. OVMF would
 # fall through to the uninstrumented DVD without a bootable GPT ESP.
 truncate -s "$((size + 2))M" probe-disk.raw

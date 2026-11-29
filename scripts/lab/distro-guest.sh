@@ -7,6 +7,8 @@ exec >/dev/ttyS0 2>&1
 id=$(printf '%s' "$ID" | tr '[:upper:]' '[:lower:]')
 test "$(cat /proc/1/comm)" = systemd
 test ! -e /etc/initrd-release
+test -d /sys/firmware/efi
+printf '\nXXTX_UEFI_LIVE %s\n' "$(uname -r)"
 printf '\nXXTX_LIVE %s %s %s %s\n' "$id" "${VERSION_ID:-unknown}" "$(uname -r)" "$(findmnt -nr -o FSTYPE /)"
 cat /etc/os-release
 findmnt / /boot /usr || true
