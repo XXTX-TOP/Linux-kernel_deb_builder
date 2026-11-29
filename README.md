@@ -2,7 +2,7 @@
 
 在 GitHub Actions 上为 **amd64 和 arm64** 并行构建上游 Linux 内核的 Debian 软件包。两个架构使用同一次 kernel.org 查询返回的版本和源码，各自在对应架构的 Ubuntu 运行器上编译。
 
-[XXTX Kernel Center](https://xxtx-top.github.io/Linux-kernel_deb_builder/) · [正式发行](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/releases) · [构建与重试](docs/github-actions.md) · [申请构建](docs/build-requests.md)
+[XXTX Kernel Center](https://xxtx-top.github.io/Linux-kernel_deb_builder/) · [正式发行](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/releases) · [构建与重试](docs/github-actions.md) · [申请构建](docs/build-requests.md) · [自动调度与运行验收](docs/actions-orchestrator.md)
 
 在 Kernel Center 可查看上游版本和构建日志、按架构下载软件包、申请自定义构建、比较配置和性能结果，以及在浏览器中核对文件 SHA-256。
 

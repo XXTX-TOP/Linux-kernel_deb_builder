@@ -1,0 +1,48 @@
+# XAO 任务调度与验收
+
+每天北京时间 13:30，项目向 kernel.org 查询最新 stable。调度器对照已签名发布物，分别检查 amd64 和 arm64 的构建输入。两种架构都已覆盖时会记录检查结果。需要更新时，先记录准确版本，再等待运行器容量。真正开始编译前再核对一次上游版本，避免发布等待期间已被取代的候选。手动构建仍可从原有入口选择版本、配置、架构和编译器。[上游检查](../.github/workflows/upstream-monitor.yml) · [常规构建](../.github/workflows/build.yml)
+
+## 查看任务从申请到结束的记录
+
+[队列](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/blob/xao-state/queue.json) 逐项记录事件、申请运行、优先级、状态和下游运行链接。调度器用工作流、实际输入、来源身份和构建配方的摘要合并等价申请。状态保存在独立分支，通过只允许快进的 Git 引用更新。多个请求同时到达时，GitHub 将写入作业串行排队。仓库的其他普通构建可继续执行。
+
+| 状态 | 查看什么 |
+| --- | --- |
+| `queued` | 申请已登记。查看优先级、所需运行器数与队列顺序。 |
+| `dispatching` | 已预留容量并准备调用 GitHub。遇到响应中断，后续调度按请求标识核对官方工作流、分支和触发身份。 |
+| `submitted` | GitHub 已返回运行编号，打开 `url` 查看具体任务。 |
+| `completed` | 下游已结束，`conclusion` 记录成功、失败或其他实际结果。 |
+
+调度器在每小时 UTC 第 17、47 分钟处理积压，也可手动运行 `drain`。项目预算为 14 个同时活动的运行器，另计已预留的任务容量，每轮最多发出两项。现有占用达到预算时请求继续排队。优先级从 P0 至 P7，分别覆盖已公开安全公告的静态检查、稳定版、LTS、用户定制、主线 RC、回归测量、大型工具链实验和历史补建。运行器预算是本项目配置，GitHub 的账户并发与服务排队仍会影响实际开始时间。[调度实现](../scripts/xao/schedule.py)
+
+有本仓库权限的维护者可直接使用：
+
+```bash
+gh workflow run upstream-monitor.yml -R XXTX-TOP/Linux-kernel_deb_builder --ref triple
+gh workflow run orchestrator.yml -R XXTX-TOP/Linux-kernel_deb_builder --ref triple -f event=drain
+gh api repos/XXTX-TOP/Linux-kernel_deb_builder/dispatches --input - <<'JSON'
+{"event_type":"custom-kernel","client_payload":{"version":"7.3.6","architecture":"arm64","profile":"balanced"}}
+JSON
+```
+
+跨仓库调用方需要对目标仓库有相应的事件发送权限。公开下载、浏览成绩和提交表单可使用 [Kernel Center](https://xxtx-top.github.io/Linux-kernel_deb_builder/)。事件仅接受预定义字段和取值。涉及已有包、固件、提交或工件的任务会从 GitHub 查询原始身份，并在消费时核对签名或摘要。[事件路由](../.github/workflows/event-router.yml) · [GitHub 工作流调度 API](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)
+
+## 验证与故障处理
+
+| 组件 | 产出与实测 |
+| --- | --- |
+| XAO 资源与缓存 | 同一运行器上并行执行独立步骤，后台记录资源曲线。只写、只读和禁止缓存模式已通过 GitHub 服务端验证。[资源实测](xao-resources.md) |
+| XOLT 工具链 | 原生构建并测量指定编译器，保存完整版本、镜像摘要与顺序。成对测量的样本保留单次值。[工具链与实测](xolt.md) |
+| XKDEV 补丁验证 | 从 PR 基准提交检出检查器，按 Git blob 身份提取补丁。在禁网、只读容器根文件系统检查风格、应用补丁并编译。手动样例为文档夹具，实际 PR 在独立运行中记录。[夹具编译记录](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46280088663) |
+| XKLAB 测试 | 真实 OpenWrt 客体经隔离测试网络访问原生 HTTP 服务。内核回归比较使用同一宿主和相同采样程序。[网络服务实测](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46279490716) · [ARM64 发布间的受控比较](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46279016158) |
+| XKTRUST 分发 | 项目 GPG 签名、OIDC 证明、SPDX/CycloneDX 与独立匿名客户端共同验证发行。公开不可变的 r1111 有 25 个资产，固定和滚动 APT 已完成双架构验证。[正式发行](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/releases/tag/kernel-v7.3.6-r1111) · [APT 实测](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46280316309) · [供应链核验方法](xktrust.md) |
+
+Actions Doctor 从失败任务的日志生成分类报告，用 Checks API 附在原始提交。编译、链接、Kbuild、补丁风格、TAP、QEMU、OpenWrt 均有日志匹配规则。允许自动重试的瞬时网络错误还须满足作业、来源及尝试次数限制。[故障诊断和恢复](actions-doctor.md)
+
+每个验证包的来源记录关联原始运行、尝试、编译和验证 Job、工件编号、ZIP SHA-256、上游签名者及实际配置。每周归档任务从即将到期的报告中选择最多 12 项、每项上限 2 MiB 的原始证据，重新核对来源、完成状态和归档字节摘要，保存 90 天。磁盘较大的内核包按原工作流和正式 Release 保留策略处理。[双架构来源记录](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46278799449) · [原始 sysupgrade 报告归档](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46280690545)
+
+## 运行数据和账户设置
+
+Kernel Center 展示采样窗口、运行器时间、排队时间、工件存储和请求去重等指标。样本数量随报告显示。一次运行重新尝试成功会反映在重试统计中，Doctor 是否发起过自动重试需查对应诊断报告。[在线运行分析](https://xxtx-top.github.io/Linux-kernel_deb_builder/#/analytics) · [逐项时间及证据](acceptance-2026-11-29.md)
+
+本仓库启用了 GitHub Secret Scanning、推送保护和新 Release 的不可变设置。默认分支的活动规则集保护删除与强推，`xkdev/**` 的活动规则集要求 GitHub Actions 的 `check`。个人仓库现用 Required Status Checks 验证开发集成。组织 Merge Queue、付费自定义 Runner 镜像、ARC 集群和需许可证的 Agentic 引擎各有账户或基础设施前提，本项目当前在标准托管运行器上运行。[仓库规则集](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/rules) · [GitHub Merge Queue 条件](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue)
