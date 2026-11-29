@@ -15,3 +15,7 @@
 所有验证通过后，工作流为该 OCI 摘要签发 GitHub 构建来源证明，并创建运行专属 `verified-VERSION-OPT-ARCH-rRUN-aATTEMPT` 标签。摘要引用和结果可从作业摘要核对。使用者可通过 `gh attestation verify oci://ghcr.io/OWNER/REPO-xolt-COMPONENT@sha256:DIGEST --repo OWNER/REPO --signer-workflow OWNER/REPO/.github/workflows/xolt-source.yml` 核实发布者。衡量加速幅度须使用相同内核、配置、运行器和缓存条件成对测量；一次候选验证单独证明该工具链完成了这一轮构建与启动。
 
 候选已编译并自测通过、后续内核验证受到基础设施故障影响时，可在同一工作流填入原始 `candidate_run`，其余输入保持与来源一致。恢复入口要求同库默认分支、已结束的首轮手动作业、成功的源码构建及自测步骤，并校验 GitHub 工件大小、SHA-256、报告来源和配置。它从工件读取已自测镜像的完整 digest，在新运行器重新执行编译器自测、通用内核构建和启动/安装验证。报告中的 `source_commit` 保留镜像源码提交，`commit` 记录本轮验证提交。
+
+### T06 复用同一份 Clang 训练数据
+
+在 ARM64 的 PGO + ThinLTO + BOLT 源码构建中，`train` 完成后会保存由同版本 Linux 工作负载产生的 `kernel.profdata`。运行对照组时选 `clang`、`arm64`、`pgo-lto`、相同 Linux 版本，将首次训练的运行编号填入 `training_run`。工作流核对同仓默认分支、训练步骤结论、上游源码锁和训练配方，再校验 GitHub 工件 ID、归档 SHA-256、配置及内部字节校验和。对照组的工具链构建证据包含 `llvm-profdata.sha256` 和 `reuse.json`，两组随后各自在原生 runner 完整编译、启动 Generic，再按已签镜像 digest 进入同宿主测量。训练工件默认保留三天。

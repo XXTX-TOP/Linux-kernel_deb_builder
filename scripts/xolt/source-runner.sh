@@ -26,9 +26,15 @@ docker run --rm --init --network none --cap-drop ALL --security-opt no-new-privi
     2>&1 | tee "$job/toolchain-build.log"
 if [[ $phase == train ]]; then
     cp "$job/work/evidence/"{profile.txt,kernel.profdata} "$job/profile/"
-    (cd "$job/profile" && sha256sum kernel.profdata profile.txt > SHA256SUMS)
+    jq -n --arg arch "$ARCH" --arg version "$VERSION" --arg commit "$GITHUB_SHA" --argjson run "$GITHUB_RUN_ID" \
+        '{schema_version:1,arch:$arch,version:$version,source_commit:$commit,source_run_id:$run}' > "$job/profile/training-info.json"
+    (cd "$job/profile" && sha256sum kernel.profdata profile.txt training-info.json > SHA256SUMS)
 else
     cp "$repo/scripts/xolt/source-lock.json" "$job/work/evidence/"
+    if [[ -s "$job/profile/kernel.profdata" ]]; then
+        sha256sum "$job/profile/kernel.profdata" | cut -d' ' -f1 > "$job/work/evidence/llvm-profdata.sha256"
+        if [[ -s "$job/profile/reuse.json" ]]; then cp "$job/profile/reuse.json" "$job/work/evidence/"; fi
+    fi
     image="ghcr.io/${GITHUB_REPOSITORY,,}-xolt-$COMPONENT"
     tag="$image:candidate-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$ARCH"
     docker buildx build --load --target candidate -f scripts/xolt/source.Dockerfile --build-context "compiled=$job/prefix" \

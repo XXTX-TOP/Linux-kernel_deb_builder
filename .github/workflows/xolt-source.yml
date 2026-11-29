@@ -7,6 +7,7 @@ on:
       architecture: {description: Standard native GitHub runner, type: choice, options: [amd64, arm64]}
       optimization: {description: Compiler optimization, type: choice, options: [default, standard, pgo, lto, pgo-lto, pgo-lto-bolt]}
       version: {description: Exact Linux version for training and validation or empty for latest stable, type: string}
+      training_run: {description: Original successful Clang training job run for a byte-identical PGO profile, type: string}
       candidate_run: {description: Optional original self-tested candidate run to validate again, type: string}
 permissions:
   contents: read
@@ -34,9 +35,14 @@ jobs:
       - id: plan
         env:
           SELECTED: ${{ inputs.optimization }}
+          TRAINING_RUN: ${{ inputs.training_run }}
+          CANDIDATE_RUN: ${{ inputs.candidate_run }}
           EXACT: ${{ inputs.version }}
         run: |
           result=$(python3 scripts/xolt/source-plan.py "$COMPONENT" "$ARCH" "$SELECTED")
+          if [[ -n $TRAINING_RUN ]]; then
+            [[ $TRAINING_RUN =~ ^[1-9][0-9]*$ && -z $CANDIDATE_RUN && $(jq -r .training <<< "$result") == true ]]
+          fi
           if [[ -n $EXACT ]]; then args=(exact --version "$EXACT"); else args=(stable); fi
           selected=$(python3 get-newest-version.py "${args[@]}")
           IFS=$'\t' read -r version source <<< "$selected"
@@ -44,7 +50,7 @@ jobs:
           jq -r '"optimization=\(.optimization)\ntrain=\(.training)\ncompiler=\(.compiler)\nrelease=\(.release)"' <<< "$result" >> "$GITHUB_OUTPUT"
   train:
     needs: plan
-    if: needs.plan.outputs.train == 'true' && !inputs.candidate_run
+    if: needs.plan.outputs.train == 'true' && !inputs.candidate_run && !inputs.training_run
     runs-on: ${{ inputs.architecture == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 350
     env:
@@ -66,7 +72,7 @@ jobs:
     needs: [plan, train]
     if: >-
       !cancelled() && needs.plan.result == 'success' &&
-      (needs.train.result == 'success' || (needs.train.result == 'skipped' && (needs.plan.outputs.train == 'false' || inputs.candidate_run != '')))
+      (needs.train.result == 'success' || (needs.train.result == 'skipped' && (needs.plan.outputs.train == 'false' || inputs.candidate_run != '' || inputs.training_run != '')))
     runs-on: ${{ inputs.architecture == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 350
     permissions: {contents: read, packages: write, actions: read}
@@ -81,10 +87,16 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: {persist-credentials: false}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        if: needs.plan.outputs.train == 'true' && !inputs.candidate_run
+        if: needs.plan.outputs.train == 'true' && !inputs.candidate_run && !inputs.training_run
         with:
           name: xolt-compiler-profile-${{ env.ARCH }}
           path: ${{ runner.temp }}/xolt/profile
+      - name: Verify the original LLVM profile and training recipe
+        if: inputs.training_run != ''
+        env:
+          ORIGINAL: ${{ inputs.training_run }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/xolt/source-profile.py "$ORIGINAL" "$ARCH" "$VERSION" "$RUNNER_TEMP/xolt/profile"
       - name: Read original self-tested image from verified GitHub evidence
         id: reuse
         if: inputs.candidate_run != ''
