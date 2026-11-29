@@ -205,7 +205,10 @@ def main():
             recipe = hashlib.sha256(subprocess.check_output(['git','ls-tree','-r','HEAD','--',*paths])).hexdigest()
             key = request_key(workflow, inputs, identity, recipe)
             action = 'duplicate' if key in queue.rows else 'queued'
-            if key not in queue.rows:
+            if key in queue.rows:
+                queue.rows[key]['duplicate_count'] = queue.rows[key].get('duplicate_count',0) + 1
+                queue.save('coalesce equivalent request')
+            else:
                 queue.rows[key] = dict(key=key,workflow=workflow,inputs=inputs,identity=identity,priority=priority,slots=slots,
                                        event=event,status='queued',created_at=timestamp(),recipe=recipe,request_run=os.environ['GITHUB_RUN_ID'])
                 queue.save('enqueue ' + key)

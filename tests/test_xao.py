@@ -49,3 +49,18 @@ class SchedulerTests(unittest.TestCase):
             source['head_repository']={'id':11}
             with self.assertRaises(ValueError):
                 scheduler.verified_run(5,context,['build.yml'])
+
+
+class ActionsMetrics(unittest.TestCase):
+    def test_first_job_wait_and_runner_time_exclude_skipped_and_partial_jobs(self):
+        p=Path(__file__).resolve().parents[1]/'scripts/xao'
+        with patch.object(sys,'path',[str(p),*sys.path]):
+            import runpy
+            stats=runpy.run_path(str(p/'analytics.py'))['metrics']
+        run=dict(path='.github/workflows/build.yml',status='completed',conclusion='success',run_attempt=1,
+                 created_at='2026-01-01T00:00:00Z')
+        job=dict(runner_id=5,started_at='2026-01-01T00:00:10Z',completed_at='2026-01-01T00:00:25Z',
+                 status='completed',conclusion='success')
+        r=stats([dict(run,jobs=[job,dict(job,conclusion='skipped'),dict(job,runner_id=None)])])
+        self.assertEqual((r['average_first_runner_wait_seconds'],r['runner_seconds'],r['average_execution_seconds']),(10,15,15))
+        self.assertIsNone(stats([])['average_first_runner_wait_seconds'])

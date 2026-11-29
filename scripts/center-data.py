@@ -239,6 +239,26 @@ def previous_statistics(repository):
     return json.loads(data)
 
 
+def analytics_snapshot(api, context, cache):
+    workflow = gh_api(api + '/actions/workflows/actions-analytics.yml')
+    listing = gh_api(f"{api}/actions/workflows/{workflow['id']}/runs?status=success&branch={context['default_branch']}&per_page=3")
+    for r in listing['workflow_runs']:
+        if (r['head_repository']['id'] != context['id'] or r['repository']['id'] != context['id']
+            or r['path'] != '.github/workflows/actions-analytics.yml' or r['event'] not in ('schedule','workflow_dispatch')):
+            continue
+        items = gh_api(f"{api}/actions/runs/{r['id']}/artifacts?per_page=100")['artifacts']
+        name = f"xao-analytics-{r['id']}-{r['run_attempt']}"
+        for a in items:
+            if a['name'] != name or a['expired'] or a['workflow_run']['head_sha'] != r['head_sha'] or a['size_in_bytes'] > 1048576:
+                continue
+            blob = artifact_files(api, dict(a,size=a['size_in_bytes']), cache, {'actions-analytics.json'})
+            report = json.loads(blob['actions-analytics.json'])
+            if report['schema_version'] != 1 or report['repository'] != context['full_name'] or report['source'] != r['html_url']:
+                raise ValueError('Actions Analytics evidence identity mismatch')
+            return [report]
+    return []
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repository", required=True)
@@ -278,6 +298,7 @@ def main():
         cache = args.artifact_cache or Path(temp)
         cache.mkdir(parents=True, exist_ok=True)
         collect_artifacts(api, result["builds"], cache, result)
+        result["actions-analytics"] = analytics_snapshot(api, meta, cache)
         release_evidence(args.repository, result["releases"], Path(temp), result)
     result["lab"].extend(historical_rows(result["compatibility"], result["benchmarks"]))
     kev = gh_api("repos/cisagov/kev-data/contents/known_exploited_vulnerabilities.json", raw=True)
@@ -302,6 +323,7 @@ def main():
                                                  datetime.fromisoformat(stamp).date(), stats["downloads"])
     sources = dict(lab=repo + "/actions", versions=UPSTREAM, releases=repo + "/releases", builds=repo + "/actions", statistics=repo,
                    security=CISA, configs=repo, compatibility=repo + "/actions", benchmarks=repo + "/actions/workflows/benchmark.yml")
+    sources["actions-analytics"] = repo + "/actions/workflows/actions-analytics.yml"
     args.output.mkdir(parents=True, exist_ok=True)
     for key, items in result.items():
         out = {"generated_at": stamp, "source": sources[key], "items": items}
