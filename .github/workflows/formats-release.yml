@@ -45,7 +45,8 @@ jobs:
           if gh release view "$tag" --json isDraft --jq .isDraft > "$RUNNER_TEMP/prior"; then
             [[ $(<"$RUNNER_TEMP/prior") == true ]] || { echo 'Already published'; exit 0; }
           else
-            gh release create "$tag" --draft --target "$GITHUB_SHA" --latest=false --title "Linux $(jq -er .version formats.json) · RPM / Pacman / TAR" --notes "Native packaging and installation evidence: $(jq -er .evidence formats.json)"
+            bash "$GITHUB_WORKSPACE/scripts/release-product-tag.sh" "$tag"
+            gh release create "$tag" --draft --verify-tag --latest=false --title "Linux $(jq -er .version formats.json) · RPM / Pacman / TAR" --notes "Native packaging and installation evidence: $(jq -er .evidence formats.json)"
           fi
           gh release upload "$tag" --clobber ./*
           gh release edit "$tag" --draft=false --latest=false
