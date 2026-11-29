@@ -13,9 +13,11 @@ case "$(jq -er .format feed.json)" in
         mkdir "$work/keys"
         openssl ecparam -name prime256v1 -genkey -noout -out "$work/signer.pem"
         openssl pkey -in "$work/signer.pem" -pubout -out "$work/keys/xxtx-feed.pem"
-        apk adbsign --allow-untrusted --reset-signatures --sign-key "$work/signer.pem" ./*.apk
+        for package in ./*.apk; do
+            apk adbsign --allow-untrusted --reset-signatures --sign-key "$work/signer.pem" "$package"
+            apk verify --keys-dir "$work/keys" "$package"
+        done
         apk mkndx --keys-dir "$work/keys" --sign-key "$work/signer.pem" --output packages.adb ./*.apk
-        apk verify --keys-dir "$work/keys" ./*.apk
         cp "$work/keys/xxtx-feed.pem" .
         ;;
     ipk)
