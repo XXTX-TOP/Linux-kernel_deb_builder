@@ -13,6 +13,8 @@
 
 **Nix 安装。** 保持下载目录中文件在一起，运行 `nix-build default.nix`，或运行 `nix-store --import < kernel.nix-export` 后对输出路径执行 `nix-store --verify-path`。输出中可找到 `boot/vmlinuz-<发行标识>` 与 `lib/modules/<发行标识>`。用于复核 derivation 的 nixpkgs 提交记录在 `nixpkgs-revision`。
 
+**NixOS 原生内核。** 单独选择 `nixos` 可用 Nix 工具链从已验证的 kernel.org 源码与项目配置重新构建，耗时随配置而变。常规 `all` 只运行四种成品交付检验。在 NixOS 配置中可设置 `boot.kernelPackages = import ./nixos-packages.nix { inherit pkgs; };`。同目录的 `verified-source.json` 记录完整压缩包 SHA256 与上游签名人，发行标识额外带 `-nix` 以区分模块 ABI。
+
 **Gentoo 安装。** 将 `overlay` 放入 `/var/db/repos/xxtx`，在 `/etc/portage/repos.conf/xxtx.conf` 中注册该仓库。把 `distfiles/` 中的归档放入 `portageq envvar DISTDIR` 指定的下载目录。为实际版本接受对应的测试关键字，然后执行 `emerge --ask sys-kernel/xxtx-kernel-bin::xxtx`。
 
 **bootc 归档。** 可用 `skopeo inspect oci-archive:kernel-bootc.oci.tar` 检查元数据。使用前可将验证过的归档导入本地仓库，例如 `skopeo copy oci-archive:kernel-bootc.oci.tar containers-storage:localhost/xxtx/kernel:tested`。覆盖当前主机的引导部署需要另行安排。

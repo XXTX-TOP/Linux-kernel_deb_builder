@@ -29,24 +29,48 @@ alpine)
         -v "$stage:/stage:ro" -v "$scripts:/scripts:ro" -v "$out:/out" "$base" \
         sh -ec 'apk add --no-cache bash; exec bash /scripts/alpine.sh'
     ;;
-nix)
+nix|nixos)
     base=nixos/nix:2.30.3@sha256:d378876de1dca0534fc9fd3c03b1c6adf28447b87b65cb352060871570ace15b
     image "$base"
-    cp "$stage/linux-runtime.tar.gz" "$scripts/default.nix" "$out/"
+    if [[ $kind == nix ]]; then
+        cp "$stage/linux-runtime.tar.gz" "$scripts/default.nix" "$out/"
+    else
+        mkdir -p "$stage/upstream/linux"
+        bash "$repo/scripts/verified-source.sh" "$version" "$(jq -er .source "$info")" "$stage/upstream"
+        signer=$(<"$stage/upstream/upstream.fingerprint")
+        [[ $signer == "$(jq -er .upstream_signer "$info")" ]]
+        digest=$(sha256sum "$stage/upstream/linux-$version.tar.xz")
+        jq -n --arg url "$(jq -er .source "$info")" --arg sha256 "${digest%% *}" --arg signer "$signer" \
+            '{$url,$sha256,$signer}' > "$out/verified-source.json"
+        cp "$scripts/nixos-packages.nix" "$stage/kernel.config" "$out/"
+    fi
     # nixpkgs never follows a moving channel during this build.
     nixpkgs=2ced669bc364aaadc953d5891c0d3edb6f521a00
     curl -fsSL --retry 3 "https://codeload.github.com/NixOS/nixpkgs/tar.gz/$nixpkgs" -o "$stage/nixpkgs.tar.gz"
     mkdir "$stage/nixpkgs"
     tar -xzf "$stage/nixpkgs.tar.gz" --strip-components=1 -C "$stage/nixpkgs"
-    docker run --rm -v "$out:/result" -v "$stage/nixpkgs:/nixpkgs:ro" -e NIX_PATH=nixpkgs=/nixpkgs \
-        "$base" sh -ec 'cd /result; path=$(nix-build --option sandbox false --no-out-link default.nix)
-            nix-store --verify-path "$path"; nix-store --export "$path" > kernel.nix-export
-            printf "%s\n" "$path" > store-path'
-    docker run --rm --network none -v "$out:/result:ro" -e "RELEASE=$rel" "$base" sh -ec '
-        path=$(nix-store --import < /result/kernel.nix-export)
-        test "$path" = "$(cat /result/store-path)"
-        nix-store --verify-path "$path"
-        test -s "$path/boot/vmlinuz-$RELEASE" && test -f "$path/lib/modules/$RELEASE/modules.builtin"'
+    if [[ $kind == nix ]]; then
+        docker run --rm -v "$out:/result" -v "$stage/nixpkgs:/nixpkgs:ro" -e NIX_PATH=nixpkgs=/nixpkgs \
+            "$base" sh -ec 'cd /result; path=$(nix-build --option sandbox false --no-out-link default.nix)
+                nix-store --verify-path "$path"; nix-store --export "$path" > kernel.nix-export
+                printf "%s\n" "$path" > store-path'
+        docker run --rm --network none -v "$out:/result:ro" -e "RELEASE=$rel" "$base" sh -ec '
+            path=$(nix-store --import < /result/kernel.nix-export)
+            test "$path" = "$(cat /result/store-path)"
+            nix-store --verify-path "$path"
+            test -s "$path/boot/vmlinuz-$RELEASE" && test -f "$path/lib/modules/$RELEASE/modules.builtin"'
+    else
+        docker run --rm -v "$out:/result" -v "$stage/nixpkgs:/nixpkgs:ro" -e NIX_PATH=nixpkgs=/nixpkgs \
+            -e "EXPECTED=$rel-nix" "$base" sh -ec 'cd /result
+                path=$(nix-build --option sandbox false --option cores "$(nproc)" --no-out-link \
+                    -E "(import ./nixos-packages.nix {}).kernel")
+                nix-store --verify-path "$path"
+                test -s "$path/bzImage" || test -s "$path/Image"
+                printf "%s\n" "$path" > store-path
+                modpath=$(nix-build --option sandbox false --no-out-link -E "(import ./nixos-packages.nix {}).kernel.modules")
+                test -s "$modpath/lib/modules/$EXPECTED/modules.builtin"
+                nix-store --export "$path" "$modpath" > kernel.nix-export'
+    fi
     printf '%s\n' "$nixpkgs" > "$out/nixpkgs-revision"
     ;;
 gentoo)
@@ -90,6 +114,6 @@ bootc)
     skopeo inspect "oci-archive:$out/kernel-bootc.oci.tar" > "$out/oci-inspect.json"
     jq -e --arg arch "$arch" '.Architecture==$arch and .Os=="linux"' "$out/oci-inspect.json"
     ;;
-*) echo "Choose alpine, nix, gentoo or bootc" >&2; exit 2;;
+*) echo "Choose alpine, nix, nixos, gentoo or bootc" >&2; exit 2;;
 esac
 (cd "$out" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)

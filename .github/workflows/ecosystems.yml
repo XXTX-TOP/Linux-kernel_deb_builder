@@ -4,7 +4,7 @@ on:
     inputs:
       source: {description: 'Trusted kernel build run:ID or signed release tag', required: true, type: string}
       arch: {type: choice, options: [amd64, arm64, all]}
-      ecosystem: {type: choice, options: [all, alpine, nix, gentoo, bootc]}
+      ecosystem: {type: choice, options: [all, alpine, nix, nixos, gentoo, bootc]}
       profile: {type: choice, options: [generic, balanced, minimal]}
 permissions: {contents: read, actions: read}
 jobs:
@@ -15,7 +15,7 @@ jobs:
         arch: ${{ inputs.arch == 'all' && fromJSON('["amd64","arm64"]') || fromJSON(format('["{0}"]', inputs.arch)) }}
         ecosystem: ${{ inputs.ecosystem == 'all' && fromJSON('["alpine","nix","gentoo","bootc"]') || fromJSON(format('["{0}"]', inputs.ecosystem)) }}
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
-    timeout-minutes: 75
+    timeout-minutes: 240
     env:
       ARCH: ${{ matrix.arch }}
       ECOSYSTEM: ${{ matrix.ecosystem }}
