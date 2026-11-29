@@ -177,8 +177,10 @@
       "priority": 7,
       "recipe": "9da4e523308babe7a584b645cc37abb2b18e7966037b9da5eaec171d84596ad7",
       "request_run": "46280529879",
+      "run_id": 46296527751,
       "slots": 1,
-      "status": "dispatching",
+      "status": "submitted",
+      "url": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46296527751",
       "workflow": "actions-inventory.yml"
     },
     "e4f9d772b5d2f0ca7a57c627588e": {
