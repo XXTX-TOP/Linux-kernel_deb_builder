@@ -42,11 +42,11 @@ async function copy(){try{await navigator.clipboard.writeText(command.value);cop
 <template>
 <div class="heading"><div><h1>{{t('发行版与硬件','Distributions and hardware')}}</h1><p>{{t('选择软件来源、硬件架构和分发格式，调用对应的构建或安装验证流程。','Select sources, architecture and delivery format to build or verify packages.')}}</p></div><a :href="repoUrl+'/actions/workflows/'+workflows[operation]" class="button">GitHub Actions ↗</a></div>
 <section class="panel platform"><div class="grid">
-<label>{{t('操作','Operation')}}<select v-model="operation"><option value="upstream">{{t('上游内核与硬件配置','Upstream kernel and hardware')}}</option><option value="vendor">{{t('厂商原生源码构建','Vendor source build')}}</option><option value="verify">{{t('国产发行版安装验证','Distribution installation test')}}</option><option value="cross">RISC-V / LoongArch</option><option value="formats">RPM / Pacman / TAR</option><option value="boot">UKI / QCOW2</option></select></label>
-<label v-if="['upstream','vendor','verify'].includes(operation)">{{t('发行版','Distribution')}}<select v-model="distro"><option v-for="d in distros" :key="d">{{d}}</option></select></label>
-<label v-if="operation==='formats'">{{t('格式','Format')}}<select v-model="format"><option v-for="f in ['all','rpm','pacman','tar']" :key="f">{{f}}</option></select></label>
-<label>{{t('处理器架构','Architecture')}}<select v-model="arch"><option v-for="a in arches" :key="a">{{a}}</option></select></label>
-<label v-if="['upstream','cross'].includes(operation)">{{t('硬件配置','Hardware profile')}}<select v-model="hardware"><option v-for="h in hardwareList" :key="h">{{h}}</option></select></label>
+<label>{{t('操作','Operation')}}<select v-model="operation" :aria-label="t('操作','Operation')"><option value="upstream">{{t('上游内核与硬件配置','Upstream kernel and hardware')}}</option><option value="vendor">{{t('厂商原生源码构建','Vendor source build')}}</option><option value="verify">{{t('国产发行版安装验证','Distribution installation test')}}</option><option value="cross">RISC-V / LoongArch</option><option value="formats">RPM / Pacman / TAR</option><option value="boot">UKI / QCOW2</option></select></label>
+<label v-if="['upstream','vendor','verify'].includes(operation)">{{t('发行版','Distribution')}}<select v-model="distro" :aria-label="t('发行版','Distribution')"><option v-for="d in distros" :key="d">{{d}}</option></select></label>
+<label v-if="operation==='formats'">{{t('格式','Format')}}<select v-model="format" :aria-label="t('格式','Format')"><option v-for="f in ['all','rpm','pacman','tar']" :key="f">{{f}}</option></select></label>
+<label>{{t('处理器架构','Architecture')}}<select v-model="arch" :aria-label="t('处理器架构','Architecture')"><option v-for="a in arches" :key="a">{{a}}</option></select></label>
+<label v-if="['upstream','cross'].includes(operation)">{{t('硬件配置','Hardware profile')}}<select v-model="hardware" :aria-label="t('硬件配置','Hardware profile')"><option v-for="h in hardwareList" :key="h">{{h}}</option></select></label>
 <label v-if="['upstream','cross'].includes(operation)">{{t('内核版本','Kernel version')}}<input v-model="version" :placeholder="t('留空跟随最新稳定版','Empty for latest stable')"></label>
 <label v-if="['formats','boot','verify'].includes(operation)">{{t('已验证构建或发行标签','Verified run or release')}}<input v-model="source" placeholder="kernel-v7.3.6-r1079"></label>
 </div><textarea readonly :value="command" rows="3" :aria-label="t('运行命令','Workflow command')"></textarea>
