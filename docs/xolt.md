@@ -19,3 +19,24 @@
 **Validate and publish firmware and cross toolchains** 提供两个 amd64 宿主镜像。`openwrt` 用 OpenWrt 自己的目标 SDK 生成 CLI 与 LuCI 软件包，宿主编译器和固件中的 musl、目标 ABI 各自独立。`cross` 用 Debian 的 RISC-V 与 LoongArch 交叉工具链编译、检查 DEB 并启动两个目标内核。镜像均包含完整的已安装软件包版本表，只有对应测试通过后才会发布运行编号标签及摘要。[宿主工具链工作流](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/workflows/xolt-support.yml)
 
 **Compare two qualified XOLT source builds** 按实际晋级的两次运行编号比较 GCC Standard / PGO / PGO+LTO 或同系列 Clang。比较前验证发布工作流身份、GitHub 工件 SHA-256、原生启动与安装记录，以及相同源提交为 OCI 镜像摘要签发的 GitHub provenance attestation。随后在同一运行器用两个已验证镜像编译同一内核，各自启动，在报告中绑定原始镜像摘要、运行链接、配置和耗时。调换两个运行编号可以复测运行顺序的影响。[晋级后对照工作流](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/workflows/xolt-pair.yml)
+
+## 2026-11-29 双架构实测
+
+下表为 Linux 7.3.6 Minimal 的原生单轮配对，关闭编译缓存，每个成品均通过独立 QEMU 启动检查。时间为 Kbuild 编译阶段的墙钟秒数。每行取自同一运行器。不同日期、配置和宿主的收益需要重新测量。
+
+| 实验 | 架构 | 第一种工具 | 编译秒 | 第二种工具 | 编译秒 |
+| --- | --- | --- | ---: | --- | ---: |
+| [T01 · GCC 13 与 14](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46232439220/artifacts/15298638349) | amd64 | gcc-13 | 204 | gcc-14 | 204 |
+| [T01 · GCC 13 与 14](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46232439220/artifacts/15298108853) | arm64 | gcc-13 | 184 | gcc-14 | 192 |
+| [T02 · Clang 18 与 19](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46232442241/artifacts/15299555869) | amd64 | clang-18 | 277 | clang-19 | 280 |
+| [T02 · Clang 18 与 19](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46232442241/artifacts/15298983432) | arm64 | clang-18 | 320 | clang-19 | 330 |
+| [T03 · Ubuntu 与 kernel.org LLVM 18.1.3](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46232369758/artifacts/15299121297) | amd64 | clang-18 | 303 | kernel-clang | 188 |
+| [T03 · Ubuntu 与 kernel.org LLVM 18.1.3](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46232369758/artifacts/15298363091) | arm64 | clang-18 | 290 | kernel-clang | 172 |
+| [T03 · Ubuntu 18.1.3 与 kernel.org 23.1.6](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46232370394/artifacts/15298633457) | amd64 | clang-18 | 395 | kernel-clang | 220 |
+| [T03 · Ubuntu 18.1.3 与 kernel.org 23.1.6](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46232370394/artifacts/15299265684) | arm64 | clang-18 | 297 | kernel-clang | 163 |
+| [T07 · GNU ld.bfd 与 LLD](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46232371054/artifacts/15299590094) | amd64 | clang-bfd | 401 | clang-lld | 402 |
+| [T07 · GNU ld.bfd 与 LLD](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46232371054/artifacts/15298948003) | arm64 | clang-bfd | 325 | clang-lld | 331 |
+| [T08 · 外置 GNU AS 与 Clang 集成汇编](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46232445608/artifacts/15300135131) | amd64 | clang-gnu-as | 600 | clang-ias | 591 |
+| [T08 · 外置 GNU AS 与 Clang 集成汇编](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46232445608/artifacts/15299620223) | arm64 | clang-gnu-as | 312 | clang-ias | 311 |
+
+表内列顺序按工具名称排列，原始数据的 order 字段记录执行次序。首批 ARM64 运行在汇总阶段把最终链接输出名限定为 vmlinux，导致任务报错；两次实际构建与启动日志均已生成。此表重新核对原始 ZIP 的 GitHub SHA-256 并按 ARM64 实际的 vmlinux.unstripped 解析。JSON 同时保留原流水线结论、完整编译器版本、配置差异数量、包耗时、最终链接时间和镜像身份。[原始数据及证据链接](benchmarks/xolt-2026-11-29.json)
