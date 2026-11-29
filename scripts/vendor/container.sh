@@ -13,13 +13,18 @@ out=/result
 cp /etc/os-release "$out/os-release"
 case "$target" in
     openkylin-2|openkylin-3)
-        uri=https://archive.openkylin.top/openkylin; suite=nile
-        if [[ "$target" == openkylin-3 ]]; then suite=huanghe; fi
-        suites=("$suite" "$suite-updates" "$suite-security"); components='main cross pty'; origin='openKylin' ;;
+        # Pockets match the actual default sources in the pinned vendor OCI image.
+        mirrors=(https://archive.build.openkylin.top/openkylin https://mirrors.dotsrc.org/openkylin https://mirrors.aliyun.com/openkylin)
+        if [[ "$target" == openkylin-3 ]]; then
+            suites=(huanghe huanghe-proposed); components=main
+        else
+            suites=(nile nile-security nile-updates nile-proposed nile.bedrock nile.bedrock-proposed); components='main cross pty'
+        fi
+        origin='openKylin' ;;
     deepin-25|deepin-23)
         if [[ "$target" == deepin-25 ]]; then uri=https://community-packages.deepin.com/deepin/beige; suite=crimson
         else uri=https://community-packages.deepin.com/beige; suite=beige; fi
-        suites=("$suite"); components='main community commercial'; origin='Linux Deepin' ;;
+        mirrors=("$uri"); suites=("$suite"); components='main community commercial'; origin='Linux Deepin' ;;
     *) exit 2 ;;
 esac
 work=$(mktemp -d /var/tmp/vendor-build.XXXXXXXX)
@@ -34,7 +39,8 @@ Dir::Etc::sourceparts "-";
 Dir::State::lists "$work/lists";
 Dir::Etc::preferences "/dev/null";
 Dir::Etc::preferencesparts "-";
-Acquire::Retries "2";
+Acquire::Retries "1";
+Acquire::https::Timeout "15";
 Acquire::https::CAInfo "/vendor-ca.crt";
 Acquire::AllowInsecureRepositories "false";
 Acquire::AllowDowngradeToInsecureRepositories "false";
@@ -45,7 +51,7 @@ keys=()
 shopt -s nullglob
 for key in /usr/share/keyrings/"$EXPECTED_OS"-archive-keyring.gpg /usr/share/keyrings/"$EXPECTED_OS"-keyring.gpg \
            /etc/apt/trusted.gpg.d/"$EXPECTED_OS"*.gpg /etc/apt/trusted.gpg.d/"$EXPECTED_OS"*.asc; do
-    case "$key" in *removed*|*revoked*) continue;; esac
+    case "$key" in *removed*|*revoked*|*app-store*) continue;; esac
     [[ -s $key ]] && keys+=("$key")
 done
 if (( ! ${#keys[@]} )); then
@@ -55,21 +61,38 @@ if (( ! ${#keys[@]} )); then
 fi
 (( ${#keys[@]} > 0 )) || { echo 'No archive keyring found in the pinned image' >&2; exit 1; }
 keylist=$(IFS=,; echo "${keys[*]}")
-for pocket in "${suites[@]}"; do
-    for type in deb deb-src; do
-        printf '%s [signed-by=%s] %s %s %s\n' "$type" "$keylist" "$uri" "$pocket" "$components" >> "$work/vendor.list"
+have_indexes=false
+for uri in "${mirrors[@]}"; do
+    : > "$work/vendor.list"
+    for pocket in "${suites[@]}"; do
+        for type in deb deb-src; do
+            printf '%s [signed-by=%s] %s %s %s\n' "$type" "$keylist" "$uri" "$pocket" "$components" >> "$work/vendor.list"
+        done
     done
+    cp "$work/vendor.list" "$out/sources.list"
+    if apt-get -o Debug::Acquire::gpgv=true update >> "$out/apt-update.log" 2>&1; then have_indexes=true; break; fi
+    tail -15 "$out/apt-update.log"
+    # Each mirror must authenticate its own complete set of metadata.
+    find "$work/lists" -maxdepth 1 -type f ! -name lock -delete
 done
-cp "$work/vendor.list" "$out/sources.list"
-apt-get -o Debug::Acquire::gpgv=true update > "$out/apt-update.log" 2>&1 || { tail -45 "$out/apt-update.log"; exit 1; }
-apt-get install -y --no-install-recommends python3 jq gnupg dpkg-dev ca-certificates
+[[ "$have_indexes" == true ]]
+apt-get install -y --no-install-recommends python3 jq gpgv
 mkdir "$out/releases"
-for key in "${keys[@]}"; do gpg --batch --no-default-keyring --keyring "$work/keys.gpg" --import "$key" >/dev/null 2>&1; done
+verification_keys=()
+for key in "${keys[@]}"; do
+    if [[ $key == *.asc ]]; then
+        if ! command -v gpg >/dev/null; then apt-get install -y --no-install-recommends gpg; fi
+        dest="$work/$(basename "$key").gpg"
+        gpg --batch --output "$dest" --dearmor "$key"
+        key=$dest
+    fi
+    verification_keys+=(--keyring "$key")
+done
 signed=("$work"/lists/*_InRelease)
 (( ${#signed[@]} == ${#suites[@]} ))
 for metadata in "${signed[@]}"; do
     grep -Fxq "Origin: $origin" "$metadata"
-    gpgv --keyring "$work/keys.gpg" --status-fd 1 "$metadata" >> "$out/archive-signers.log"
+    gpgv "${verification_keys[@]}" --status-fd 1 "$metadata" >> "$out/archive-signers.log"
     cp "$metadata" "$out/releases/"
 done
 cd "$work/bin"
@@ -111,7 +134,7 @@ python3 /project/scripts/vendor/records.py verify "$record" "$operation" "$PWD"
 dsc=(*.dsc); [[ ${#dsc[@]} == 1 ]]; cp "${dsc[0]}" "$out/"
 if [[ "$operation" == inspect ]]; then exit 0; fi
 apt-get build-dep --arch-only --only-source -y "$src=$rev"
-apt-get install -y --no-install-recommends build-essential fakeroot
+apt-get install -y --no-install-recommends build-essential fakeroot dpkg-dev
 useradd -m vendorbuilder
 chown vendorbuilder "$work/source"
 runuser -u vendorbuilder -- dpkg-source -x "${dsc[0]}" tree
