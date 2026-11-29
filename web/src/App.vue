@@ -5,7 +5,7 @@ import {Activity,ArrowUpRight,BookOpen,Boxes,CheckCheck,ChevronRight,CircleHelp,
 import {t,locale,theme,refresh,errors,loading,updated,date,repoUrl} from './state'
 const route = useRoute(), drawer=ref(false)
 const nav = computed(()=>[
-  {title:t('工作空间','Workspace'),items:[['/',t('项目概览','Overview'),LayoutDashboard],['/downloads',t('内核下载','Downloads'),Download],['/build',t('在线构建','New build'),Plus],['/actions',t('构建监控','Build monitor'),Activity],['/releases',t('版本管理','Releases'),GitBranch]]},
+  {title:t('工作空间','Workspace'),items:[['/',t('项目概览','Overview'),LayoutDashboard],['/downloads',t('内核下载','Downloads'),Download],['/build',t('在线构建','New build'),Plus],['/openwrt','OpenWrt Builder',Boxes],['/actions',t('构建监控','Build monitor'),Activity],['/releases',t('版本管理','Releases'),GitBranch]]},
   {title:t('工程工具','Engineering'),items:[['/configs',t('配置中心','Configs'),SlidersHorizontal],['/security',t('安全验证','Verification'),ShieldCheck],['/benchmarks',t('性能测试','Benchmarks'),FlaskConical],['/lab',t('验证实验室','Testing lab'),CheckCheck],['/compatibility',t('兼容性','Compatibility'),HardDrive]]},
   {title:t('资源','Resources'),items:[['/installation',t('安装指南','Installation'),Terminal],['/community',t('社区与反馈','Community'),CircleHelp],['/docs',t('开发文档','Documentation'),BookOpen]]}
 ])

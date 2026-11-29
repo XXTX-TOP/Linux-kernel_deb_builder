@@ -65,3 +65,16 @@ test('filters observed lab results without counting skipped checks as passes',as
   await page.locator('.lab-entry summary').click()
   await expect(page.locator('.lab-entry')).toContainText('No device')
 })
+
+test('uses a verified OpenWrt device and prevents conflicting performance features',async({page})=>{
+  await page.goto('/#/openwrt')
+  const command=page.locator('textarea')
+  await expect(command).toHaveValue(/-f target=x86\/64 -f device=generic/)
+  await page.getByLabel(/固件类型|Firmware edition/).selectOption('performance')
+  await page.getByLabel('sqm',{exact:true}).check()
+  await expect(command).toHaveCount(0)
+  await page.getByLabel('sqm',{exact:true}).uncheck()
+  await page.getByLabel('Target / Subtarget').selectOption('mediatek/filogic')
+  await page.locator('input[type=search]').fill('ax6000')
+  await expect(command).toHaveValue(/-f target=mediatek\/filogic -f device=[a-z0-9_-]*ax6000/)
+})

@@ -6,6 +6,8 @@
 
 在 Kernel Center 可查看上游版本和构建日志、按架构下载软件包、申请自定义构建、比较配置和性能结果，以及在浏览器中核对文件 SHA-256。
 
+[OpenWrt 固件定制](https://xxtx-top.github.io/Linux-kernel_deb_builder/#/openwrt) 提供按设备选择的 ImageBuilder、SDK 与完整源码构建。[构建说明与网络实验](docs/openwrt.md)
+
 ## 安装正式版
 
 正式版同时提供 GitHub Release 和签名的 APT 仓库。滚动地址跟进最新正式版，指定标签的地址保留该次发布的版本。下面的命令适用于 Debian/Ubuntu 的 amd64 和 arm64 系统。首次使用时核对本项目发布公钥的主指纹。

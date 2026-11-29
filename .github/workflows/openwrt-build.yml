@@ -2,12 +2,12 @@ name: Build and validate OpenWrt
 on:
   workflow_dispatch:
     inputs:
-      version: {type: choice, options: ['25.12.6', '24.10.8']}
-      target: {type: choice, options: [x86/64, armsr/armv8, mediatek/filogic, rockchip/armv8, bcm27xx/bcm2711, qualcommax/ipq807x, ath79/generic, ramips/mt7621]}
+      version: {type: choice, default: '25.12.6', options: ['25.12.6', '24.10.8']}
+      target: {type: choice, default: x86/64, options: [x86/64, armsr/armv8, mediatek/filogic, rockchip/armv8, bcm27xx/bcm2711, qualcommax/ipq807x, ath79/generic, ramips/mt7621]}
       device: {description: Exact device profile from upstream profiles.json, type: string, default: generic}
-      edition: {type: choice, options: [standard, performance, engineer, enterprise, security, virtual]}
+      edition: {type: choice, default: standard, options: [standard, performance, engineer, enterprise, security, virtual]}
       features: {description: Optional comma-separated feature IDs, type: string}
-      mode: {type: choice, options: [imagebuilder, sdk, full, catalog]}
+      mode: {type: choice, default: imagebuilder, options: [imagebuilder, sdk, full, catalog]}
 permissions: {contents: read}
 jobs:
   build:
