@@ -49,3 +49,22 @@ class ProfileEvidence(unittest.TestCase):
                 else:
                     with self.assertRaises(ValueError):
                         PROFILE['unpack'](base / 'bundle.zip', output, expected)
+
+
+class MatchedComparison(unittest.TestCase):
+    def test_complete_booted_pairs_require_identical_config_and_balanced_order(self):
+        make_report = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'scripts/xolt/pair-report.py'))["report"]
+        def row(run, pair, pos, secs):
+            return dict(name=f"compiler-{run}", status="PASS", seconds=secs, detail=dict(source_run=run, pair=pair,
+                        position=pos, config_sha256="a" * 64, package_seconds=12, image="pinned", booted=True))
+        rows = [row(1, 1, 1, 120), row(2, 1, 2, 100), row(2, 2, 1, 110), row(1, 2, 2, 130)]
+        result = make_report(rows, [1, 2])
+        self.assertEqual([r['seconds'] for r in result['tests']], [125, 105])
+        self.assertEqual(result['median_change_percent'], -16)
+        with self.assertRaises(ValueError):
+            make_report(rows[:-1], [1, 2])
+        with self.assertRaises(ValueError):
+            make_report(rows[::-1], [1, 2])
+        rows[-1]["detail"]["config_sha256"] = "b" * 64
+        with self.assertRaises(ValueError):
+            make_report(rows, [1, 2])

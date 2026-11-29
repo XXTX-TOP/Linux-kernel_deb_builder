@@ -8,6 +8,7 @@ on:
       architecture: {type: choice, options: [amd64, arm64]}
       version: {description: Same Linux version for both fresh builds, type: string, required: true}
       profile: {type: choice, options: [minimal, balanced, generic]}
+      repetitions: {description: Pairs on one runner (auto uses two for Minimal and one for larger profiles), type: choice, options: [auto, '1', '2', '3']}
 permissions: {contents: read, actions: read, packages: read, attestations: read}
 jobs:
   measure:
@@ -16,6 +17,7 @@ jobs:
     timeout-minutes: 350
     env:
       ARCH: ${{ inputs.architecture }}
+      REPETITIONS: ${{ inputs.repetitions }}
       COMPONENT: ${{ inputs.component }}
       FIRST: ${{ inputs.first_run }}
       SECOND: ${{ inputs.second_run }}
@@ -24,7 +26,8 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: {persist-credentials: false, fetch-depth: 0}
-      - name: Verify upstream qualification evidence and both OCI attestations
+      - id: qualification
+        name: Verify upstream qualification evidence and both OCI attestations
         env: {GH_TOKEN: '${{ github.token }}'}
         run: |
           [[ "$FIRST" != "$SECOND" ]]
@@ -33,6 +36,7 @@ jobs:
           for run in "$FIRST" "$SECOND"; do
             [[ $run =~ ^[1-9][0-9]*$ ]]
             python3 scripts/xolt/qualified.py "$GITHUB_REPOSITORY" "$run" "results/source-$run" "$ARCH" "$COMPONENT"
+            jq -e --arg version "$VERSION" '.version==$version' "results/source-$run/report.json" >/dev/null
             image=$(jq -er .image "results/source-$run/report.json")
             source_commit=$(jq -er '.source_commit // .commit' "results/source-$run/report.json")
             docker pull "$image"
@@ -41,9 +45,24 @@ jobs:
             [[ $(docker image inspect "$image" --format '{{.Architecture}}') == "$ARCH" ]]
           done
           [[ $(jq -r .image "results/source-$FIRST/report.json") != "$(jq -r .image "results/source-$SECOND/report.json")" ]]
-      - name: Build and boot each kernel on the same native host
+      - id: measure
+        name: Build and boot each kernel on the same native host
         run: |
           bash scripts/xolt/qualified-pair.sh
+      - name: Record an interrupted or failed comparison
+        if: failure()
+        env:
+          QUALIFICATION: ${{ steps.qualification.outcome }}
+          MEASURE: ${{ steps.measure.outcome }}
+        run: |
+          mkdir -p results
+          if [[ ! -s results/report.json ]]; then
+            jq -n --arg arch "$ARCH" --arg version "$VERSION" --arg profile "$PROFILE" --arg compiler "$COMPONENT" \
+              --arg qualification "$QUALIFICATION" --arg measure "$MEASURE" \
+              '{schema_version:1,suite:"XOLT source comparison",status:"ERROR",$arch,$version,$profile,$compiler,
+                tests:[{name:"Qualification and provenance",detail:$qualification},{name:"Matched kernel builds",detail:$measure}]
+                | map(.status=(if .detail=="success" then "PASS" elif .detail=="failure" then "FAIL" else "SKIP" end))}' > results/report.json
+          fi
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: {name: 'lab-report-xolt-pair-${{ inputs.component }}-${{ inputs.architecture }}', path: results, retention-days: 30}

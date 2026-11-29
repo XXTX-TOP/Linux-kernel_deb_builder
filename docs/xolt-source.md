@@ -19,3 +19,7 @@
 ### T06 复用同一份 Clang 训练数据
 
 在 ARM64 的 PGO + ThinLTO + BOLT 源码构建中，`train` 完成后会保存由同版本 Linux 工作负载产生的 `kernel.profdata`。运行对照组时选 `clang`、`arm64`、`pgo-lto`、相同 Linux 版本，将首次训练的运行编号填入 `training_run`。工作流核对同仓默认分支、训练步骤结论、上游源码锁和训练配方，再校验 GitHub 工件 ID、归档 SHA-256、配置及内部字节校验和。对照组的工具链构建证据包含 `llvm-profdata.sha256` 和 `reuse.json`，两组随后各自在原生 runner 完整编译、启动 Generic，再按已签镜像 digest 进入同宿主测量。训练工件默认保留三天。
+
+### 比较两个已晋级镜像
+
+[Compare two qualified XOLT source builds](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/workflows/xolt-pair.yml) 接收两个已晋级的运行编号、相同 Linux 版本、架构和构建配置。它按实际签发工作流、签发尝试、提交与 OCI digest 验证两个镜像，在同一台 runner 依次执行完整编译和 QEMU 启动。Minimal 默认测两轮，顺序为 A、B、B、A。Balanced 和 Generic 默认各测一次，手动可选择 1–3 轮，单作业时间上限为 350 分钟。每轮保留原始 build-info、config、SHA256SUMS、串口日志、编译与打包时间。配置文件摘要或顺序不一致时对照失败。报告列出两组原始耗时、中位数和相对变化，单次测量的结果对应当次宿主。
