@@ -15,3 +15,5 @@
 专用工具链先对照仓库中锁定的 SHA-256 校验压缩包，再用 kernel.org 维护者 Nathan Chancellor 的签名子钥及其主钥指纹验证未压缩的归档。发布选项需要两个架构分别完成基线及候选内核的编译和启动。镜像在 GHCR 使用版本及运行编号命名，发布日志包含 OCI 摘要。`/opt/kernel-llvm/provenance.json` 包含发布版本、上游提交和宿主架构。常规发行内核维持原有工具链选择。[官方工具链](https://kernel.org/pub/tools/llvm/) · [Kbuild 的 LLVM 参数](https://docs.kernel.org/kbuild/llvm.html)
 
 **Validate and publish firmware and cross toolchains** 提供两个 amd64 宿主镜像。`openwrt` 用 OpenWrt 自己的目标 SDK 生成 CLI 与 LuCI 软件包，宿主编译器和固件中的 musl、目标 ABI 各自独立。`cross` 用 Debian 的 RISC-V 与 LoongArch 交叉工具链编译、检查 DEB 并启动两个目标内核。镜像均包含完整的已安装软件包版本表，只有对应测试通过后才会发布运行编号标签及摘要。[宿主工具链工作流](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/workflows/xolt-support.yml)
+
+**Compare two qualified XOLT source builds** 按实际晋级的两次运行编号比较 GCC Standard / PGO / PGO+LTO 或同系列 Clang。比较前验证发布工作流身份、GitHub 工件 SHA-256、原生启动与安装记录，以及相同源提交为 OCI 镜像摘要签发的 GitHub provenance attestation。随后在同一运行器用两个已验证镜像编译同一内核，各自启动，在报告中绑定原始镜像摘要、运行链接、配置和耗时。调换两个运行编号可以复测运行顺序的影响。[晋级后对照工作流](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/workflows/xolt-pair.yml)

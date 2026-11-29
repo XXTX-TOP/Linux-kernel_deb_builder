@@ -31,3 +31,17 @@ class PairedCompilers(unittest.TestCase):
                 (d/'build-info.json').write_text(json.dumps(dict(build, **changes)))
                 with self.assertRaises(ValueError):
                     summarize(root)
+
+
+class QualifiedSourceImages(unittest.TestCase):
+    def test_rejects_foreign_digests_or_missing_boot_evidence(self):
+        tools = runpy.run_path(str(ROOT/'scripts/xolt/qualified.py'))
+        repo = 'Owner/Project'
+        sha = '1'*40
+        image = 'ghcr.io/owner/project-xolt-gcc@sha256:'+'a'*64
+        ok = dict(suite='xolt-source',commit=sha,arch='arm64',component='gcc',status='PASS',profile='generic',
+                  image=image,tests=[dict(name=k,status='PASS') for k in tools['REQUIRED']])
+        self.assertEqual(tools['identity'](ok,repo,sha,'arm64','gcc'),image)
+        for change in (dict(tests=[]),dict(arch='amd64'),dict(image=image.replace('owner','foreign'))):
+            with self.assertRaises(ValueError):
+                tools['identity'](dict(ok,**change),repo,sha,'arm64','gcc')

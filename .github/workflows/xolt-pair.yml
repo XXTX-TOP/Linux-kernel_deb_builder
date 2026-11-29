@@ -1,0 +1,46 @@
+name: Compare two qualified XOLT source builds
+on:
+  workflow_dispatch:
+    inputs:
+      first_run: {description: Source qualification run to measure first, type: string, required: true}
+      second_run: {description: Source qualification run to measure second, type: string, required: true}
+      component: {type: choice, options: [gcc, clang, binutils]}
+      architecture: {type: choice, options: [amd64, arm64]}
+      version: {description: Same Linux version for both fresh builds, type: string, required: true}
+      profile: {type: choice, options: [minimal, balanced, generic]}
+permissions: {contents: read, actions: read, packages: read, attestations: read}
+jobs:
+  measure:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ${{ inputs.architecture == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 350
+    env:
+      ARCH: ${{ inputs.architecture }}
+      COMPONENT: ${{ inputs.component }}
+      FIRST: ${{ inputs.first_run }}
+      SECOND: ${{ inputs.second_run }}
+      VERSION: ${{ inputs.version }}
+      PROFILE: ${{ inputs.profile }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: Verify upstream qualification evidence and both OCI attestations
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          [[ "$FIRST" != "$SECOND" ]]
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          mkdir results
+          for run in "$FIRST" "$SECOND"; do
+            [[ $run =~ ^[1-9][0-9]*$ ]]
+            python3 scripts/xolt/qualified.py "$GITHUB_REPOSITORY" "$run" "results/source-$run" "$ARCH" "$COMPONENT"
+            image=$(jq -er .image "results/source-$run/report.json")
+            docker pull "$image"
+            [[ $(docker image inspect "$image" --format '{{.Architecture}}') == "$ARCH" ]]
+          done
+          [[ $(jq -r .image "results/source-$FIRST/report.json") != "$(jq -r .image "results/source-$SECOND/report.json")" ]]
+      - name: Build and boot each kernel on the same native host
+        run: |
+          bash scripts/xolt/qualified-pair.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: {name: 'lab-report-xolt-pair-${{ inputs.component }}-${{ inputs.architecture }}', path: results, retention-days: 30}
