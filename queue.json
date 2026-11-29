@@ -22,6 +22,7 @@
       "workflow": "distribution-packages.yml"
     },
     "0e7bfbb1502c4b6cd7543f4c3b71": {
+      "attempted_at": "2026-11-29T17:50:46.651156+00:00",
       "created_at": "2026-11-29T16:02:56.477620+00:00",
       "event": "toolchain-updated",
       "identity": "15316568923@sha256:b41d65f873bc0b274f10526c6ab6a02971ac6c8979e32473ece448ef6f9aa971,15317580216@sha256:282610189f218b546cd289f0a44ca76d35d370bce6d8aafc785351e9fd3dd1a4",
@@ -37,7 +38,7 @@
       "recipe": "124c1460916ba5f6f42602b06cdd491c49a12dcb14b481cd1d5021b13f47b5e9",
       "request_run": "46281758988",
       "slots": 2,
-      "status": "queued",
+      "status": "dispatching",
       "workflow": "toolchain-retest.yml"
     },
     "1a1721653c5ffff43387dadcbb18": {
