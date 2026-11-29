@@ -2,7 +2,12 @@
 import {computed,onMounted,ref,watch} from 'vue'
 import {repository,repoUrl,t} from '../state'
 import targets from '../../../configs/distributions/targets.json'
+import snapshots from '../../../configs/distributions/vendor-snapshots/index.json'
+const configFiles=import.meta.glob<string>('../../../configs/distributions/vendor-snapshots/*/*.config',{eager:true,query:'?url',import:'default'})
 const operation=ref('upstream'), distro=ref('upstream'), arch=ref('all'), hardware=ref('generic')
+const vendorConfigs=computed(()=>snapshots.configs.filter(row=>
+  row.distribution===distro.value && (arch.value==='all' || row.architecture===arch.value)))
+function configFile(file:string){return configFiles['../../../configs/distributions/vendor-snapshots/'+file]}
 const format=ref('all'), version=ref(''), source=ref(''), copied=ref(false)
 const domestic=Object.keys(targets)
 const distros=computed(()=>operation.value==='upstream'?['upstream',...domestic]:domestic)
@@ -51,6 +56,12 @@ async function copy(){try{await navigator.clipboard.writeText(command.value);cop
 <label v-if="['formats','boot','verify'].includes(operation)">{{t('已验证构建或发行标签','Verified run or release')}}<input v-model="source" placeholder="kernel-v7.3.6-r1079"></label>
 </div><textarea readonly :value="command" rows="3" :aria-label="t('运行命令','Workflow command')"></textarea>
 <button :disabled="!command" @click="copy">{{copied?t('已复制','Copied'):t('复制命令','Copy command')}}</button></section>
+<section v-if="['upstream','vendor','verify'].includes(operation) && distro!=='upstream'" class="panel platform">
+<h2>{{t('厂商内核配置','Vendor kernel configuration')}}</h2>
+<p v-if="!vendorConfigs.length">{{t('该架构尚无已核对的厂商配置。','No verified vendor configuration for this architecture yet.')}}</p>
+<div v-for="row in vendorConfigs" :key="row.file"><p><strong>{{row.kernelrelease}}</strong> · {{row.architecture}} · {{row.source_package}} {{row.source_version}}</p>
+<p><a :href="configFile(row.file)" :download="row.distribution+'-'+row.architecture+'.config'">{{t('下载厂商配置','Download vendor config')}}</a> · <a :href="row.evidence">{{t('上游签名及提取记录','Archive signature and extraction log')}}</a></p><p>SHA-256 <code>{{row.sha256}}</code></p></div>
+</section>
 <section class="panel platform"><h2>{{t('已签名多格式发行','Signed format releases')}}</h2>
 <p v-if="catalogError">{{t('暂时无法加载签名软件源索引。','Signed package index unavailable.')}} <a :href="repoUrl+'/releases'">GitHub Releases</a></p>
 <p v-else-if="!products.length">{{t('当前索引尚无正式多格式发行。','No published format releases in this index yet.')}}</p>

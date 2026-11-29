@@ -123,3 +123,17 @@ test('shows signed OpenWrt feeds and firmware for the selected release and devic
   await page.getByLabel('Target / Subtarget').selectOption('mediatek/filogic')
   await expect(page.getByRole('link',{name:/IPK ·/})).toHaveCount(0)
 })
+
+test('downloads the selected vendor config with the published checksum',async({page,request})=>{
+  await page.goto('/#/platforms')
+  await page.getByRole('combobox',{name:/^(发行版|Distribution)$/}).selectOption('deepin-25')
+  await page.getByRole('combobox',{name:/^(处理器架构|Architecture)$/}).selectOption('arm64')
+  const link=page.getByRole('link',{name:/下载厂商配置|Download vendor config/})
+  await expect(link).toHaveAttribute('download','deepin-25-arm64.config')
+  const url=await link.evaluate((element:HTMLAnchorElement)=>element.href)
+  const result=await request.get(url)
+  expect(result.ok()).toBeTruthy()
+  const {createHash}=await import('node:crypto')
+  const digest=createHash('sha256').update(await result.body()).digest('hex')
+  await expect(page.locator('main')).toContainText(digest)
+})
