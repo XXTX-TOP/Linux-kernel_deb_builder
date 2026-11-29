@@ -49,6 +49,7 @@
     },
     "1a1721653c5ffff43387dadcbb18": {
       "attempted_at": "2026-11-29T18:39:53.921121+00:00",
+      "conclusion": "success",
       "created_at": "2026-11-29T15:21:08.144557+00:00",
       "event": "artifact-expiring",
       "identity": "sha256:468476947c8a8d6c1202fc1ac8d81f60deec3f82c229e23cead85e08216d4892",
@@ -59,9 +60,10 @@
       "priority": 7,
       "recipe": "59089af8688f4185d4c57e867acf5be140b93592eac0f16193e18e2ed0f4eea9",
       "request_run": "46277880579",
+      "run_commit": "62c1a1ccc82ae12ea033308246d7d967ee0a9d94",
       "run_id": 46296517438,
       "slots": 1,
-      "status": "submitted",
+      "status": "completed",
       "url": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46296517438",
       "workflow": "actions-inventory.yml"
     },
