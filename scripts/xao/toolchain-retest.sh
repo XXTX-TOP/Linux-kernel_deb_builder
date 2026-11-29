@@ -32,6 +32,17 @@ if [[ $FAMILY == xolt ]]; then
     docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" -e HOME=/tmp \
         --mount "type=bind,src=$PWD,dst=/repo,readonly" "$IMAGE" bash /repo/scripts/xolt/source-selftest.sh "$COMPONENT" "$optimization" "$ARCH"
     if [[ $COMPONENT == binutils ]]; then compiler=gcc; fi
+elif [[ $FAMILY == upstream ]]; then
+    [[ $COMPONENT == clang && $revision_label == "$SOURCE_COMMIT" ]]
+    config_id=$(docker image inspect "$IMAGE" --format '{{.Id}}')
+    jq -e --arg arch "$ARCH" --arg id "$config_id" \
+        '.suite=="XOLT compiler comparison" and .arch==$arch and .baseline=="upstream" and .environment.image==$id and
+         ([.tests[]|select(.name=="kernel-clang" and .status=="PASS")]|length)==1' "$work/producer/report.json" >/dev/null
+    docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+        "$IMAGE" cat /opt/kernel-llvm/provenance.json > "$evidence/compiler-origin.json"
+    cmp "$evidence/compiler-origin.json" "$work/producer/kernel-clang/provenance.json"
+    git show "$SOURCE_COMMIT:scripts/xolt/llvm-lock.json" | jq -e --arg arch "$ARCH" --slurpfile p "$evidence/compiler-origin.json" \
+        '.[$p[0].version] as $lock | $p[0].host==$arch and $lock[$arch]==$p[0].sha256 and $lock.commit==$p[0].llvm_commit' >/dev/null
 else
     [[ $FAMILY == standard && $revision_label == "$SOURCE_COMMIT" ]]
     [[ $(docker inspect --format '{{index .Config.Labels "dev.xxtx.kernel.compiler"}}' "$IMAGE") == "$COMPONENT" ]]

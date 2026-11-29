@@ -6,6 +6,7 @@ on:
       xao_key: {description: Optional scheduler correlation ID, type: string}
       producer_run: {description: Official native image producer workflow run, required: true, type: string}
       producer_attempt: {description: Exact producer attempt (empty selects the current successful one), type: string}
+      producer_evidence: {description: Digest of the scheduler-verified producer records, type: string}
       version: {description: Exact upstream Linux version, required: true, type: string}
       architecture: {type: choice, options: [all, amd64, arm64]}
       component: {type: choice, options: [all, gcc, clang, binutils]}
@@ -26,12 +27,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ inputs.producer_run }}
           ATTEMPT: ${{ inputs.producer_attempt }}
+          EXPECTED: ${{ inputs.producer_evidence }}
           ARCH: ${{ inputs.architecture }}
           COMPONENT: ${{ inputs.component }}
           VERSION: ${{ inputs.version }}
         run: |
           python3 get-newest-version.py exact --version "$VERSION" > /dev/null
-          matrix=$(python3 scripts/xao/toolchain_event.py "$RUN" "$ARCH" "$COMPONENT" "$ATTEMPT")
+          matrix=$(python3 scripts/xao/toolchain_event.py "$RUN" "$ARCH" "$COMPONENT" "$ATTEMPT" --expected "$EXPECTED")
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
   retest:
     needs: plan
@@ -52,6 +54,8 @@ jobs:
       RECORD_ID: ${{ matrix.artifact_id }}
       RECORD_DIGEST: ${{ matrix.artifact_digest }}
       SOURCE_COMMIT: ${{ matrix.commit }}
+      BOOT_ID: ${{ matrix.boot_id }}
+      BOOT_DIGEST: ${{ matrix.boot_digest }}
       VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -65,12 +69,19 @@ jobs:
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           proof() {
             python3 scripts/xao/toolchain_event.py "$PRODUCER_RUN" "$ARCH" "$COMPONENT" "$ATTEMPT" |
-              jq -e --argjson id "$RECORD_ID" --arg digest "$RECORD_DIGEST" --arg commit "$SOURCE_COMMIT" \
-                '.include | length==1 and .[0].artifact_id==$id and .[0].artifact_digest==$digest and .[0].commit==$commit'
+              jq -e --argjson id "$RECORD_ID" --arg digest "$RECORD_DIGEST" --arg commit "$SOURCE_COMMIT" --arg boot "$BOOT_DIGEST" --arg boot_id "$BOOT_ID" \
+                '.include | length==1 and .[0].artifact_id==$id and .[0].artifact_digest==$digest and .[0].commit==$commit and
+                 ((.[0].boot_id // "" | tostring)==$boot_id) and (.[0].boot_digest // "")==$boot'
           }
           proof
           if [[ $FAMILY == standard ]]; then
             ref=$(python3 scripts/trust/toolchain.py "$GITHUB_REPOSITORY" "$PRODUCER_RUN" "$ARCH" "$COMPONENT" "$work/producer")
+          elif [[ $FAMILY == upstream ]]; then
+            bash scripts/trusted-artifact.sh unzip "$RECORD_ID" "$RECORD_DIGEST" "$work/manifest"
+            bash scripts/trusted-artifact.sh unzip "$BOOT_ID" "$BOOT_DIGEST" "$work/producer"
+            digest=$(<"$work/manifest/digest-$ARCH")
+            [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
+            ref="ghcr.io/${GITHUB_REPOSITORY,,}-toolchain-clang-kernel@$digest"
           else
             ref=$(python3 scripts/xolt/qualified.py "$GITHUB_REPOSITORY" "$PRODUCER_RUN" "$work/producer" "$ARCH" "$COMPONENT")
           fi

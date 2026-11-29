@@ -49,11 +49,30 @@ class ProducerRouting(unittest.TestCase):
             with self.assertRaises(ValueError):
                 route.select(dict(self.run, **changed), self.ctx, art, sourcejobs)
 
+    def test_upstream_requires_published_native_manifests_and_both_boot_records(self):
+        self.run["path"] = ".github/workflows/xolt-compare.yml"
+        arts = [dict(self.artifact(prefix + arch, num), size_in_bytes=12345)
+                for num, (prefix, arch) in enumerate((p, a) for p in ("xolt-digest-", "lab-report-xolt-") for a in ("amd64", "arm64"))]
+        stage = dict(name="Stage the exact image used for both successful guest boots", conclusion="success")
+        jobs = [dict(name=f"compare ({a})", conclusion="success", steps=[stage]) for a in ("amd64", "arm64")]
+        with self.assertRaises(ValueError):
+            route.select(self.run, self.ctx, arts, jobs)
+        jobs.append(dict(name="publish", conclusion="success"))
+        rows = route.select(self.run, self.ctx, arts, jobs)
+        self.assertEqual({(r["component"],r["family"],r["arch"]) for r in rows},
+                         {("clang","upstream","amd64"), ("clang","upstream","arm64")})
+        self.assertTrue(all("boot_digest" in r for r in rows))
+        with self.assertRaises(ValueError):
+            route.select(self.run, self.ctx, arts[:-1], jobs)
+        stage["conclusion"] = "skipped"
+        with self.assertRaises(ValueError):
+            route.select(self.run, self.ctx, arts, jobs)
+
     def test_queue_inputs_bind_to_producer_attempt_and_record(self):
         rows = [dict(attempt=2, artifact_id=45, artifact_digest='sha256:'+'e'*64)]
         with patch.object(route, "resolve", return_value=rows), patch.object(schedule,"upstream",return_value="7.3.6"):
             result = schedule.task("toolchain-updated", {"run_id":81,"architecture":"arm64"}, self.ctx)
         self.assertEqual(result[0], "toolchain-retest.yml")
-        self.assertEqual(result[1],dict(producer_run="81", producer_attempt="2",architecture="arm64",component="all",version="7.3.6"))
+        self.assertEqual(result[1],dict(producer_run="81", producer_attempt="2",producer_evidence=route.receipt(rows),architecture="arm64",component="all",version="7.3.6"))
         self.assertEqual(result[3], 1)
         self.assertIn("45@sha256:", result[4])

@@ -83,7 +83,7 @@ def task(event, payload, context):
             inputs['version'] = version
         if series:
             inputs['lts_series'] = series
-        return 'build.yml', inputs, {'stable':1,'longterm':2,'mainline':4}[channel], 2, version
+        return 'build.yml', inputs, {'stable':1,'longterm':2,'mainline':4}[channel], 4 if channel == 'stable' else 2, version
     if event in ('custom-kernel','historical-kernel'):
         allow(payload, 'version','architecture','profile')
         arch, profile = payload.get('architecture','all'), payload.get('profile','generic')
@@ -97,7 +97,7 @@ def task(event, payload, context):
         profile = payload.get('profile','generic')
         if profile not in ('generic','balanced','minimal'):
             raise ValueError('Invalid profile')
-        return 'distribution-packages.yml', dict(source_ref='run:'+str(source['id']),distribution='all',architecture='all',profile=profile), 3, 8, source['head_sha']
+        return 'distribution-packages.yml', dict(source_ref='run:'+str(source['id']),distribution='all',architecture='all',profile=profile), 3, 3, source['head_sha']
     if event == 'kernel-regression-detected':
         allow(payload,'baseline','candidate','arch')
         tags = [published(payload[k]) for k in ('baseline','candidate')]
@@ -127,13 +127,13 @@ def task(event, payload, context):
         allow(payload)
         return 'immortalwrt.yml', dict(mode='all',device='generic'), 3, 2, 'configured-release'
     if event == 'toolchain-updated':
-        from toolchain_event import resolve
+        from toolchain_event import receipt, resolve
         allow(payload, 'run_id', 'architecture', 'component')
         rid = str(number(payload['run_id']))
         arch, component = payload.get('architecture', 'all'), payload.get('component', 'all')
         rows = resolve(rid, arch, component)
         version = upstream('stable')
-        inputs = dict(producer_run=rid, producer_attempt=str(rows[0]['attempt']), version=version,
+        inputs = dict(producer_run=rid, producer_attempt=str(rows[0]['attempt']), producer_evidence=receipt(rows), version=version,
                       architecture=arch, component=component)
         evidence = ','.join(f"{row['artifact_id']}@{row['artifact_digest']}" for row in rows)
         return 'toolchain-retest.yml', inputs, 5, min(2, len(rows)), evidence
@@ -182,17 +182,19 @@ def recipe_paths(workflow):
                                       'src', 'keys', '.github/actions', 'get-newest-version.py', 'config_setup.sh']
 
 
-def capacity():
+def capacity(reservations=()):
     listing = repo('/actions/runs?status=in_progress&per_page=100')
     if listing['total_count'] > len(listing['workflow_runs']):
         return 0
     def busy(run):
         jobs = repo(f"/actions/runs/{run['id']}/jobs?per_page=100")
         if jobs['total_count'] > len(jobs['jobs']):
-            return 100
-        return sum(j['status'] == 'in_progress' for j in jobs['jobs'])
+            return run['id'], 100
+        return run['id'], sum(j['status'] == 'in_progress' for j in jobs['jobs'])
     with ThreadPoolExecutor(max_workers=5) as pool:
-        return max(0, 14 - sum(pool.map(busy, listing['workflow_runs'])))
+        active = dict(pool.map(busy, listing['workflow_runs']))
+    future = sum(max(0, row['slots'] - active.get(row.get('run_id'), 0)) for row in reservations)
+    return max(0, 14 - sum(active.values()) - future)
 
 
 def reconcile(row, branch):
@@ -244,22 +246,24 @@ def main():
                 queue.save('enqueue ' + key)
         else:
             action = 'already delivered'
-    available = capacity() if any(r['status']=='queued' for r in queue.rows.values()) else 0
-    # Reserve peak capacity for requests submitted on earlier ticks, including those still queued at GitHub.
-    available -= sum(r['slots'] for r in queue.rows.values() if r['status'] in ('dispatching', 'submitted'))
-    new_runs = 0
-    for row in sorted(queue.rows.values(), key=lambda r:(r['priority'],r['created_at'])):
+    for row in queue.rows.values():
         if row['status'] == 'dispatching' and reconcile(row, context['default_branch']):
             queue.save('recover dispatch receipt')
-        elif row['status'] == 'queued' and row['slots'] <= available and new_runs < 2:
-            dispatch(queue,row,context['default_branch'])
-            available -= row['slots']
-            new_runs += 1
-        elif row['status'] == 'submitted':
+        if row['status'] == 'submitted':
             run = repo('/actions/runs/'+str(row['run_id']))
             if run['status'] == 'completed':
-                row.update(status='completed',conclusion=run['conclusion'])
+                row.update(status='completed', conclusion=run['conclusion'])
                 queue.save('record run conclusion')
+    queued = sorted((r for r in queue.rows.values() if r['status'] == 'queued'),
+                    key=lambda r: (r['priority'], r['created_at']))
+    reservations = [r for r in queue.rows.values() if r['status'] in ('submitted', 'dispatching')]
+    available = capacity(reservations) if queued else 0
+    new_runs = 0
+    for row in queued:
+        if row['slots'] <= available and new_runs < 2:
+            dispatch(queue, row, context['default_branch'])
+            available -= row['slots']
+            new_runs += 1
     summary = Path(os.environ['GITHUB_STEP_SUMMARY'])
     with summary.open('a') as out:
         print('### XAO · '+action+'\n',file=out)
