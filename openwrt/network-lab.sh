@@ -112,4 +112,7 @@ done
 grep -Fxq "renew $original" "$out/lease-events"
 printf 'DHCP renewal\t%s\n' "$((SECONDS-start))" >> "$out/passed.tsv"
 bash "$lab_dir/network-features.sh" "$console" "$src/firmware.json" "$out" "$temp"
+if [[ -n ${OPENWRT_HTTP_SERVICE:-} ]]; then
+    bash "$lab_dir/service-probe.sh" "$OPENWRT_HTTP_SERVICE" "$console" "$out"
+fi
 touch "$out/network-complete"

@@ -1,0 +1,44 @@
+name: Verify signed OpenWrt firmware with a native HTTP job service
+on:
+  workflow_dispatch:
+    inputs:
+      tag: {type: string, description: Signed OpenWrt virtual firmware release, required: true}
+permissions: {contents: read}
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      http:
+        image: nginx:stable-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - env: {TAG: '${{ inputs.tag }}', GH_TOKEN: '${{ github.token }}'}
+        run: |
+          [[ $TAG =~ ^openwrt-v[0-9]+\.[0-9]+\.[0-9]+-r[1-9][0-9]*$ ]]
+          mkdir firmware network
+          gpg --batch --dearmor -o "$RUNNER_TEMP/release.gpg" keys/release.asc
+          cd firmware
+          gh release download "$TAG" -p upgrade.json -p upgrade.json.sig -p SHA256SUMS -p SHA256SUMS.sig -p firmware.json
+          gpgv --keyring "$RUNNER_TEMP/release.gpg" upgrade.json.sig upgrade.json
+          gpgv --keyring "$RUNNER_TEMP/release.gpg" SHA256SUMS.sig SHA256SUMS
+          [[ $TAG == "openwrt-v$(jq -er .version upgrade.json)-r$(jq -er .run_id upgrade.json)" ]]
+          target=$(jq -er .target upgrade.json)
+          case "$target" in x86/64) kind=combined ;; armsr/armv8) kind=combined-efi ;; *) exit 2 ;; esac
+          name=$(jq -er --arg kind "$kind" '[.images[]|select(.filesystem=="ext4" and .type==$kind)]|select(length==1)|.[0].name' upgrade.json)
+          [[ $name =~ ^openwrt-[A-Za-z0-9_.+-]+\.img\.gz$ ]]
+          gh release download "$TAG" -p "$name"
+          for file in firmware.json "$name"; do grep -Fxq "$(sha256sum "$file")" SHA256SUMS; done
+          echo "TARGET=$target" >> "$GITHUB_ENV"
+      - name: Start verified guest and exercise both sides of its network
+        env: {OPENWRT_HTTP_SERVICE: '${{ job.services.http.id }}'}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-system-arm qemu-efi-aarch64 iproute2 dnsmasq-base dnsutils udhcpc iperf3 wireguard-tools
+          bash openwrt/network-lab.sh firmware network "$TARGET"
+          grep -q '^HTTP job service from guest and routed LAN' network/passed.tsv
+          python3 openwrt/report.py firmware network "$TARGET" "$(jq -r .version firmware/firmware.json)" imagebuilder success
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: {name: 'lab-report-service-${{ github.run_id }}-${{ github.run_attempt }}', path: network/, retention-days: 30, if-no-files-found: ignore}
