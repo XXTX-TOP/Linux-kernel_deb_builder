@@ -102,7 +102,7 @@ def task(event, payload, context):
         arch = payload.get('arch','amd64')
         if tags[0] == tags[1] or arch not in ('amd64','arm64'):
             raise ValueError('Need two distinct signed releases and a native architecture')
-        return 'benchmark.yml', dict(baseline=tags[0],candidate=tags[1],arch=arch,profile='generic'), 5, 1, tags[1]
+        return 'regression-bisect.yml', dict(baseline=tags[0],candidate=tags[1],arch=arch,metric='boot_ns',threshold='10'), 5, 1, tags[1]
     if event == 'release-verified':
         allow(payload,'tag')
         tag = published(payload['tag'])

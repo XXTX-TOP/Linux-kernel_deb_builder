@@ -65,9 +65,14 @@ def verify(info, version, arch, profile, boot_log, compatibility):
         raise ValueError("Missing matching Debian and Ubuntu installation results")
 
 
-def check_pair(first, second):
-    if first["version"] == second["version"]:
+def check_pair(first, second, revisions=False):
+    if first["version"] == second["version"] and not revisions:
         raise ValueError("Select two distinct upstream versions")
+    if revisions and first["version"] == second["version"] and (
+        first["benchmark_input"]["config_sha256"] != second["benchmark_input"]["config_sha256"]
+        or first["benchmark_input"]["ref"] == second["benchmark_input"]["ref"]
+    ):
+        raise ValueError("Same-version comparisons require distinct releases with identical configured kernel inputs")
     for field in ("profile", "arch", "compiler"):
         if not first[field] or first[field] != second[field]:
             raise ValueError(f"Both inputs must have the same {field}")
@@ -90,6 +95,7 @@ def main():
         v.add_argument(name)
     v.add_argument("record", type=Path)
     both = sub.add_parser("pair")
+    both.add_argument("--release-revisions", action="store_true")
     both.add_argument("baseline", type=Path)
     both.add_argument("candidate", type=Path)
     a = p.parse_args()
@@ -107,7 +113,7 @@ def main():
         Path("input.json").write_text(json.dumps(info, indent=2) + "\n")
     elif a.operation == "pair":
         first, second = [json.loads(path.read_text()) for path in (a.baseline, a.candidate)]
-        check_pair(first, second)
+        check_pair(first, second, a.release_revisions)
         arch = first["arch"]
         configs = ["config_setup.sh", "scripts/configure-kernel.sh", "configs/common"]
         if first["profile"] == "minimal":

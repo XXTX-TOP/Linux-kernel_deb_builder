@@ -1,0 +1,35 @@
+name: Locate a measured kernel release regression
+run-name: Compare signed kernels ${{ inputs.baseline }} to ${{ inputs.candidate }} ${{ inputs.xao_key && format('XAO-{0}', inputs.xao_key) || '' }}
+on:
+  workflow_dispatch:
+    inputs:
+      baseline: {type: string, description: Older signed kernel tag, required: true}
+      candidate: {type: string, description: Newer signed kernel tag, required: true}
+      arch: {type: choice, options: [amd64, arm64]}
+      metric: {type: choice, options: [boot_ns, getpid_ns, pipe_ns]}
+      threshold: {type: string, default: '10', description: Minimum percent slowdown to investigate}
+      xao_key: {type: string, description: Optional scheduler correlation ID}
+permissions: {actions: read, contents: read}
+jobs:
+  compare:
+    runs-on: ${{ inputs.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false, fetch-depth: 0}
+      - env: {ARCH: '${{ inputs.arch }}'}
+        run: |
+          if [[ $ARCH == arm64 ]]; then qemu=qemu-system-arm; else qemu=qemu-system-x86; fi
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends "$qemu" build-essential fakeroot cpio jq zstd
+      - env:
+          ARCH: ${{ inputs.arch }}
+          METRIC: ${{ inputs.metric }}
+          THRESHOLD: ${{ inputs.threshold }}
+          BASELINE: ${{ inputs.baseline }}
+          CANDIDATE: ${{ inputs.candidate }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/xao/regression.py
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: {name: 'regression-${{ github.run_id }}-${{ github.run_attempt }}', path: bisect-report/, retention-days: 30, if-no-files-found: ignore}

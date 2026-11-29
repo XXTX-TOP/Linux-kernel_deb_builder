@@ -76,3 +76,15 @@ class ArtifactIdentity(unittest.TestCase):
         for change in [dict(expired=True),dict(digest='sha256:'+'b'*64),dict(id=18)]:
             with self.assertRaises(ValueError):
                 asset(dict(row,**change),3,'a'*40,'a'*64,2,1)
+
+
+class PerformanceBracket(unittest.TestCase):
+    def test_narrows_only_between_verified_release_revisions(self):
+        import runpy
+        module=runpy.run_path(str(Path(__file__).resolve().parents[1]/'scripts/xao/regression.py'))
+        tags=['kernel-v7.3.6-r'+str(i) for i in (2,3,12,80)]
+        rows=[dict(tag_name=t,draft=False,prerelease=False) for t in reversed(tags)]
+        self.assertEqual(module['lineage'](rows,tags[0],tags[-1]),tags)
+        result=module['bracket'](tags,lambda tag: tag in tags[2:])
+        self.assertEqual((result['last_below'],result['first_above']),tuple(tags[1:3]))
+        self.assertEqual(module['bracket'](tags,lambda _:False)['outcome'],'no-threshold-crossing')
