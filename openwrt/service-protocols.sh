@@ -45,6 +45,8 @@ router bgp 64512
  no bgp ebgp-requires-policy
  neighbor $guest_addr remote-as 64513
  neighbor $guest_addr port 1179
+ neighbor $guest_addr ebgp-multihop 2
+ neighbor $guest_addr timers connect 3
  address-family ipv4 unicast
   neighbor $guest_addr activate
  exit-address-family
@@ -56,6 +58,8 @@ router bgp 64513
  no bgp network import-check
  neighbor 198.18.0.250 remote-as 64512
  neighbor 198.18.0.250 port 1179
+ neighbor 198.18.0.250 ebgp-multihop 2
+ neighbor 198.18.0.250 timers connect 3
  address-family ipv4 unicast
   neighbor 198.18.0.250 activate
   network 203.0.113.0/24
@@ -64,6 +68,7 @@ EOF
 docker cp "$report/bgp-peer.conf" "$container:/tmp/xao-bgp.conf"
 service sh -ec 'mkdir -p /run/frr; daemon=$(command -v bgpd || find /usr/lib -name bgpd -print -quit); "$daemon" -S -n -Z -d -p 1179 -f /tmp/xao-bgp.conf -i /tmp/xao-bgp.pid'
 config=$(base64 < "$report/bgp-guest.conf" | tr -d '\n')
+guest "uci set firewall.xao_bgp=rule; uci set firewall.xao_bgp.src=wan; uci set firewall.xao_bgp.src_ip=198.18.0.250; uci set firewall.xao_bgp.dest_port=1179; uci set firewall.xao_bgp.proto=tcp; uci set firewall.xao_bgp.target=ACCEPT; /etc/init.d/firewall reload"
 guest "mkdir -p /var/run/frr; echo '$config' | base64 -d > /tmp/xao-bgp.conf; bgp=\$(command -v bgpd || find /usr/lib -name bgpd | head -1); \"\$bgp\" -S -n -Z -d -p 1179 -f /tmp/xao-bgp.conf -i /tmp/xao-bgp.pid"
 for attempt in {1..36}; do
     service vtysh -d bgpd -c 'show bgp ipv4 unicast 203.0.113.0/24 json' > "$report/bgp-routes.json" || true
@@ -76,4 +81,6 @@ for attempt in {1..36}; do
     sleep 2
 done
 service vtysh -d bgpd -c 'show bgp summary json' > "$report/bgp-summary.json" || true
+guest "vtysh -d bgpd -c 'show bgp summary json'; netstat -lnt; ip route get 198.18.0.250" > "$report/bgp-guest-status.txt" || true
+service vtysh -d bgpd -c "show bgp neighbor $guest_addr json" > "$report/bgp-peer-status.json" || true
 exit 1
