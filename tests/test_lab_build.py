@@ -16,6 +16,24 @@ with patch.object(sys, "path", [str(ROOT / "scripts"), *sys.path]):
 
 
 class BuildLabTests(unittest.TestCase):
+    def test_warm_confirmation_baseline_uses_actual_enabled_production_cache(self):
+        with tempfile.TemporaryDirectory() as temp:
+            lab = LAB['BuildLab'].__new__(LAB['BuildLab'])
+            lab.work, lab.source_cache = Path(temp), Path(temp) / 'downloads'
+            lab.env, lab.version, lab.source, lab.arch = {}, '7.3.6', 'source', 'amd64'
+            lab.candidate = dict(key='USE_CCACHE', value='true', setting='warm')
+
+            def observe(command, env):
+                self.assertEqual(env['USE_CCACHE'], 'true')
+                self.assertFalse(Path(env['CCACHE_DIR']).exists())
+                raise RuntimeError('observed first build')
+
+            lab.run = observe
+            with self.assertRaisesRegex(RuntimeError, 'observed first build'):
+                lab.confirm('production')
+            lab.candidate['setting'] = 'cold'
+            self.assertEqual(lab.confirm('candidate')['status'], 'SKIP')
+
     def test_authenticated_source_matches_release_candidate_makefile_version(self):
         with tempfile.TemporaryDirectory() as temp:
             work = Path(temp)

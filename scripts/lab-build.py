@@ -310,8 +310,8 @@ class BuildLab:
         controls = {"BUILD_JOBS": "auto", "CCACHE_MAXSIZE": "2G", "DEB_COMPRESSION": "compact", "USE_CCACHE": "true"}
         if knob not in controls:
             raise ValueError("Unsupported production setting")
-        if knob == "USE_CCACHE":
-            controls[knob] = "false" if self.candidate["value"] == "true" else "true"
+        if knob == "USE_CCACHE" and self.candidate["setting"] == "cold":
+            return dict(status="SKIP", reason="The production reference already enables ccache with an empty private cache")
         if value == "candidate":
             controls[knob] = self.candidate["value"]
         with tempfile.TemporaryDirectory(dir=self.work) as tmp:
@@ -338,6 +338,7 @@ class BuildLab:
             shutil.rmtree(directory)
             return dict(status="PASS", elapsed_seconds=round(measurement, 4), production_settings=controls, compile_seconds=info["compile_seconds"],
                         package_seconds=info["package_seconds"], package_bytes=size, jobs=info["parallel_jobs"],
+                        measured_cache=info.get("ccache"),
                         qemu_boot=info["qemu_boot_passed"], compatibility=info["compatibility_passed"], validated_record=record.name)
 
     def execute(self):
