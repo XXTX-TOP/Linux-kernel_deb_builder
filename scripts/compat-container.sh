@@ -78,10 +78,18 @@ elif grep -Fqx 'CONFIG_INIT_STACK_ALL_ZERO=y' "/boot/config-$release" &&
 fi
 printf 'External module make options: %s\n' "${toolchain[*]:-distribution defaults}"
 make -C "/lib/modules/$release/build" "${toolchain[@]}" M="$PWD" modules
-vermagic=$(modinfo -F vermagic ./compat_fixture.ko)
-printf 'Module vermagic from distribution kmod: <%s>, expected release <%s>\n' "$vermagic" "$release"
-if [[ ${vermagic%% *} != "$release" ]]; then readelf -p .modinfo ./compat_fixture.ko; fi
-[[ "${vermagic%% *}" == "$release" ]]
+check_module_identity() {
+    local file=$1 vermagic
+    vermagic=$(modinfo -F vermagic "$file")
+    if [[ -z $vermagic && ${VENDOR_TARGET:-} == openkylin-2 ]]; then
+        # The vendor kmod can return success with an empty field. Read the
+        # exact same .modinfo value from the ELF and record how it was obtained.
+        vermagic=$(LC_ALL=C readelf -p .modinfo "$file" | sed -n 's/^ *\[[^]]*\] *vermagic=//p')
+        printf 'openKylin 2 kmod returned an empty vermagic; ELF .modinfo reports <%s>\n' "$vermagic"
+    fi
+    [[ ${vermagic%% *} == "$release" ]]
+}
+check_module_identity ./compat_fixture.ko
 
 if [[ ${CHECK_DKMS:-false} == true ]]; then
     apt-get install -y --no-install-recommends dkms
@@ -103,8 +111,18 @@ DKMS
     dkms add -m xxtx-compat -v 1
     dkms build -m xxtx-compat -v 1 -k "$release"
     dkms install -m xxtx-compat -v 1 -k "$release"
-    modinfo -k "$release" compat_fixture > /tmp/dkms-info
-    grep -Fq "$release" /tmp/dkms-info
+    dkms status -m xxtx-compat -v 1 -k "$release" | tee /tmp/dkms-status
+    grep -Eq '(:|,)[[:space:]]+installed' /tmp/dkms-status
+    installed=$(modinfo -k "$release" -F filename compat_fixture)
+    [[ -f $installed && $installed == "/lib/modules/$release/"* ]]
+    case "$installed" in
+        *.xz) xz -dc "$installed" > /tmp/dkms-module.ko ;;
+        *.zst) zstd -qdc "$installed" > /tmp/dkms-module.ko ;;
+        *.gz) gzip -dc "$installed" > /tmp/dkms-module.ko ;;
+        *.ko) cp "$installed" /tmp/dkms-module.ko ;;
+        *) exit 1 ;;
+    esac
+    check_module_identity /tmp/dkms-module.ko
     dkms remove -m xxtx-compat -v 1 --all
     printf 'DKMS install and removal passed: %s\n' "$release"
 fi
