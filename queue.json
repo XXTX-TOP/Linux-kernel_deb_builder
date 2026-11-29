@@ -53,6 +53,7 @@
       "workflow": "actions-inventory.yml"
     },
     "556634ac09e60122f481e2609c80": {
+      "attempted_at": "2026-11-29T16:27:32.792606+00:00",
       "created_at": "2026-11-29T16:10:43.728631+00:00",
       "event": "toolchain-updated",
       "identity": "15316201462@sha256:b7e3d4f61757dcfd3be7cf40776f01041007183545d6b90e3fbd0bb9b5800e62",
@@ -69,7 +70,7 @@
       "recipe": "109c1e9e23de273e3d83b02d6717e82ac46eec53d7d01b179a8644c35269dc1f",
       "request_run": "46282462342",
       "slots": 1,
-      "status": "queued",
+      "status": "dispatching",
       "workflow": "toolchain-retest.yml"
     },
     "67c232cb9b66bbd9bfdca9233475": {
