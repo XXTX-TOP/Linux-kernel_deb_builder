@@ -90,3 +90,5 @@ CI 从实际生成的镜像包提取内核，在对应架构的 QEMU 虚拟机�
 Copyright © 2000-2023 JetBrains s.r.o. JetBrains and the JetBrains logo are registered trademarks of JetBrains s.r.o.
 
 [内核构建与验证实验室](docs/testing-lab.md)提供五级验证、双架构性能实验、故障验证和原始记录的读法。
+
+[XOLT 内核工具链实验室](docs/xolt.md)在原生 amd64 和 arm64 上对照编译并启动同一版本的 Linux，可比较 GCC、Clang、kernel.org 签名 PGO LLVM、链接器和汇编器。

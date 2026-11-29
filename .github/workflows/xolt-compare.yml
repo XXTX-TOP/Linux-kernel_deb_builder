@@ -1,0 +1,79 @@
+name: Compare native kernel toolchains
+on:
+  workflow_dispatch:
+    inputs:
+      version: {description: Exact upstream Linux release, type: string, required: true}
+      experiment: {type: choice, options: [upstream, linker, assembler, gcc, clang]}
+      llvm_version: {description: Signed kernel.org LLVM for upstream comparison, type: choice, options: ['23.1.6', '22.1.8', '18.1.8', '18.1.3']}
+      profile: {type: choice, options: [minimal, balanced, generic]}
+      order: {description: Order of the paired measurements, type: choice, options: [ab, ba]}
+      publish: {description: Publish the tested kernel.org toolchain image on both native architectures, type: boolean, default: false}
+permissions: {contents: read}
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix: {arch: [amd64, arm64]}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 350
+    env:
+      EXPERIMENT: ${{ inputs.experiment }}
+      LLVM_VERSION: ${{ inputs.llvm_version }}
+      REQUESTED: ${{ inputs.version }}
+      PROFILE: ${{ inputs.profile }}
+      ORDER: ${{ inputs.order }}
+      ARCH: ${{ matrix.arch }}
+    permissions: {contents: read, packages: write}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - name: Resolve the kernel and build a common benchmarking environment
+        run: |
+          row=$(python3 get-newest-version.py exact --version "$REQUESTED")
+          IFS=$'\t' read -r version source <<< "$row"
+          docker build -t xolt-pair --build-arg EXPERIMENT --build-arg LLVM_VERSION \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.description=XOLT native compiler pair: $EXPERIMENT" \
+            -f scripts/xolt/Dockerfile .
+          image=$(docker image inspect --format '{{.Id}}' xolt-pair)
+          printf 'VERSION=%s\nSOURCE=%s\nXOLT_IMAGE=%s\n' "$version" "$source" "$image" >> "$GITHUB_ENV"
+      - name: Build Debian packages twice on the same host and boot each kernel
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" --hostname kernel-builder -e HOME=/tmp \
+            -v "$PWD:/src" -w /src -e XOLT_IMAGE -e PROFILE -e EXPECTED_ARCH="$ARCH" \
+            "$XOLT_IMAGE" bash scripts/xolt/compare.sh "$EXPERIMENT" "$VERSION" "$SOURCE" "$ORDER"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: {name: 'lab-report-xolt-${{ matrix.arch }}', path: reports, if-no-files-found: warn, retention-days: 30}
+      - if: inputs.publish && inputs.experiment == 'upstream' && github.ref_name == github.event.repository.default_branch
+        name: Stage the exact image used for both successful guest boots
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}-toolchain-clang-kernel"
+          tag="$image:run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$ARCH"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag "$XOLT_IMAGE" "$tag"
+          docker push "$tag"
+          docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$tag" | \
+            awk -F@ -v image="$image" '$1 == image {print $2}' | grep -Exm1 'sha256:[a-f0-9]{64}' > "digest-$ARCH"
+      - if: inputs.publish && inputs.experiment == 'upstream' && github.ref_name == github.event.repository.default_branch
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: {name: 'xolt-digest-${{ matrix.arch }}', path: 'digest-${{ matrix.arch }}', if-no-files-found: error}
+  publish:
+    if: inputs.publish && inputs.experiment == 'upstream' && github.ref_name == github.event.repository.default_branch
+    needs: compare
+    runs-on: ubuntu-24.04
+    permissions: {contents: read, packages: write}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: {pattern: 'xolt-digest-*', merge-multiple: true}
+      - name: Publish the validated multi-architecture PGO toolchain
+        env: {GH_TOKEN: '${{ github.token }}', LLVM_VERSION: '${{ inputs.llvm_version }}'}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}-toolchain-clang-kernel"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for file in digest-amd64 digest-arm64; do grep -Ex 'sha256:[0-9a-f]{64}' "$file"; done
+          tag="$image:$LLVM_VERSION-run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker buildx imagetools create --tag "$tag" "$image@$(<digest-amd64)" "$image@$(<digest-arm64)"
+          docker buildx imagetools inspect "$tag" | tee -a "$GITHUB_STEP_SUMMARY"

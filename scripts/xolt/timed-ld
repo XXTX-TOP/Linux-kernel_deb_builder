@@ -1,0 +1,19 @@
+#!/usr/bin/env python3
+"""Record wall time of individual target links alongside the normal Kbuild output."""
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+args = sys.argv[1:]
+if '-o' not in args:
+    os.execv(os.environ['XOLT_LD'], [os.environ['XOLT_LD'], *args])
+output = Path(args[args.index('-o')+1]).name
+start = time.monotonic_ns()
+result = subprocess.run([os.environ['XOLT_LD'], *args])
+record = dict(output=output, ns=time.monotonic_ns()-start, exit=result.returncode)
+with open(os.environ['XOLT_LINK_LOG'], 'a', buffering=1) as log:
+    log.write(json.dumps(record)+'\n')
+sys.exit(result.returncode)
