@@ -14,10 +14,9 @@ lab_dir=$(cd "$(dirname "$0")" && pwd)
 temp=$(mktemp -d)
 disk=$temp/disk.raw
 console=$temp/serial.sock
-vm='' server=''
+vm=''
 cleanup() {
     if [[ -n $vm ]]; then kill "$vm" 2>/dev/null || true; wait "$vm" 2>/dev/null || true; fi
-    if [[ -n $server ]]; then sudo kill "$server" 2>/dev/null || true; fi
     for side in lan wan; do
         for pid in $(sudo ip netns pids "wrt-$side" 2>/dev/null); do sudo kill "$pid" || true; done
         sudo ip netns del "wrt-$side" 2>/dev/null || true
@@ -90,8 +89,11 @@ sudo grep -F 'query[A] routercheck.example.org' "$out/wan-dns.log" >/dev/null
 sudo chmod a+r "$out/wan-dns.log"
 printf 'Forwarded DNS\t%s\n' "$((SECONDS-start))" >> "$out/passed.tsv"
 start=$SECONDS
-"${wan[@]}" iperf3 -s -D -I "$out/iperf.pid"
-server=$(<"$out/iperf.pid")
+"${wan[@]}" iperf3 -s -D
+for ((attempt=0;attempt<10;attempt++)); do
+    if "${wan[@]}" ss -H -ltn 'sport = :5201' | grep -q .; then break; fi
+    sleep 1
+done
 for proto in tcp udp; do
     args=()
     if [[ $proto == udp ]]; then args=(-u -b 10M); fi
@@ -101,7 +103,7 @@ for proto in tcp udp; do
     start=$SECONDS
 done
 start=$SECONDS
-sudo kill -USR1 "$(cat "$temp/lease.pid")"
+sudo kill -USR1 "$(sudo cat "$temp/lease.pid")"
 original=$(awk '$1=="bound" {print $2;exit}' "$out/lease-events")
 for ((attempt=0;attempt<35;attempt++)); do
     if grep -Fxq "renew $original" "$out/lease-events"; then break; fi
