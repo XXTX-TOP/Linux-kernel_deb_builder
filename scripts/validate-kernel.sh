@@ -11,6 +11,9 @@ jq -e --arg arch "$arch" --arg version "$VERSION" --arg profile "$PROFILE" \
     --arg distro "$distribution" --arg board "$hardware" \
     '.arch==$arch and .version==$version and .profile==$profile and
      (.distribution // "upstream")==$distro and (.hardware // "generic")==$board' build-info.json >/dev/null
+if [[ $distribution != upstream || $hardware != generic ]]; then
+    python3 "$repo/scripts/native-variant.py" "$arch" "$distribution" "$hardware" --check-bundle "$bundle" >/dev/null
+fi
 release=$(jq -r .kernelrelease build-info.json)
 ver=$(jq -r .deb_version build-info.json)
 bash "$repo/scripts/check-packages.sh" "$bundle" "$release" "$arch" "$ver"

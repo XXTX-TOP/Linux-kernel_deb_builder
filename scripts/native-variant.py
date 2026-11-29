@@ -40,13 +40,31 @@ def resolve(architecture, distribution, hardware):
     return dict(target=target, suffix=suffix, fragments=fragments)
 
 
+
+def check_identity(bundle, architecture, suffix):
+    """Match the packaged release to the effective, isolated Kconfig suffix."""
+    if not suffix:
+        return
+    info = json.loads((bundle / 'build-info.json').read_text())
+    lines = (bundle / 'kernel.config').read_text().splitlines()
+    prefix = 'CONFIG_LOCALVERSION="'
+    local = [line[len(prefix):-1] for line in lines if line.startswith(prefix) and line.endswith('"')]
+    if (len(local) != 1 or not local[0].startswith(f'-{architecture}-xxtxtop-')
+            or not local[0].endswith(suffix) or not info['kernelrelease'].endswith(local[0])):
+        raise ValueError('Packaged kernel release does not identify the selected native variant')
+
+
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('architecture')
     p.add_argument('distribution')
     p.add_argument('hardware')
+    p.add_argument('--check-bundle', type=Path, help='Require the packaged release to match its effective Kconfig')
     a = p.parse_args()
     try:
-        print(json.dumps(resolve(a.architecture, a.distribution, a.hardware)))
+        selected = resolve(a.architecture, a.distribution, a.hardware)
+        if a.check_bundle:
+            check_identity(a.check_bundle, a.architecture, selected['suffix'])
+        print(json.dumps(selected))
     except ValueError as error:
         p.error(str(error))

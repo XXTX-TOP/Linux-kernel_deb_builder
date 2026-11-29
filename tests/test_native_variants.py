@@ -1,9 +1,12 @@
 from pathlib import Path
+import json
 import runpy
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-resolve = runpy.run_path(str(ROOT / 'scripts/native-variant.py'))['resolve']
+VARIANT = runpy.run_path(str(ROOT / 'scripts/native-variant.py'))
+resolve = VARIANT['resolve']
 
 
 class NativeVariants(unittest.TestCase):
@@ -26,3 +29,16 @@ class NativeVariants(unittest.TestCase):
         for distro, hardware in [('deepin-25', '../hygon'), ('upstream', 'loongson'), ('../openkylin-3', 'generic')]:
             with self.subTest(distro=distro, hardware=hardware), self.assertRaises(ValueError):
                 resolve('amd64', distro, hardware)
+
+    def test_packaged_identity_must_match_effective_variant_suffix(self):
+        suffix = '-openkylin-3-phytium'
+        base = '-arm64-xxtxtop-minimal'
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            (root / 'kernel.config').write_text(f'CONFIG_LOCALVERSION="{base}{suffix}"\n')
+            info = root / 'build-info.json'
+            info.write_text(json.dumps(dict(kernelrelease=f'7.3.6{base}')))
+            with self.assertRaisesRegex(ValueError, 'Packaged kernel release'):
+                VARIANT['check_identity'](root, 'arm64', suffix)
+            info.write_text(json.dumps(dict(kernelrelease=f'7.3.6{base}{suffix}')))
+            VARIANT['check_identity'](root, 'arm64', suffix)
