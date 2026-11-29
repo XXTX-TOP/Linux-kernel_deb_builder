@@ -9,7 +9,12 @@ src=/inputs
 work=/work
 jobs=$(nproc); ((jobs <= 4)) || jobs=4
 export CMAKE_BUILD_PARALLEL_LEVEL="$jobs"
-case $arch in amd64) target=X86; karch=x86_64 ;; arm64) target=AArch64; karch=arm64 ;; *) exit 2 ;; esac
+case $arch in
+    amd64) targets=(X86); karch=x86_64 ;;
+    # arm64 defconfig builds a 32-bit compatibility vDSO with the Thumb backend.
+    arm64) targets=(AArch64 ARM); karch=arm64 ;;
+    *) exit 2 ;;
+esac
 mkdir -p "$work/build" "$work/evidence"
 dpkg-query -W -f='${binary:Package}\t${Version}\n' > "$work/evidence/debian-packages.tsv"
 cd "$work/build"
@@ -26,7 +31,7 @@ llvm() {
     shift
     python3 "$src/tc-build/build-llvm.py" --build-stage1-only --no-ccache --no-assertions \
         --llvm-folder "$src/llvm" --build-folder "$work/build/llvm" --install-folder "$folder" \
-        --distribution-profile kernel --projects clang lld --targets "$target" \
+        --distribution-profile kernel --projects clang lld --targets "${targets[@]}" \
         --install-targets distribution --vendor-string XXTX "$@"
 }
 if [[ $phase == train && $component == clang ]]; then

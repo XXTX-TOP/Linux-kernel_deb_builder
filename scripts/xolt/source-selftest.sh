@@ -26,6 +26,10 @@ cd "$tmp"
 printf '%s\n' 'int add(int x, int y) { return x + y; }' > add.c
 printf '%s\n' 'extern "C" int add(int, int);' 'int main() { return add(19, 23) != 42; }' > check.cc
 "$cc" -O2 -Werror -c add.c -o add.o
+if [[ $component == clang && $arch == arm64 ]]; then
+    clang --target=thumbv8a-unknown-linux-gnueabi -ffreestanding -c add.c -o compat-vdso.o
+    readelf -h compat-vdso.o | grep -E 'Machine:[[:space:]]+ARM$'
+fi
 if [[ $component == clang ]]; then llvm-ar rcs libfixture.a add.o; else ar rcs libfixture.a add.o; fi
 "$cxx" -O2 -Werror check.cc libfixture.a -o check
 ./check
