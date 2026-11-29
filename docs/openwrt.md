@@ -26,3 +26,9 @@ gh workflow run openwrt-build.yml --ref triple -f version=25.12.6 -f target=x86/
 SDK 产出的 `xxtx-platform` 提供板卡身份和升级工具，`luci-app-xxtx-upgrade` 在 LuCI 系统菜单提供入口。使用 `xxtx-upgrade platform` 查询本机，`xxtx-upgrade packages` 列出已安装软件，`xxtx-upgrade list` 查询发行。通用 x86/ARM 虚拟机可以运行 `xxtx-upgrade prepare TAG` 校验版本、发布签名、target、根文件系统、EFI 布局和磁盘镜像摘要，再运行系统自带的兼容检查并生成配置备份。将备份复制到另一台设备后，可执行工具显示的升级命令。硬件救援步骤取决于设备的分区方案，应保留厂商恢复手册与可用救援镜像。
 
 重复请求默认查找已签发固件。版本、目标、设备、配置、完整功能集合、构建引擎、仓库配方和上游签名清单必须一致。查找过程重新验证签名升级清单和公开镜像的大小、摘要与下载地址，命中时返回原始发布及测试链接。如需重新解析软件包仓库或采集本轮性能数据，选择 `reuse=false`。
+
+## 原生软件源
+
+**Publish verified OpenWrt package feed** 接受默认分支上成功的 x86/64 SDK 运行编号。工作流重新验证 SDK 工件和上游签名，在对应发行版的官方根文件系统内用原生包管理器安装 CLI 及 LuCI，成功后签发版本独立的 Release。25.12 使用 APK 的签名索引 `packages.adb`，24.10 使用 opkg 的 `Packages.gz` 和 `Packages.sig`。Release 的 `feed.json` 保留 SDK 运行链接、目标、内核 ABI 和两个输入包的摘要。公开发布后，独立客户端从实际下载地址再安装一次。[软件源工作流](../.github/workflows/openwrt-feed.yml)
+
+每个固定版本的软件源有自己的原生公钥。先通过项目发布公钥验证 Release 的 `SHA256SUMS.sig`，再用该清单核对原生公钥。APK 客户端把核验后的 `xxtx-feed.pem` 放入 `/etc/apk/keys/`，在 `/etc/apk/repositories.d/99-xxtx.list` 写入 Release 下载目录下 `packages.adb` 的完整 URL。opkg 客户端用 `usign -F -p xxtx-feed.pub` 获取核验后公钥的标识，以该标识为文件名放入 `/etc/opkg/keys/`，在 `/etc/opkg/customfeeds.conf` 增加 `src/gz xxtx <Release 下载目录 URL>`。更新索引后安装 `luci-app-xxtx-upgrade`，包管理器会同时安装 `xxtx-platform` 及其依赖。

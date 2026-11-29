@@ -29,5 +29,9 @@ for name in profiles.json feeds.buildinfo config.buildinfo version.buildinfo; do
     sum=$(sha256sum "firmware/upstream-$name")
     grep -Fxq "${sum%% *} *$name" firmware/upstream-sha256sums
 done
+if [[ ${2:-firmware} == sdk ]]; then
+    python3 openwrt/sdk-feed.py prepare firmware lab feed "$run" "$sha" "$GITHUB_REPOSITORY"
+    exit 0
+fi
 python3 openwrt/release.py firmware lab "$run" "$sha" "$GITHUB_REPOSITORY"
 cp lab/report.json firmware/network-report.json

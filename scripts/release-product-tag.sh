@@ -3,7 +3,7 @@
 # tag identifies the repository revision at publication, even when HEAD advances.
 set -euo pipefail
 tag=$1
-[[ $tag =~ ^(formats|openwrt)-v[0-9]+\.[0-9]+(\.[0-9]+)?-r[1-9][0-9]*$ ]]
+[[ $tag =~ ^(formats|openwrt|openwrt-feed)-v[0-9]+\.[0-9]+(\.[0-9]+)?-r[1-9][0-9]*$ ]]
 api="repos/$GITHUB_REPOSITORY"
 branch=$(gh api "$api" --jq .default_branch)
 for attempt in 1 2 3; do
