@@ -193,11 +193,11 @@ jobs:
           persist-credentials: false
       - parallel:
           - name: Verify and unpack the compiler job's exact artifact
-            env:
-              GH_TOKEN: ${{ github.token }}
-              ARTIFACT_ID: ${{ needs.compile.outputs.raw_id }}
-              DIGEST: ${{ needs.compile.outputs.raw_digest }}
-            run: bash scripts/trusted-artifact.sh unzip "$ARTIFACT_ID" "sha256:${DIGEST#sha256:}" bundle
+            uses: ./.github/actions/download-verified
+            with:
+              artifact-id: ${{ needs.compile.outputs.raw_id }}
+              digest: ${{ needs.compile.outputs.raw_digest }}
+              destination: bundle
           - name: Install validation dependencies
             env:
               ARCH: ${{ inputs.arch }}

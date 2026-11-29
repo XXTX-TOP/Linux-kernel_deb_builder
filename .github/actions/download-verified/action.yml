@@ -1,0 +1,35 @@
+name: Download and verify a same-run Actions artifact
+description: Use the job-scoped artifact service, verify the producing upload digest and unpack safely
+inputs:
+  artifact-id: {description: Original upload ID, required: true}
+  digest: {description: Original SHA-256 from the producing step, required: true}
+  destination: {description: New extraction directory within the workspace, required: true}
+runs:
+  using: composite
+  steps:
+    - id: temp
+      shell: bash
+      env: {ID: '${{ inputs.artifact-id }}', EXPECTED: '${{ inputs.digest }}'}
+      run: |
+        [[ $ID =~ ^[1-9][0-9]*$ && ${EXPECTED#sha256:} =~ ^[a-f0-9]{64}$ ]]
+        echo "dir=$(mktemp -d "$RUNNER_TEMP/verified-upload.XXXXXX")" >> "$GITHUB_OUTPUT"
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      with:
+        artifact-ids: ${{ inputs.artifact-id }}
+        path: ${{ steps.temp.outputs.dir }}
+        skip-decompress: true
+        digest-mismatch: error
+    - shell: bash
+      env:
+        ARCHIVES: ${{ steps.temp.outputs.dir }}
+        EXPECTED: ${{ inputs.digest }}
+        DEST: ${{ inputs.destination }}
+      run: |
+        mapfile -d '' -t files < <(find "$ARCHIVES" -type f -print0)
+        [[ ${#files[@]} == 1 && ! -e $DEST && $DEST =~ ^[a-zA-Z0-9_-]+$ ]]
+        printf '%s  %s\n' "${EXPECTED#sha256:}" "${files[0]}" | sha256sum --check --strict
+        python3 "$GITHUB_ACTION_PATH/../../../scripts/recover-archive.py" zip "${files[0]}" "$DEST"
+    - if: always() && steps.temp.outcome == 'success'
+      shell: bash
+      env: {ARCHIVES: '${{ steps.temp.outputs.dir }}'}
+      run: rm -rf -- "${ARCHIVES:?}"

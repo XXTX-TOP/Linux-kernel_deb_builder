@@ -230,11 +230,11 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify and extract the exact signed release archive
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SIGNED_ID: ${{ needs.sign.outputs.artifact_id }}
-          SIGNED_DIGEST: ${{ needs.sign.outputs.digest }}
-        run: bash scripts/trusted-artifact.sh unzip "$SIGNED_ID" "sha256:${SIGNED_DIGEST#sha256:}" assets
+        uses: ./.github/actions/download-verified
+        with:
+          artifact-id: ${{ needs.sign.outputs.artifact_id }}
+          digest: ${{ needs.sign.outputs.digest }}
+          destination: assets
       - name: Install from signed APT repository
         run: bash packaging/test-apt.sh assets "$VERSION-$GITHUB_RUN_NUMBER"
 
@@ -258,11 +258,11 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify and extract the exact signed release archive
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SIGNED_ID: ${{ needs.sign.outputs.artifact_id }}
-          SIGNED_DIGEST: ${{ needs.sign.outputs.digest }}
-        run: bash scripts/trusted-artifact.sh unzip "$SIGNED_ID" "sha256:${SIGNED_DIGEST#sha256:}" assets
+        uses: ./.github/actions/download-verified
+        with:
+          artifact-id: ${{ needs.sign.outputs.artifact_id }}
+          digest: ${{ needs.sign.outputs.digest }}
+          destination: assets
       - name: Verify signed delivery against the project key
         run: |
           keyring="$RUNNER_TEMP/release.gpg"
