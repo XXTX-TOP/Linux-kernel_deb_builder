@@ -2,6 +2,7 @@ import importlib.util
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,6 +18,19 @@ class ReleaseInventory(unittest.TestCase):
             with self.subTest(names=names), self.assertRaises(ValueError):
                 trust.signed_manifest("\n".join(f"{digest}  {name}" for name in names))
         self.assertEqual(trust.signed_manifest(f"{digest} *linux.deb"), {"linux.deb": digest})
+
+    def test_plain_digest_success_cannot_replace_an_embedded_rpm_signature(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / "assets"
+            root.mkdir()
+            with (
+                patch.object(trust.subprocess, "run"),
+                patch.object(trust.subprocess, "check_output", return_value="Payload SHA256 digest: OK"),
+            ):
+                with self.assertRaisesRegex(ValueError, "embedded RPM"):
+                    trust.native_signatures(root, {"image.rpm": "a" * 64})
+            with self.assertRaisesRegex(ValueError, "Pacman"):
+                trust.native_signatures(root, {"image.pkg.tar.zst": "b" * 64})
 
     def test_firmware_and_resolved_packages_bind_to_both_inventory_formats(self):
         with tempfile.TemporaryDirectory() as folder:

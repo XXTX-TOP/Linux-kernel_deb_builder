@@ -134,6 +134,31 @@ def verified_release(repo, tag, root, catalog=None):
     return data, signed, signers, base
 
 
+def native_signatures(root, signed):
+    """Independently verify public RPM and Pacman signatures in a project-only keyring."""
+    records = []
+    rpms = sorted(name for name in signed if name.endswith(".rpm"))
+    if rpms:
+        database = root.parent / "rpmdb"
+        database.mkdir()
+        subprocess.run(["rpm", "--dbpath", database, "--import", PROJECT / "keys/release.asc"], check=True)
+        for name in rpms:
+            result = subprocess.check_output(["rpmkeys", "--dbpath", database, "-Kv", root / name], text=True)
+            if not re.search(r"Signature.*: OK$", result, re.MULTILINE):
+                raise ValueError(f"Missing valid embedded RPM signature: {name}")
+            records.append({"file": name, "format": "RPM embedded OpenPGP"})
+    for name in sorted(n for n in signed if n.endswith(".pkg.tar.zst")):
+        signature = name + ".sig"
+        if signature not in signed:
+            raise ValueError(f"Missing signed Pacman package signature: {name}")
+        subprocess.run(
+            ["gpgv", "--keyring", root.parent / "project-release.gpg", root / signature, root / name],
+            check=True,
+        )
+        records.append({"file": name, "format": "Pacman detached OpenPGP"})
+    return records
+
+
 def inventory(root, signed, tag):
     entries = []
     family = tag.partition("-v")[0]
@@ -307,6 +332,7 @@ def main():
         github_assets=len(release["assets"]),
         signed_assets=len(signed),
         signers=signers,
+        native_signatures=native_signatures(out / "assets", signed),
         subjects=entries,
         manifest_sha256=sha(out / "assets/SHA256SUMS"),
         inventory_components=len(records),
