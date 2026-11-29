@@ -1,0 +1,15 @@
+# XOLT 原生源码工具链
+
+在 **Build and qualify XOLT from source** 中选择一个组件、一个原生架构、优化方式和用于验证的 Linux 版本。默认使用最新稳定内核；指定版本可用于跨工具链复测。工作流在标准 Ubuntu 24.04 amd64 或 arm64 运行器上工作，每个阶段最多 350 分钟。训练、构建和内核验证使用独立作业，训练阶段只传递已校验的采样数据。多阶段 PGO、LTO 和 BOLT 显著增加构建时间与临时磁盘用量。[工作流](../.github/workflows/xolt-source.yml)
+
+| 组件 | 输入 | 默认设置与验证 |
+| --- | --- | --- |
+| GCC 16.2.0 | standard、pgo、lto、pgo-lto | 默认运行 GCC 自带的 profiledbootstrap 与 bootstrap-lto-lean，在同一前缀安装 Binutils 2.47。使用通过 GCC 发布签名校验的 GMP 6.3.0、MPFR 4.2.2、MPC 1.3.1 和 ISL 0.24 锁定清单。运行上游 gcc.c-torture 算术样例及 C/C++ 编译、归档、链接和执行检查。 |
+| LLVM 23.1.6 | standard、pgo、lto、pgo-lto、pgo-lto-bolt | 默认使用内核训练的 IR PGO、ThinLTO 和 BOLT。先通过锁定的 tc-build 构建插桩编译器，用已验签 Linux 的 init、kernel 和 mm 目标训练并合并剖面；再由同版 tc-build 构建最终 Clang、LLD 和内核工具。BOLT 使用内核编译工作负载，在无法获取分支采样时采用 tc-build 的插桩路径。最终二进制需含 BOLT 优化标记。 |
+| GNU Binutils 2.47 | standard | 使用 Ubuntu 原生 GCC，通过前缀和 GCC 的 -B 参数选择从源码构建的 GNU 汇编与链接工具；用实际 ELF 检查归档和链接结果。 |
+
+编译器与 Binutils 的官方归档须同时匹配签入摘要、OpenPGP 签名和精确签名指纹。tc-build 固定到 GitHub 已验证的提交和归档 SHA-256。基座镜像使用 OCI 摘要，Ubuntu 依赖在签名 APT 来源安装，实际软件包版本随候选镜像记录于 `/opt/xolt/share/xolt/debian-packages.tsv`。源码编译阶段禁用容器网络。[版本与可信来源](../scripts/xolt/source-lock.json) · [GCC 的 PGO 与 LTO 自举](https://gcc.gnu.org/install/build.html) · [tc-build 的固定版本](https://github.com/ClangBuiltLinux/tc-build/tree/6d56f5e32d7a718bc3a63156e66fb036dfc550bf)
+
+候选标签形如 `candidate-RUN-ATTEMPT-ARCH`。在新的原生运行器上，验证作业按 digest 拉取并重验镜像身份，使用该工具链完整编译 Generic 内核、模块及 DEB 包；检查包内文件和 ABI，在 QEMU 中启动包中的镜像，并验证 Debian/Ubuntu 安装、外部模块和卸载。工件 `lab-report-xolt-source-COMPONENT-ARCH` 保存报告、实际内核配置、构建和验证日志、包清单、耗时与客户机 uname。
+
+所有验证通过后，工作流为该 OCI 摘要签发 GitHub 构建来源证明，并创建运行专属 `verified-VERSION-OPT-ARCH-rRUN-aATTEMPT` 标签。摘要引用和结果可从作业摘要核对。使用者可通过 `gh attestation verify oci://ghcr.io/OWNER/REPO-xolt-COMPONENT@sha256:DIGEST --repo OWNER/REPO --signer-workflow OWNER/REPO/.github/workflows/xolt-source.yml` 核实发布者。衡量加速幅度须使用相同内核、配置、运行器和缓存条件成对测量；一次候选验证单独证明该工具链完成了这一轮构建与启动。

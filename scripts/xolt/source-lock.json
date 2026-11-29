@@ -1,0 +1,29 @@
+{
+  "gcc": {
+    "version": "16.2.0",
+    "url": "https://gcc.gnu.org/pub/gcc/releases/gcc-16.2.0/gcc-16.2.0.tar.xz",
+    "checksum": "sha512:c51c30ca7422d0cbecf504b2e0f33c3aca31e0f90a76b65217f465163fa6fa17b3f5de39e145c47e5bab90ac0ce7fff3b03c8d553ae36e01faaea5a50f8648d1",
+    "signer": "7F74F97C103468EE5D750B583AB00996FC26A641",
+    "reference": "https://gcc.gnu.org/pub/gcc/releases/gcc-16.2.0/sha512.sum"
+  },
+  "binutils": {
+    "version": "2.47",
+    "url": "https://sourceware.org/pub/binutils/releases/binutils-2.47.tar.xz",
+    "checksum": "sha512:3126a1064374d8da40d4d70630c204ed1e75d542c447d53fca9778c7ceff095c28e9b445e15a313fef9729082d7966471ee6b5b715d479aa6d568528743e1d98",
+    "signer": "3A24BC1E8FB409FA9F14371813FCEF89DD9E3C4F",
+    "reference": "https://sourceware.org/pub/binutils/releases/sha512.sum"
+  },
+  "llvm": {
+    "version": "23.1.6",
+    "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.6/llvm-project-23.1.6.src.tar.xz",
+    "checksum": "sha256:d3b86ab29cfb4445a6652e5c2642ccc75e04e38084dde3701d323320f35a31da",
+    "signer": "D574BD5D1D0E98895E3BF90044F2485E45D59042",
+    "reference": "https://github.com/llvm/llvm-project/releases/tag/llvmorg-23.1.6"
+  },
+  "tc-build": {
+    "version": "6d56f5e32d7a718bc3a63156e66fb036dfc550bf",
+    "url": "https://codeload.github.com/ClangBuiltLinux/tc-build/tar.gz/6d56f5e32d7a718bc3a63156e66fb036dfc550bf",
+    "checksum": "sha256:efa4dcb4c3bcc3a63d0e70402d1d48239c1c1c0b906c9ad470ff942b2d47e008",
+    "reference": "https://github.com/ClangBuiltLinux/tc-build/commit/6d56f5e32d7a718bc3a63156e66fb036dfc550bf"
+  }
+}

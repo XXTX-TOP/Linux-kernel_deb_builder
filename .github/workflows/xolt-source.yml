@@ -1,0 +1,168 @@
+name: Build and qualify XOLT from source
+run-name: XOLT source · ${{ inputs.component }} · ${{ inputs.optimization }} · ${{ inputs.architecture }}
+on:
+  workflow_dispatch:
+    inputs:
+      component: {description: Native source component, type: choice, options: [binutils, gcc, clang]}
+      architecture: {description: Standard native GitHub runner, type: choice, options: [amd64, arm64]}
+      optimization: {description: Compiler optimization, type: choice, options: [default, standard, pgo, lto, pgo-lto, pgo-lto-bolt]}
+      version: {description: Exact Linux version for training and validation or empty for latest stable, type: string}
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env:
+  ARCH: ${{ inputs.architecture }}
+  COMPONENT: ${{ inputs.component }}
+jobs:
+  plan:
+    if: github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      source: ${{ steps.plan.outputs.source }}
+      optimization: ${{ steps.plan.outputs.optimization }}
+      train: ${{ steps.plan.outputs.train }}
+      compiler: ${{ steps.plan.outputs.compiler }}
+      release: ${{ steps.plan.outputs.release }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - id: plan
+        env:
+          SELECTED: ${{ inputs.optimization }}
+          EXACT: ${{ inputs.version }}
+        run: |
+          result=$(python3 scripts/xolt/source-plan.py "$COMPONENT" "$ARCH" "$SELECTED")
+          if [[ -n $EXACT ]]; then args=(exact --version "$EXACT"); else args=(stable); fi
+          selected=$(python3 get-newest-version.py "${args[@]}")
+          IFS=$'\t' read -r version source <<< "$selected"
+          printf 'version=%s\nsource=%s\n' "$version" "$source" >> "$GITHUB_OUTPUT"
+          jq -r '"optimization=\(.optimization)\ntrain=\(.training)\ncompiler=\(.compiler)\nrelease=\(.release)"' <<< "$result" >> "$GITHUB_OUTPUT"
+  train:
+    needs: plan
+    if: needs.plan.outputs.train == 'true'
+    runs-on: ${{ inputs.architecture == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 350
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      SOURCE: ${{ needs.plan.outputs.source }}
+      OPTIMIZATION: ${{ needs.plan.outputs.optimization }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - name: Compile instrumented Clang and train it against the verified Linux source
+        run: bash scripts/xolt/source-runner.sh train
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: xolt-compiler-profile-${{ env.ARCH }}
+          path: ${{ runner.temp }}/xolt/profile/
+          if-no-files-found: error
+          retention-days: 3
+  candidate:
+    needs: [plan, train]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' &&
+      (needs.train.result == 'success' || (needs.train.result == 'skipped' && needs.plan.outputs.train == 'false'))
+    runs-on: ${{ inputs.architecture == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 350
+    permissions: {contents: read, packages: write}
+    outputs:
+      image: ${{ steps.source.outputs.image }}
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      SOURCE: ${{ needs.plan.outputs.source }}
+      OPTIMIZATION: ${{ needs.plan.outputs.optimization }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: needs.plan.outputs.train == 'true'
+        with:
+          name: xolt-compiler-profile-${{ env.ARCH }}
+          path: ${{ runner.temp }}/xolt/profile
+      - name: Authenticate to the candidate registry
+        env: {REGISTRY_TOKEN: '${{ github.token }}'}
+        run: printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Build signed upstream sources and test the candidate image
+        id: source
+        run: bash scripts/xolt/source-runner.sh build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: xolt-source-evidence-${{ env.COMPONENT }}-${{ env.ARCH }}
+          path: |
+            ${{ runner.temp }}/xolt/toolchain-build.log
+            ${{ runner.temp }}/xolt/inputs/*.gpg-status
+            ${{ runner.temp }}/xolt/work/evidence/
+          retention-days: 7
+          if-no-files-found: ignore
+  kernel:
+    needs: [plan, candidate]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.candidate.result == 'success' }}
+    runs-on: ${{ inputs.architecture == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 350
+    permissions: {contents: read, packages: read}
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      SOURCE: ${{ needs.plan.outputs.source }}
+      OPTIMIZATION: ${{ needs.plan.outputs.optimization }}
+      IMAGE: ${{ needs.candidate.outputs.image }}
+      COMPILER: ${{ needs.plan.outputs.compiler }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - name: Prepare native validation tools and pull credentials
+        env: {REGISTRY_TOKEN: '${{ github.token }}'}
+        run: |
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          case $ARCH in amd64) qemu="qemu-system-x86" ;; arm64) qemu="qemu-system-arm" ;; *) exit 2 ;; esac
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends "$qemu" fakeroot cpio python3-jsonschema
+      - name: Compile full Generic, boot packaged image and validate native installation
+        run: bash scripts/xolt/source-kernel.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: lab-report-xolt-source-${{ env.COMPONENT }}-${{ env.ARCH }}
+          path: ${{ runner.temp }}/xolt-kernel/evidence/
+          if-no-files-found: error
+          retention-days: 14
+  promote:
+    needs: [plan, candidate, kernel]
+    if: ${{ !cancelled() && needs.kernel.result == 'success' && needs.candidate.result == 'success' }}
+    runs-on: ${{ inputs.architecture == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    permissions: {contents: read, packages: write, id-token: write, attestations: write}
+    env:
+      IMAGE: ${{ needs.candidate.outputs.image }}
+      OPTIMIZATION: ${{ needs.plan.outputs.optimization }}
+      RELEASE: ${{ needs.plan.outputs.release }}
+    steps:
+      - id: subject
+        name: Bind attestation subject to this repository and verified image digest
+        run: |
+          base="ghcr.io/${GITHUB_REPOSITORY,,}-xolt-$COMPONENT"
+          digest=${IMAGE#"$base@"}
+          [[ $IMAGE == "$base@"* && $digest =~ ^sha256:[a-f0-9]{64}$ ]]
+          printf 'name=%s\ndigest=%s\n' "$base" "$digest" >> "$GITHUB_OUTPUT"
+      - name: Authenticate OCI attestation storage
+        env: {REGISTRY_TOKEN: '${{ github.token }}'}
+        run: printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - uses: actions/attest-build-provenance@8beda2b7ed98355c0e97c0a63bec38ae472e66c4 # v4
+        with:
+          subject-name: ${{ steps.subject.outputs.name }}
+          subject-digest: ${{ steps.subject.outputs.digest }}
+          push-to-registry: true
+      - name: Publish a verified run-specific tag for the tested digest
+        run: |
+          base="ghcr.io/${GITHUB_REPOSITORY,,}-xolt-$COMPONENT"
+          digest=${IMAGE#"$base@"}
+          [[ $IMAGE == "$base@"* && $digest =~ ^sha256:[a-f0-9]{64}$ ]]
+          tag="$base:verified-$RELEASE-$OPTIMIZATION-$ARCH-r$GITHUB_RUN_ID-a$GITHUB_RUN_ATTEMPT"
+          docker buildx imagetools create --prefer-index=false --tag "$tag" "$IMAGE"
+          observed=$(docker buildx imagetools inspect "$tag" | awk '$1=="Digest:" {print $2}')
+          [[ $observed == "$digest" ]]
+          printf 'Verified %s\n\nPinned image %s\n' "$tag" "$IMAGE" >> "$GITHUB_STEP_SUMMARY"
