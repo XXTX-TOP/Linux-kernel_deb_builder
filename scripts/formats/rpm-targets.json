@@ -1,0 +1,10 @@
+{
+  "openEuler-24.03-LTS-SP3":{
+    "amd64":"openeuler/openeuler@sha256:41d5645e93e6d078c9f67e9452d6387e8d62dd9384dbc62fa00d7d1551fd927d",
+    "arm64":"openeuler/openeuler@sha256:d0a81dcccc4480187a7e8b7dab803cf78c1ca08c978466a11b11f191b5889542"},
+  "Anolis-23":{
+    "amd64":"openanolis/anolisos@sha256:19d8a00ba77468b3732981754ade081918d9f0a0ed8cdc63b0415da904808180",
+    "arm64":"openanolis/anolisos@sha256:38f1f31c2b38aaf48af5fb5b1714167422e657aba88e2af3535b2cc6f1d32b97"},
+  "OpenCloudOS-9":{
+    "amd64":"opencloudos/opencloudos@sha256:adec931eade853168da03b3c5b2415101a2e9a58910afc579fcfa4b955f9348f"}
+}
