@@ -26,10 +26,10 @@ deb_version="${version/-rc/~rc}-$revision"
 legacy_name=''
 if [[ "$source" == diagnostics && "$profile" == generic ]]; then legacy_name="diagnostics-$version-$arch"; fi
 gh api --paginate --slurp "$api/actions/runs/$run_id/artifacts?per_page=100" \
-  | jq -e --arg name "$name" --arg legacy "$legacy_name" --arg source "$source" --argjson attempt "$(jq -er .run_attempt run.json)" '
+  | jq -e --arg name "$name" --arg legacy "$legacy_name" --argjson attempt "$(jq -er .run_attempt run.json)" '
       [.[].artifacts[] | select(.expired==false)] as $all |
       [$all[] | if .name==$name then . + {attempt:1}
-        elif $source=="raw" and (.name|startswith($name+"-attempt-")) then
+        elif (.name|startswith($name+"-attempt-")) then
           (.name|ltrimstr($name+"-attempt-")|select(test("^[1-9][0-9]*$"))|tonumber) as $n |
           select($n>1 and $n<=$attempt) | . + {attempt:$n}
         else empty end] | group_by(.attempt) | last // [] |

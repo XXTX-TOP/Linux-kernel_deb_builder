@@ -22,3 +22,5 @@
 同日只读盘点统计到 31 个索引，总计 11,107,914,407 字节，0 项符合清理条件。数字反映该次盘点时刻。[缓存盘点记录](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46278827156)
 
 Linux 7.3.4 的首次双架构 Minimal 预热完成了签名源码验证、原生编译、QEMU 启动和两发行版安装检查。AMD64 编译作业耗时 612 秒，记录 121 个样本，写入 53,359,590 字节对象缓存；ARM64 耗时 383 秒，记录 75 个样本，写入 42,703,536 字节对象缓存。两组曲线保留各自 Runner 的实际下载、编译和工件输出阶段。[双架构预热与资源曲线](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46278830855)
+
+独立后台服务实验通过 QMP 观察到 QEMU 8.2.2 从预启动状态进入运行状态，向只在 Runner 回环接口监听的 HTTP 服务请求了 8 MiB 数据并核对 SHA-256。两个服务使用各自的步骤 ID 结束，随后再次确认端口与 QEMU 进程已经退出。本次传输耗时 19.31 毫秒，测量范围为本机回环。[后台服务运行与原始 JSON](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46281174194)

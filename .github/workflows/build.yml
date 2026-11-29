@@ -187,10 +187,16 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          pattern: linux-${{ env.VERSION }}-*
-          path: packages
+      - name: Fetch both successful native validation artifacts by immutable ID and digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir packages
+          for arch in amd64 arm64; do
+            python3 scripts/validated_artifacts.py --run-id "$GITHUB_RUN_ID" --sha "$GITHUB_SHA" \
+              --attempt "$GITHUB_RUN_ATTEMPT" --version "$VERSION" --arch "$arch" --profile generic \
+              --unpack "packages/linux-$VERSION-$arch"
+          done
       - name: Prepare Debian packages and APT indexes
         run: |
           sudo apt-get update && sudo apt-get install -y apt-utils

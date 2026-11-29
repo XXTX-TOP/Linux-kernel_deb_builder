@@ -8,23 +8,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from validated_artifacts import named as validated_artifact  # noqa: E402
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from kernel_builder.upstream import KernelRelease, LINUS, MAINTAINERS, SourceKind  # noqa: E402
-
-
-def validated_artifact(pages, arch, profile):
-    if profile not in {"generic", "balanced", "minimal"}:
-        raise ValueError("Unknown kernel profile")
-    suffix = "" if profile == "generic" else "-" + profile
-    pattern = rf"linux-([0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-rc[1-9][0-9]*)?)-{arch}{suffix}"
-    matches = [a for page in pages for a in page["artifacts"]
-               if not a["expired"] and re.fullmatch(pattern, a["name"])]
-    if len(matches) != 1:
-        raise ValueError("Expected one unexpired validated artifact for the requested architecture and profile")
-    a = matches[0]
-    if not re.fullmatch(r"sha256:[0-9a-f]{64}", a.get("digest", "")):
-        raise ValueError("Artifact has no verifiable GitHub SHA-256")
-    return a
 
 
 def native_success(jobs, version, arch, sha):

@@ -100,6 +100,7 @@ jobs:
     if: always() && needs.authorize.result == 'success' && needs.authorize.outputs.ready == 'true'
     runs-on: ubuntu-24.04
     permissions:
+      contents: read
       actions: read
       issues: write
     env:
@@ -111,6 +112,8 @@ jobs:
       VERSION: ${{ needs.build.outputs.version }}
       RESULT: ${{ needs.build.result }}
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
       - name: Report build status and link the validated artifacts
         run: |
           url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
@@ -121,16 +124,12 @@ jobs:
           fi
           printf 'Linux %s（%s / %s / %s）已通过上游验签、QEMU 启动及软件包验证。[构建记录](%s)\n\n' \
             "$VERSION" "$ARCH" "$PROFILE" "$CHANNEL" "$url" > "$RUNNER_TEMP/reply.md"
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
-            > "$RUNNER_TEMP/artifacts.json" || printf '[]\n' > "$RUNNER_TEMP/artifacts.json"
           targets=(amd64 arm64)
           if [[ "$ARCH" != all ]]; then targets=("$ARCH"); fi
           complete=true
           for target in "${targets[@]}"; do
-            name="linux-$VERSION-$target"
-            if [[ "$PROFILE" != generic ]]; then name+="-$PROFILE"; fi
-            if id=$(jq -er --arg name "$name" '[.[].artifacts[] | select(.name==$name and .expired==false and .size_in_bytes>0)] |
-              if length==1 then first.id else error("missing validated artifact") end' "$RUNNER_TEMP/artifacts.json"); then
+            if id=$(python3 scripts/validated_artifacts.py --run-id "$GITHUB_RUN_ID" --sha "$GITHUB_SHA" \
+                --attempt "$GITHUB_RUN_ATTEMPT" --version "$VERSION" --arch "$target" --profile "$PROFILE" | jq -er .id); then
               printf -- '- [下载 %s 的验证产物](%s/artifacts/%s)\n' "$target" "$url" "$id" >> "$RUNNER_TEMP/reply.md"
             else
               complete=false

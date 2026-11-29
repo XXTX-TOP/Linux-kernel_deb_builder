@@ -15,6 +15,7 @@ from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener, urlopen
 
 from apt_mirrors import mirror_list
+from validated_artifacts import NoArtifact, RunIndex, in_job
 from lab_records import WORKFLOWS as LAB_WORKFLOWS, historical_rows, report_rows
 
 from center_records import (
@@ -63,15 +64,15 @@ def read_runs(api, meta):
 
     def enrich(r):
         run_id = r["id"]
-        jobs = gh_api(f"{api}/actions/runs/{run_id}/jobs?per_page=100")["jobs"]
-        artifacts = gh_api(f"{api}/actions/runs/{run_id}/artifacts?per_page=100")["artifacts"]
+        jobs = [j for p in gh_api(f"{api}/actions/runs/{run_id}/jobs?filter=all&per_page=100", pages=True) for j in p["jobs"]]
+        artifacts = [a for p in gh_api(f"{api}/actions/runs/{run_id}/artifacts?per_page=100", pages=True) for a in p["artifacts"]]
         url = r["html_url"]
-        return dict(id=run_id, number=r["run_number"], title=r["display_title"], workflow=r["name"],
+        return dict(id=run_id, attempt=r["run_attempt"], number=r["run_number"], title=r["display_title"], workflow=r["name"],
                     path=r["path"], event=r["event"], status=r["status"], conclusion=r["conclusion"],
                     started_at=r["run_started_at"], updated_at=r["updated_at"], sha=r["head_sha"], url=url,
                     jobs=[job_record(j) for j in jobs],
                     artifacts=[dict(id=a["id"], name=a["name"], size=a["size_in_bytes"], digest=a.get("digest"),
-                                    expired=a["expired"], url=f"{url}/artifacts/{a['id']}") for a in artifacts])
+                                    expired=a["expired"], created_at=a["created_at"], url=f"{url}/artifacts/{a['id']}") for a in artifacts])
     with ThreadPoolExecutor(max_workers=6) as pool:
         return list(pool.map(enrich, selected))
 
@@ -120,6 +121,27 @@ def collect_artifacts(api, runs, directory, result):
     downloaded = 0
     for run in runs:
         recovery_checks(api, run, result)
+        index = RunIndex(api.removeprefix("repos/"), run["id"], run["sha"], run["attempt"],
+                         run["artifacts"], run["jobs"])
+        selected = {}
+        run["native_artifact_index"] = True
+        for asset in run["artifacts"]:
+            match = BUILD_ARTIFACT.fullmatch(asset["name"])
+            if not match or not asset["name"].startswith("linux-") or asset["expired"]:
+                continue
+            version, arch, profile = match.groups()
+            key = (version, arch, profile or "generic")
+            if key not in selected:
+                try:
+                    selected[key] = index.select(arch, key[2], version)
+                except NoArtifact:
+                    selected[key] = None
+                except (ValueError, KeyError) as exc:
+                    print(f"Skipping unverifiable native artifact in run {run['id']}: {exc}", file=sys.stderr)
+                    selected[key] = None
+            package = selected[key]
+            if package and asset["id"] == package["id"]:
+                asset.update(validated_job=package["validation_job_id"], validated_attempt=package["attempt"])
         for a in sorted(run["artifacts"], key=lambda record: not record["name"].startswith("metadata-")):
             if a["expired"] or not a["digest"] or a["size"] > 40_000_000 or downloaded + a["size"] > 140_000_000:
                 continue
@@ -141,6 +163,18 @@ def collect_artifacts(api, runs, directory, result):
                 profile = profile or "generic"
                 key = (version, arch, profile)
                 if key in seen:
+                    continue
+                package = selected.get(key)
+                if not package:
+                    continue
+                if name.startswith("metadata-"):
+                    suffix = f"-attempt-{package['attempt']}" if package["name"].endswith(f"-attempt-{package['attempt']}") else ""
+                    if name != f"metadata-{version}-{arch}-{profile}{suffix}" or not any(
+                        j["name"].split(" / ")[-1] == f"Validate {version} · {arch}" and j["conclusion"] == "success"
+                        and j["id"] == package["validation_job_id"] and in_job(a, j) for j in index.jobs
+                    ):
+                        continue
+                elif a["id"] != package["id"]:
                     continue
                 downloaded += a["size"]
                 files = artifact_files(api, a, directory, {"build-info.json", "kernel.config", "compatibility.log", "ccache.txt", "SHA256SUMS"})

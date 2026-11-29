@@ -5,7 +5,6 @@ ref=$1 arch=$2 out=$3 profile=${4:-generic}
 scripts=$(cd "$(dirname "$0")" && pwd)
 key="$scripts/../keys/release.asc"
 repo=${GITHUB_REPOSITORY:?}
-api="repos/$repo"
 case "$arch" in amd64|arm64) ;; *) exit 2 ;; esac
 case "$profile" in generic|balanced|minimal) ;; *) exit 2 ;; esac
 [[ $(dpkg --print-architecture) == "$arch" ]]
@@ -34,20 +33,14 @@ if [[ "$ref" =~ ^run:([1-9][0-9]*)$ ]]; then
     bash "$scripts/trusted-artifact.sh" run "$run" > run.json
     jq -e '.status=="completed" and .conclusion=="success"' run.json >/dev/null
     sha=$(jq -er .head_sha run.json)
-    gh api --paginate --slurp "$api/actions/runs/$run/artifacts?per_page=100" > pages.json
-    python3 "$scripts/bench-input.py" artifact "$arch" "$profile" pages.json > artifact.json
+    python3 "$scripts/validated_artifacts.py" --run-id "$run" --sha "$sha" --arch "$arch" --profile "$profile" \
+        --unpack extracted > artifact.json
     id=$(jq -er .id artifact.json)
     digest=$(jq -er .digest artifact.json)
-    name=$(jq -er .name artifact.json)
-    bash "$scripts/trusted-artifact.sh" unzip "$id" "$digest" extracted
     folder=$(python3 "$scripts/recover-archive.py" verify "$PWD/extracted")
     info="$folder/build-info.json"
-    version=$(jq -er .version "$info")
-    suffix=''
-    if [[ "$profile" != generic ]]; then suffix="-$profile"; fi
-    [[ "$name" == "linux-$version-$arch$suffix" ]]
-    gh api --paginate --slurp "$api/actions/runs/$run/jobs?filter=all&per_page=100" |
-        python3 "$scripts/bench-input.py" job "$version" "$arch" "$sha"
+    version=$(jq -er .kernel_version artifact.json)
+    jq -e --arg version "$version" '.version==$version' "$info" >/dev/null
     jq -e --arg sha "$sha" '.tested_commit==$sha' "$info" >/dev/null
     deb_version=$(jq -er .deb_version "$info")
     if [[ -f "$folder/reused-from.txt" ]]; then

@@ -4,10 +4,36 @@ import os
 from pathlib import Path
 import re
 import subprocess
+from urllib.parse import urlencode
+
+from validated_artifacts import NoArtifact, RunIndex, pages
 
 tracks = json.loads(os.environ["TRACKS"])
 if not isinstance(tracks, list) or len(tracks) > 8:
     raise SystemExit("KERNEL_TRACKS must be a JSON array of at most 8 channels")
+repository = os.environ["GITHUB_REPOSITORY"]
+head = os.environ["GITHUB_SHA"]
+query = urlencode({"head_sha": head, "branch": os.environ["GITHUB_REF_NAME"], "status": "success", "per_page": 100})
+producer_runs = [r for r in pages(f"repos/{repository}/actions/runs?{query}", "workflow_runs")
+                 if r["path"] in (".github/workflows/build.yml", ".github/workflows/maintenance.yml")
+                 and r["event"] in ("push", "workflow_dispatch", "schedule") and r["head_sha"] == head
+                 and r.get("head_repository") and r["head_repository"]["id"] == r["repository"]["id"]]
+indexes = {}
+
+
+def already_built(version, arch):
+    for run in producer_runs:
+        rid = run["id"]
+        if rid not in indexes:
+            indexes[rid] = RunIndex.fetch(repository, rid, head)
+        try:
+            indexes[rid].select(arch, "generic", version)
+            return True
+        except NoArtifact:
+            continue
+    return False
+
+
 jobs = []
 for track in tracks:
     if track == "mainline":
@@ -18,12 +44,7 @@ for track in tracks:
         raise SystemExit(f"Invalid maintenance track: {track!r}")
     version = subprocess.check_output(["python3", "get-newest-version.py", *args], text=True).split()[0]
     for arch in ("amd64", "arm64"):
-        response = subprocess.check_output([
-            "gh", "api", "--method", "GET", f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/artifacts",
-            "-f", f"name=linux-{version}-{arch}", "-F", "per_page=100",
-        ])
-        if any(not artifact["expired"] and (artifact.get("workflow_run") or {}).get("head_sha") == os.environ["GITHUB_SHA"]
-               for artifact in json.loads(response)["artifacts"]):
+        if already_built(version, arch):
             continue
         job = {"channel": channel, "series": series, "arch": arch}
         if job not in jobs:

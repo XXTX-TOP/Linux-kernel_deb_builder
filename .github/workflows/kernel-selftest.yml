@@ -66,11 +66,13 @@ jobs:
           fi
           sudo apt-get -o Acquire::Retries=3 update
           sudo apt-get install --no-install-recommends -y "${packages[@]}"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      - name: Fetch the latest successful native upload for this architecture
         if: inputs.source_ref == ''
-        with:
-          name: linux-${{ inputs.version }}-${{ matrix.arch }}${{ inputs.profile != 'generic' && format('-{0}', inputs.profile) || '' }}
-          path: bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/validated_artifacts.py --run-id "$GITHUB_RUN_ID" --sha "$GITHUB_SHA" \
+            --attempt "$GITHUB_RUN_ATTEMPT" --version "$VERSION" --arch "$ARCH" --profile "$PROFILE" --unpack bundle
       - name: Verify source identity and kernel bundle
         env:
           GH_TOKEN: ${{ github.token }}

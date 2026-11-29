@@ -10,7 +10,7 @@ import zipfile
 from urllib.parse import quote
 
 TAG = re.compile(r"kernel-v(\d+\.\d+(?:\.\d+)?)-r([1-9]\d*)")
-BUILD_ARTIFACT = re.compile(r"(?:metadata|linux)-(\d+\.\d+(?:\.\d+)?(?:-rc\d+)?)-(amd64|arm64)(?:-(generic|balanced|minimal))?")
+BUILD_ARTIFACT = re.compile(r"(?:metadata|linux)-(\d+\.\d+(?:\.\d+)?(?:-rc\d+)?)-(amd64|arm64)(?:-(generic|balanced|minimal))?(?:-attempt-[1-9][0-9]*)?")
 METRICS = {"boot_ns": "Boot to PID 1", "getpid_ns": "200,000 getpid", "pipe_ns": "5,000 pipe round trips"}
 
 
@@ -183,7 +183,7 @@ def security_rows(feed):
 
 
 def job_record(job):
-    fields = ("id", "name", "status", "conclusion", "started_at", "completed_at", "runner_name", "labels")
+    fields = ("id", "name", "status", "conclusion", "started_at", "completed_at", "runner_name", "labels", "run_attempt", "head_sha")
     result = {key: job.get(key) for key in fields}
     result["labels"] = job.get("labels") or []
     result.update(url=job["html_url"], log_url=job["html_url"], duration_seconds=None,
