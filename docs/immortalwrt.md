@@ -12,3 +12,9 @@
 ```sh
 gh workflow run immortalwrt.yml --ref triple -f mode=all -f device=generic
 ```
+
+## 已完成的设备验证
+
+2026 年 11 月 29 日，官方 25.12.2 SDK 成功生成 `xxtx-immortal-info-1.0-r1.apk`。软件包为 774 字节，SHA-256 为 `7dd831480a1e1a6df439881e717df8e20050a241f2f190c4537e00225ebd1a19`。[SDK 构建记录](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46231717601/job/141248763993)
+
+同版 ImageBuilder 生成的 x86/64 generic 固件已在 QEMU 中启动。串口确认发行版、目标和 Linux 6.12.103；DHCP 分配和续租、IPv4 NAT、DNS 转发、TCP/UDP、IPv6、802.1Q 与 PPPoE 插件配置探测均通过。报告共 12 项 PASS、2 项 SKIP，后两项为该默认固件未提供的 WireGuard 和 SQM。[固件、原始串口日志及网络报告](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46275435951)
