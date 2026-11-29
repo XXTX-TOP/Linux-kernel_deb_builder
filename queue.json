@@ -185,8 +185,10 @@
       "recipe": "fbc10663a15701a900545223d5c3460ea857de27f64eecc217744af2cd88756c",
       "request_run": "46291831884",
       "requested_commit": "c1b06b7142b415685dede51392ba81bcd46d7e82",
+      "run_id": 46292831816,
       "slots": 3,
-      "status": "dispatching",
+      "status": "submitted",
+      "url": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46292831816",
       "workflow": "distribution-packages.yml"
     },
     "ff583678137b560fcdcfe4d50a6b": {
