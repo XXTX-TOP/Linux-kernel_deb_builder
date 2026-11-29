@@ -13,12 +13,12 @@ from kernel_builder.published import find_release  # noqa: E402
 RUNNERS = {"amd64": "ubuntu-24.04", "arm64": "ubuntu-24.04-arm"}
 CONFIGS = {"amd64": "config", "arm64": "config-x/arm64/desktop.config"}
 COMMON = [
-    ".github/workflows/kernel.yml", ".github/actions", "build_action.sh", "config_setup.sh",
-    "get-newest-version.py", "scripts/configure-kernel.sh", "scripts/verified-source.sh",
+    ".github/workflows/kernel.yml", ".github/workflows/kernel-native.yml", ".github/actions", "build_action.sh", "config_setup.sh",
+    "get-newest-version.py", "scripts/configure-kernel.sh", "scripts/kbuild-observe.py", "scripts/verified-source.sh",
     "src/kernel_builder", "schemas", "scripts/boot-init.c", "scripts/check-packages.sh", "scripts/audit-kconfig.py", "scripts/compat-container.sh", "scripts/boot-test.sh", "scripts/compat-test.sh",
-    "scripts/validate-kernel.sh", "configs/common", "keys/release.asc",
+    "scripts/check-header-abi.py", "packaging/portable-host-tools.mk", "scripts/validate-kernel.sh", "configs/common", "keys/release.asc",
 ]
-DISTRIBUTION = [".github/workflows/build.yml", "packaging", "docs/xkernel.md"]
+DISTRIBUTION = [".github/workflows/build.yml", ".github/workflows/kernel-selftest.yml", "scripts/lab", "packaging", "docs/xkernel.md"]
 
 
 def unchanged(sha, paths):

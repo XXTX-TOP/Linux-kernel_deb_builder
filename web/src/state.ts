@@ -19,8 +19,9 @@ export interface Config {id:string;name:string;arch:string;profile:string;versio
 export interface Compatibility {version:string;arch:string;profile:string;distribution:string;status:string;source_kind:string;url:string}
 export interface Benchmark {arch:string;run_id:number;url:string;metrics:{name:string;baseline_ms:number;candidate_ms:number;change_pct:number}[];baseline:string;candidate:string}
 export interface Security {id:string;title:string;status:string;url:string;date:string;description:string}
-interface Catalog {versions:Version[];releases:Release[];builds:Run[];statistics:Stats[];configs:Config[];compatibility:Compatibility[];benchmarks:Benchmark[];security:Security[]}
-export const center = reactive<Catalog>({versions:[],releases:[],builds:[],statistics:[],configs:[],compatibility:[],benchmarks:[],security:[]})
+export interface LabRecord {suite:string;name:string;arch:string;profile:string;version:string;status:'PASS'|'FAIL'|'ERROR'|'SKIP';url:string;artifact_url?:string;run_id?:number;sha?:string;environment?:string;baseline?:string;compiler?:string;seconds?:number|null;repeat?:string;regression?:boolean;detail?:string}
+interface Catalog {lab:LabRecord[];versions:Version[];releases:Release[];builds:Run[];statistics:Stats[];configs:Config[];compatibility:Compatibility[];benchmarks:Benchmark[];security:Security[]}
+export const center = reactive<Catalog>({lab:[],versions:[],releases:[],builds:[],statistics:[],configs:[],compatibility:[],benchmarks:[],security:[]})
 export const loading = ref(true)
 export const errors = ref<string[]>([])
 export const updated = ref('')

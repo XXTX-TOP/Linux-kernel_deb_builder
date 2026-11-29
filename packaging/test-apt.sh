@@ -26,7 +26,8 @@ release=$(jq -er '.kernelrelease | select(test("^[0-9][a-z0-9.+_-]+$"))' "$asset
 compiled=$(jq -er .deb_version "$assets/$info")
 dpkg --validate-version "$compiled"
 
-for distro in debian:trixie-slim ubuntu:24.04; do
+mapfile -t distributions < "$packaging/../scripts/lab/distributions.txt"
+for distro in "${distributions[@]}"; do
     docker pull --platform "linux/$arch" "$distro"
     image=$(docker image inspect --format '{{.Id}}' "$distro")
     printf 'APT installation: %s on %s (%s)\n' "$distro" "$arch" "$image"

@@ -1,0 +1,20 @@
+# 构建性能实验
+
+**Lab build performance** 在 GitHub 原生 amd64 或 arm64 运行器上比较内核构建设置。每组试验固定内核源码及签名、架构、配置、编译器、目标和运行器。各轮交替倒序测量候选，记录原始结果。手动运行不修改已有构建、发布资产和生产缓存。[工作流](../.github/workflows/build-benchmark.yml)
+
+| 阶段 | 测量内容 |
+| --- | --- |
+| `demo`、`jobs` | 默认双架构、Minimal、GCC。示范比较 2/4 并行，完整参数扫描包括 2/4/5/6/8。超过运行器内存或 CPU 上限的设置记录为 SKIP。 |
+| `cache`、`cross-version` | 在重新创建的对象目录比较关闭、空缓存及同版本预热。跨版本试验使用明确指定、输入版本更早的已验签内核预热，然后测量目标内核。 |
+| `cache-size`、`cache-compression` | 比较 512M/1G/2G/3G 的已预热缓存，以及冷缓存 zstd 压缩级别 -1/1/3/6。记录本轮 ccache 命中、未命中及实际占用字节。 |
+| `source`、`incremental` | 分别比较重新下载及使用已缓存源码归档的抓取、验签和解包时间，或相同 Kbuild 命令使用空对象目录及复用对象目录的时间。增量试验逐个比较对象的 inode、修改时间和大小，同时核对 `init/main.o` 的 SHA-256。 |
+| `packaging` | 先构建真实内核 Debian 包，解包同一个镜像 DEB。在同一份文件树上比较 XZ、Zstandard、Gzip，分别测试 1/3/6/9 级压缩及 XZ、Zstandard 的 1/2/4 线程上限。记录时间、最终字节、哈希和实际压缩成员。 |
+| `full-matrix` | 强制完整 `headers all` 和 `bindeb-pkg`。三项选择都设为 `all` 时，执行两个架构 × 两个配置 × 两种编译器 × 开关缓存，共 16 组，每组在同一台机器上重复三轮，最多同时运行两组。每组记录每轮包的真实大小。启用缓存组第一轮从空缓存开始，后续轮次复用。 |
+| `confirm` | 提供同库默认分支成功的 jobs、demo、cache、cache-size 或 packaging 运行 ID。核对工作流、提交、架构、编译器、内核版本和 GitHub 工件 SHA-256 后读取建议值。使用正式构建入口，获得真实 generic DEB，实际检验包、QEMU 启动、两种发行版安装、模块编译与卸载。每一轮的生产设置与候选设置都在同一台原生运行器上构建、验证并保存记录和校验清单。不同轮分配独立作业，以适应 GitHub 的单作业时限。 |
+| `cache-integrity` | 在私有临时目录编译极小 C 程序，检查缓存条目、损坏本地测试条目并验证可正常重编，再验证故意产生的编译错误仍然失败。 |
+
+`workload=sample` 的编译目标是 `init/main.o` 和 `kernel/time/`，计时前完成相同的配置与 prepare。`workload=full` 编译 headers 和所有配置目标，随后生成并检查各个 Debian 包，分别记录编译与打包用时。打包、完整矩阵和最终确认阶段始终采用完整目标。GitHub 主机的 CPU、存储及可用内存会随作业变化，完整 generic 构建应按单个作业的 350 分钟时限分阶段运行。
+
+每一组输出 `lab-report-build-<arch>-<profile>-<compiler>-<cache>` 工件，其中 `report.json` 含运行器、编译器、时间、设置、逐次测量与建议，压缩日志可独立下载。实验只在同台运行器、同一负载内产生建议，至少两轮都胜过第二名且中位耗时差达到 5% 才报告候选。从未触及最小容量的缓存测量会保留读数并跳过容量建议。最终确认在正式入口支持的建议中选取观测用时改善最大的单项，支持并行数、ccache 开关或容量以及 DEB 压缩档。实验产物与测量设置不自动发布或覆盖生产参数。
+
+正式构建记录中，`compile_seconds` 对应 `headers all`，`package_seconds` 对应后续的 `bindeb-pkg`，`compression` 记录所选配置及软件包成员核验过的算法。缺少 `package_seconds` 的历史构建曾把 `bindeb-pkg` 整体计入 `compile_seconds`，比较跨修订数据时应采用相同口径。`ccache.json` 和 `build-info.json` 的精简缓存统计均来自该次构建的私有统计日志。

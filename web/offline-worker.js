@@ -5,7 +5,7 @@ self.addEventListener('install', event => {
   event.waitUntil((async()=>{
     const cache=await caches.open(name)
     await cache.addAll(shell)
-    const keys=['versions','releases','builds','statistics','compatibility','benchmarks','security','configs']
+    const keys=['versions','releases','builds','statistics','compatibility','benchmarks','security','configs','lab']
     await Promise.allSettled(keys.map(key=>cache.add('api/v1/'+key+'.json')))
     await self.skipWaiting()
   })())

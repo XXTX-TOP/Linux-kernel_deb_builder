@@ -8,6 +8,9 @@ on:
     types: [created]
 
 permissions: {}
+concurrency:
+  group: issue-kernel-request-${{ github.event.issue.number }}
+  queue: max
 
 jobs:
   authorize:
@@ -21,6 +24,7 @@ jobs:
       contents: read
       issues: read
     outputs:
+      ready: ${{ steps.request.outputs.ready }}
       architecture: ${{ steps.request.outputs.architecture }}
       profile: ${{ steps.request.outputs.profile }}
       channel: ${{ steps.request.outputs.channel }}
@@ -46,11 +50,17 @@ jobs:
             [[ "$rerun_permission" =~ ^(admin|maintain|write)$ ]]
           fi
           gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" > "$RUNNER_TEMP/current-issue.json"
+          if jq -e '.state == "closed"' "$RUNNER_TEMP/current-issue.json" >/dev/null; then
+            echo "Issue already closed. Prior approval handled." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
           python3 scripts/build-request.py "$GITHUB_EVENT_PATH" "$RUNNER_TEMP/current-issue.json" \
             "$permission" >> "$GITHUB_OUTPUT"
 
   acknowledge:
     needs: authorize
+    if: needs.authorize.outputs.ready == 'true'
     runs-on: ubuntu-24.04
     permissions:
       issues: write
@@ -66,12 +76,11 @@ jobs:
 
   build:
     needs: authorize
-    concurrency:
-      group: issue-kernel-build-${{ github.event.issue.number }}
-      cancel-in-progress: false
+    if: needs.authorize.outputs.ready == 'true'
     permissions:
       actions: read
       contents: read
+      packages: read
     uses: ./.github/workflows/kernel.yml
     with:
       channel: ${{ needs.authorize.outputs.channel }}
@@ -81,12 +90,13 @@ jobs:
       profile: ${{ needs.authorize.outputs.profile }}
       compiler: ${{ needs.authorize.outputs.compiler }}
       cache: ${{ needs.authorize.outputs.cache == 'true' }}
+      compression: fast
       incremental: false
       boot_test: true
 
   finish:
     needs: [authorize, acknowledge, build]
-    if: always() && needs.authorize.result == 'success'
+    if: always() && needs.authorize.result == 'success' && needs.authorize.outputs.ready == 'true'
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -117,7 +127,7 @@ jobs:
           complete=true
           for target in "${targets[@]}"; do
             name="linux-$VERSION-$target"
-            if [[ "$PROFILE" == minimal ]]; then name+="-minimal"; fi
+            if [[ "$PROFILE" != generic ]]; then name+="-$PROFILE"; fi
             if id=$(jq -er --arg name "$name" '[.[].artifacts[] | select(.name==$name and .expired==false and .size_in_bytes>0)] |
               if length==1 then first.id else error("missing validated artifact") end' "$RUNNER_TEMP/artifacts.json"); then
               printf -- '- [下载 %s 的验证产物](%s/artifacts/%s)\n' "$target" "$url" "$id" >> "$RUNNER_TEMP/reply.md"

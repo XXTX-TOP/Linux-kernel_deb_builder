@@ -1,0 +1,130 @@
+name: Lab build performance
+run-name: Lab ${{ inputs.stage }} · ${{ inputs.workload }} · ${{ inputs.architecture }} / ${{ inputs.profile }} / ${{ inputs.compiler }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: Experiment phase (full-matrix runs each chosen cache combination three times)
+        type: choice
+        options: [demo, jobs, cache, cache-size, cache-compression, cross-version, packaging, source, incremental, full-matrix, confirm, cache-integrity]
+      workload:
+        description: Kbuild sample or full headers/all and Debian packaging
+        type: choice
+        options: [sample, full]
+      architecture:
+        description: Native architecture
+        type: choice
+        options: [all, amd64, arm64]
+      profile:
+        description: Kernel configuration (select all for both profiles)
+        type: choice
+        options: [minimal, generic, all]
+      compiler:
+        description: Native toolchain
+        type: choice
+        options: [gcc, clang, all]
+      version:
+        description: Exact upstream kernel or empty for latest stable
+        type: string
+      baseline_version:
+        description: Prior exact upstream version for cross-version cache
+        type: string
+      repetitions:
+        description: Observations per setting on this runner
+        type: choice
+        options: ['2', '3', '5']
+      candidate_run:
+        description: Successful Lab run ID with a production-supported recommendation for generic confirmation
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      version: ${{ steps.plan.outputs.version }}
+      source: ${{ steps.plan.outputs.source }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          STAGE: ${{ inputs.stage }}
+          ARCH: ${{ inputs.architecture }}
+          PROFILE: ${{ inputs.profile }}
+          COMPILER: ${{ inputs.compiler }}
+          WORKLOAD: ${{ inputs.workload }}
+          VERSION: ${{ inputs.version }}
+          PRIOR: ${{ inputs.baseline_version }}
+          CANDIDATE: ${{ inputs.candidate_run }}
+          REPEATS: ${{ inputs.repetitions }}
+        run: |
+          if [[ "$STAGE" == confirm ]]; then [[ "$CANDIDATE" =~ ^[1-9][0-9]*$ ]]; fi
+          if [[ "$STAGE" == cross-version ]]; then
+            [[ -n "$PRIOR" ]]
+            python3 get-newest-version.py exact --version "$PRIOR"
+          fi
+          params=(stable)
+          if [[ -n "$VERSION" ]]; then params=(exact --version "$VERSION"); fi
+          resolved=$(python3 get-newest-version.py "${params[@]}")
+          IFS=$'\t' read -r version source <<< "$resolved"
+          if [[ "$STAGE" == cross-version ]]; then dpkg --compare-versions "${PRIOR/-rc/~rc}" lt "${version/-rc/~rc}"; fi
+          matrix=$(python3 scripts/lab-build-plan.py "$STAGE" "$ARCH" "$PROFILE" "$COMPILER" "$WORKLOAD" "$REPEATS")
+          printf 'version=%s\nsource=%s\nmatrix=%s\n' "$version" "$source" "$matrix" >> "$GITHUB_OUTPUT"
+
+  measure:
+    needs: plan
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    name: Lab · ${{ matrix.arch }} · ${{ matrix.profile }} · ${{ matrix.compiler }} · ${{ matrix.cache }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 350
+    permissions:
+      actions: read
+      contents: read
+    env:
+      STAGE: ${{ inputs.stage }}
+      WORKLOAD: ${{ inputs.workload }}
+      ARCH: ${{ matrix.arch }}
+      PROFILE: ${{ matrix.profile }}
+      COMPILER: ${{ matrix.compiler }}
+      CACHE_CELL: ${{ matrix.cache }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      SOURCE: ${{ needs.plan.outputs.source }}
+      PRIOR: ${{ inputs.baseline_version }}
+      REPEATS: ${{ inputs.repetitions }}
+      CANDIDATE_RUN: ${{ inputs.candidate_run }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-kernel
+        with:
+          compiler: ${{ matrix.compiler }}
+      - name: Install generic validation tools
+        if: inputs.stage == 'confirm'
+        run: |
+          if [[ "$ARCH" == arm64 ]]; then qemu='qemu-system-arm'; else qemu='qemu-system-x86'; fi
+          sudo apt-get install -y --no-install-recommends "$qemu" python3-jsonschema
+      - name: Resolve recommendation from the original Lab report
+        if: inputs.stage == 'confirm'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/lab-confirm-input.py "$CANDIDATE_RUN" "$ARCH" "$COMPILER" "$VERSION" "$RUNNER_TEMP/candidate.json"
+      - name: Run controlled measurements
+        run: python3 scripts/lab-build.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: lab-report-build-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.compiler }}-${{ matrix.cache }}
+          path: lab-output/
+          if-no-files-found: ignore
+          retention-days: 14

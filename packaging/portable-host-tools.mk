@@ -1,0 +1,15 @@
+# External module builds execute these native helpers on the installation host.
+# Ubuntu 22.04 ships glibc 2.35. A builder with newer libc must not introduce
+# a runtime requirement through host-side string parsers in these tools.
+# Kbuild rebuilds modpost with either of these target names when packaging.
+HOSTLDLIBS_modpost += -static
+HOSTLDLIBS_mod/modpost += -static
+HOSTLDLIBS_insert-sys-cert += -static
+
+ifneq ($(filter %/tools/objtool,$(CURDIR)),)
+# Let upstream probe its optional libraries with the same linkage used at the
+# final link. pkg-config supplies transitive dependencies of static libelf.
+override HOSTCFLAGS += -static
+override HOSTLDFLAGS += -static
+override HOSTPKG_CONFIG := $(or $(firstword $(HOSTPKG_CONFIG)),pkg-config) --static
+endif

@@ -5,16 +5,22 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 arch=${1:?expected Debian architecture}
 profile=${2:-generic}
 custom=${3:-}
+if [[ -n "${KBUILD_OUTPUT:-}" ]]; then mkdir -p -- "$KBUILD_OUTPUT"; fi
+out=$(cd "${KBUILD_OUTPUT:-.}" && pwd -P)
+config_file="$out/.config"
 case "$arch" in
     amd64) karch=x86_64; arch_symbol=X86_64 ;;
     arm64) karch=arm64; arch_symbol=ARM64 ;;
     *) echo "Unsupported architecture: $arch" >&2; exit 2 ;;
 esac
+configure_make=(make "ARCH=$karch")
+if [[ "$out" != "$(pwd -P)" ]]; then configure_make+=("O=$out"); fi
+if [[ -n "${KERNEL_CC:-}" ]]; then configure_make+=("CC=$KERNEL_CC"); fi
 case "$profile" in
     minimal)
         if [[ -n "$custom" ]]; then echo 'A full custom config requires the generic profile' >&2; exit 2; fi
-        cat "$repo/configs/minimal/common.config" "$repo/configs/minimal/$arch.config" > .minimal.config
-        make ARCH="$karch" KCONFIG_ALLCONFIG=.minimal.config alldefconfig
+        cat "$repo/configs/minimal/common.config" "$repo/configs/minimal/$arch.config" > "$out/.minimal.config"
+        "${configure_make[@]}" "KCONFIG_ALLCONFIG=$out/.minimal.config" alldefconfig
         ;;
     generic)
         if [[ -n "$custom" ]]; then
@@ -23,21 +29,21 @@ case "$profile" in
                 *) echo 'Choose a tracked config, config-x/ or configs/custom/ file' >&2; exit 2 ;;
             esac
             # Read a committed blob rather than following filesystem links.
-            git -C "$repo" cat-file blob "HEAD:$custom" > .config
-            if ! grep -Fxq "CONFIG_$arch_symbol=y" .config; then
+            git -C "$repo" cat-file blob "HEAD:$custom" > "$config_file"
+            if ! grep -Fxq "CONFIG_$arch_symbol=y" "$config_file"; then
                 echo "$custom must be a complete $arch kernel configuration" >&2
                 exit 1
             fi
-            scripts/config --set-str LOCALVERSION "-$arch-xxtxtop-custom" --disable LOCALVERSION_AUTO
+            scripts/config --file "$config_file" --set-str LOCALVERSION "-$arch-xxtxtop-custom" --disable LOCALVERSION_AUTO
         elif [[ "$arch" == amd64 ]]; then
-            cp "$repo/config" .config
+            cp "$repo/config" "$config_file"
         else
-            make ARCH="$karch" defconfig
-            scripts/kconfig/merge_config.sh -m .config "$repo/config-x/arm64/desktop.config"
+            "${configure_make[@]}" defconfig
+            scripts/kconfig/merge_config.sh -m -O "$out" "$config_file" "$repo/config-x/arm64/desktop.config"
         fi
         ;;
     *) echo "Unknown kernel profile: $profile" >&2; exit 2 ;;
 esac
-bash "$repo/config_setup.sh"
-make ARCH="$karch" olddefconfig
-python3 "$repo/scripts/audit-kconfig.py" "$arch" "$profile" .config config-features.tsv
+bash "$repo/config_setup.sh" "$config_file"
+"${configure_make[@]}" olddefconfig
+python3 "$repo/scripts/audit-kconfig.py" "$arch" "$profile" "$config_file" "$out/config-features.tsv"

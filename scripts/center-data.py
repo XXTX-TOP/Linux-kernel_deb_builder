@@ -13,6 +13,8 @@ from urllib.error import HTTPError
 from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener, urlopen
 
+from lab_records import WORKFLOWS as LAB_WORKFLOWS, historical_rows, report_rows
+
 from center_records import (
     BUILD_ARTIFACT, arch_statistics, archived_deb_sizes, benchmark_row, compatibility_rows, compilation_record,
     config_values, download_history, job_record, kernel_debs, release_rows, security_rows, selected_members, validate_bundle,
@@ -22,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ARCHES = ("amd64", "arm64")
 UPSTREAM = "https://www.kernel.org/releases.json"
 CISA = "https://github.com/cisagov/kev-data"
-WORKFLOWS = {"build.yml", "recover.yml", "benchmark.yml"}
+WORKFLOWS = {"build.yml", "recover.yml", "benchmark.yml"} | LAB_WORKFLOWS
 CONFIGS = [
     ("amd64", "generic", "config", "complete"),
     ("arm64", "generic", "config-x/arm64/desktop.config", "fragment"),
@@ -49,7 +51,7 @@ def read_runs(api, meta):
         filename = workflow["path"].removeprefix(".github/workflows/")
         if filename not in WORKFLOWS:
             continue
-        query = f"branch={quote(branch, safe='')}&per_page={limits[filename]}"
+        query = f"branch={quote(branch, safe='')}&per_page={limits.get(filename, 4)}"
         runs = gh_api(f"{api}/actions/workflows/{workflow['id']}/runs?{query}")["workflow_runs"]
         selected.extend(r for r in runs if r["path"] == workflow["path"] and r["head_branch"] == branch
                         and r["head_repository"] and r["head_repository"]["id"] == meta["id"]
@@ -119,6 +121,11 @@ def collect_artifacts(api, runs, directory, result):
             if a["expired"] or not a["digest"] or a["size"] > 40_000_000 or downloaded + a["size"] > 140_000_000:
                 continue
             name, url = a["name"], a["url"]
+            if name.startswith("lab-report-") and Path(run["path"]).name in LAB_WORKFLOWS | {"build.yml"}:
+                downloaded += a["size"]
+                files = artifact_files(api, a, directory, {"report.json"})
+                result["lab"].extend(report_rows(files, run, a))
+                continue
             match = BUILD_ARTIFACT.fullmatch(name)
             if run["path"].endswith("/benchmark.yml") and run["conclusion"] == "success" and re.fullmatch(r"qemu-benchmark-(amd64|arm64)", name):
                 downloaded += a["size"]
@@ -246,7 +253,7 @@ def main():
         feed = json.load(response)
     stamp = datetime.now(timezone.utc).isoformat()
     result = dict(versions=[], releases=[], builds=[], statistics=[], compatibility=[], benchmarks=[], security=[], configs=[],
-                  compile_records=[])
+                  compile_records=[], lab=[])
     for row in feed["releases"]:
         result["versions"].append(dict(version=row["version"], channel=row["moniker"], eol=row.get("iseol", False),
                                        date=row["released"]["isodate"], source_url=row.get("source"), url=row.get("gitweb") or UPSTREAM,
@@ -269,6 +276,7 @@ def main():
         cache.mkdir(parents=True, exist_ok=True)
         collect_artifacts(api, result["builds"], cache, result)
         release_evidence(args.repository, result["releases"], Path(temp), result)
+    result["lab"].extend(historical_rows(result["compatibility"], result["benchmarks"]))
     kev = gh_api("repos/cisagov/kev-data/contents/known_exploited_vulnerabilities.json", raw=True)
     result["security"] = security_rows(kev)
     runs = [r for r in result["builds"] if r["path"].endswith("/build.yml")]
@@ -289,7 +297,7 @@ def main():
             stats["compile_records"].append(record)
     stats["download_history"] = download_history(previous_statistics(args.repository), repo,
                                                  datetime.fromisoformat(stamp).date(), stats["downloads"])
-    sources = dict(versions=UPSTREAM, releases=repo + "/releases", builds=repo + "/actions", statistics=repo,
+    sources = dict(lab=repo + "/actions", versions=UPSTREAM, releases=repo + "/releases", builds=repo + "/actions", statistics=repo,
                    security=CISA, configs=repo, compatibility=repo + "/actions", benchmarks=repo + "/actions/workflows/benchmark.yml")
     args.output.mkdir(parents=True, exist_ok=True)
     for key, items in result.items():

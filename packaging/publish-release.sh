@@ -40,7 +40,7 @@ check_public_assets() {
 }
 
 cat > "$work/notes" <<EOF
-Linux $version，Debian 修订 $revision。amd64 和 arm64 均已通过 QEMU 启动验证，并在 Debian 13 和 Ubuntu 24.04 中通过签名 APT 元包安装验证。
+Linux $version，Debian 修订 $revision。amd64 和 arm64 均已通过 QEMU 启动验证，并在 Debian 12、Debian 13、Ubuntu 22.04、24.04 和 26.04 中通过签名 APT 元包安装验证。
 测试提交为 \`$GITHUB_SHA\`，每个架构的配置、构建记录和启动日志均随包提供。
 
 APT 地址为 $ref/ ，suite 为 \`./\`。滚动更新地址为 https://github.com/$GITHUB_REPOSITORY/releases/latest/download/ 。
@@ -55,7 +55,7 @@ if [[ -n "$id" ]]; then
         exit 0
     fi
 else
-    gh release create "$tag" --target "$GITHUB_SHA" --draft --title "Linux Kernel $version · r$revision" --notes-file "$work/notes"
+    gh release create "$tag" --verify-tag --draft --title "Linux Kernel $version · r$revision" --notes-file "$work/notes"
 fi
 gh release upload "$tag" "$assets"/* --clobber
 id=$(gh release view "$tag" --json databaseId --jq .databaseId)
@@ -74,5 +74,5 @@ if [[ "$previous" =~ ^kernel-v([0-9.]+)-r([0-9]+)$ ]] &&
    dpkg --compare-versions "$version-$revision" lt "${BASH_REMATCH[1]}-${BASH_REMATCH[2]}"; then
     latest=false
 fi
-gh release edit "$tag" --target "$GITHUB_SHA" --draft=false "--latest=$latest" --notes-file "$work/notes"
+gh release edit "$tag" --draft=false "--latest=$latest" --notes-file "$work/notes"
 verify_tag

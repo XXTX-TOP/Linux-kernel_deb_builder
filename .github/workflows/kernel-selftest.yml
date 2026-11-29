@@ -1,0 +1,99 @@
+name: Kernel guest and distribution lab
+
+on:
+  workflow_call:
+    inputs:
+      version: {type: string, default: ''}
+      architecture: {type: string, default: all}
+      profile: {type: string, default: generic}
+      level: {type: string, default: L3}
+      source_ref: {type: string, default: ''}
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Previously verified run:ID or project release tag
+        required: true
+        type: string
+      architecture: {type: choice, options: [all, amd64, arm64], default: all}
+      profile: {type: choice, options: [generic, minimal], default: generic}
+      level: {type: choice, options: [L3, L4], default: L3}
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  validate:
+    outputs:
+      version: ${{ steps.identity.outputs.version }}
+      source: ${{ steps.identity.outputs.source }}
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        arch: ${{ fromJSON(inputs.architecture == 'amd64' && '["amd64"]' || inputs.architecture == 'arm64' && '["arm64"]' || '["amd64","arm64"]') }}
+        suite: [kernel-selftest, compatibility]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 65
+    env:
+      ARCH: ${{ matrix.arch }}
+      SUITE: ${{ matrix.suite }}
+      PROFILE: ${{ inputs.profile }}
+      LEVEL: ${{ inputs.level }}
+      VERSION: ${{ inputs.version }}
+      SOURCE_REF: ${{ inputs.source_ref }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install validation dependencies
+        run: |
+          packages=(python3-jsonschema jq gpg)
+          if [[ "$SUITE" == kernel-selftest ]]; then
+            if [[ "$ARCH" == arm64 ]]; then packages+=(qemu-system-arm); else packages+=(qemu-system-x86); fi
+            packages+=(build-essential cpio fakeroot busybox-static)
+            if [[ "$LEVEL" == L4 ]]; then packages+=(rt-tests memtester stress-ng sysbench fio iperf3 e2fsprogs pkgconf); fi
+          fi
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get install --no-install-recommends -y "${packages[@]}"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: inputs.source_ref == ''
+        with:
+          name: linux-${{ inputs.version }}-${{ matrix.arch }}${{ inputs.profile == 'minimal' && '-minimal' || '' }}
+          path: bundle
+      - name: Verify source identity and kernel bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        id: identity
+        run: |
+          bash scripts/lab/input.sh
+          jq -er '"version=" + .version, "source=" + .source' bundle/build-info.json >> "$GITHUB_OUTPUT"
+
+      - name: Boot the target kernel and run guest tests
+        if: matrix.suite == 'kernel-selftest'
+        run: bash scripts/lab/guest.sh bundle lab-output
+      - name: Install, build an external module and purge on the five distributions
+        if: matrix.suite == 'compatibility'
+        run: bash scripts/lab/compatibility.sh bundle lab-output
+      - name: Record evidence and enforce required cases
+        if: always()
+        env:
+          JOB_OUTCOME: ${{ job.status }}
+        run: python3 scripts/lab/report.py "$SUITE" lab-output "$JOB_OUTCOME"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: lab-report-${{ matrix.suite }}-${{ matrix.arch }}-${{ inputs.profile }}-${{ inputs.level }}
+          path: lab-output/
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
+
+  kunit:
+    if: ${{ !cancelled() && inputs.level == 'L4' && needs.validate.outputs.version != '' }}
+    needs: validate
+    uses: ./.github/workflows/kernel-kunit.yml
+    with:
+      version: ${{ needs.validate.outputs.version }}
+      source: ${{ needs.validate.outputs.source }}

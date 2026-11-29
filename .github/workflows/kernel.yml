@@ -15,6 +15,10 @@ on:
       cache: {type: boolean, default: true}
       boot_test: {type: boolean, default: true}
       incremental: {type: boolean, default: false}
+      compression: {type: string, default: compact}
+      cache_size: {type: string, default: 2G}
+      build_jobs: {type: string, default: auto}
+      test_incremental: {type: boolean, default: false}
       before: {type: string, default: ''}
     outputs:
       version: {value: '${{ jobs.resolve.outputs.version }}'}
@@ -53,10 +57,15 @@ jobs:
           BEFORE: ${{ inputs.before }}
           CONFIG_PATH: ${{ inputs.config_path }}
           INCREMENTAL: ${{ inputs.incremental }}
+          COMPRESSION: ${{ inputs.compression }}
+          CACHE_SIZE: ${{ inputs.cache_size }}
+          BUILD_JOBS: ${{ inputs.build_jobs }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          [[ "$PROFILE" == generic || "$PROFILE" == minimal ]]
+          [[ "$PROFILE" =~ ^(generic|balanced|minimal)$ ]]
           [[ "$COMPILER" == gcc || "$COMPILER" == clang ]]
+          [[ "$COMPRESSION" =~ ^(fast|balanced|compatible|compact)$ ]]
+          [[ "$CACHE_SIZE" =~ ^[1-3]G$ && "$BUILD_JOBS" =~ ^(auto|4|5|6|8)$ ]]
           if [[ -n "$CONFIG_PATH" && ( "$TARGET" == all || "$PROFILE" != generic ) ]]; then
             echo "A custom configuration must target one architecture and the generic profile" >&2
             exit 2
@@ -71,148 +80,35 @@ jobs:
           if [[ -n "$BEFORE" ]]; then opts+=(--before "$BEFORE"); fi
           matrix=$(python3 scripts/plan-builds.py "$version" "$TARGET" "${opts[@]}")
           count=$(jq '.include | length' <<< "$matrix")
+          full=$(jq -r '([.include[].arch] | sort) == ["amd64","arm64"]' <<< "$matrix")
           printf 'version=%s\nsource=%s\nmatrix=%s\nbuild=%s\nfull=%s\n' "$version" "$source" "$matrix" \
-            "$([[ $count -gt 0 ]] && echo true || echo false)" "$([[ $count == 2 ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+            "$([[ $count -gt 0 ]] && echo true || echo false)" "$full" >> "$GITHUB_OUTPUT"
           printf 'Linux %s · %s · %s · %s targets\n' "$version" "$CHANNEL" "$PROFILE" "$count" >> "$GITHUB_STEP_SUMMARY"
 
-  compile:
-    timeout-minutes: 320
+  native:
     needs: resolve
     if: needs.resolve.outputs.build == 'true'
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix: ${{ fromJSON(needs.resolve.outputs.matrix) }}
-    runs-on: ${{ matrix.runner }}
-    name: Compile ${{ needs.resolve.outputs.version }} · ${{ matrix.arch }}
-    env:
-      VERSION: ${{ needs.resolve.outputs.version }}
-      SOURCE: ${{ needs.resolve.outputs.source }}
-      EXPECTED_ARCH: ${{ matrix.arch }}
-      PROFILE: ${{ inputs.profile }}
-      COMPILER: ${{ inputs.compiler }}
-      CONFIG_PATH: ${{ inputs.config_path }}
-      USE_CCACHE: ${{ inputs.cache }}
-      SOURCE_CACHE: ${{ github.workspace }}/.kernel-cache/source
-      CCACHE_DIR: ${{ github.workspace }}/.kernel-cache/objects
-      DEFER_VALIDATION: 'true'
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          repository: ${{ fromJSON(toJSON(job)).workflow_repository }}
-          ref: ${{ fromJSON(toJSON(job)).workflow_sha }}
-          persist-credentials: false
-      - name: Prepare native toolchain
-        if: matrix.reuse == ''
-        uses: ./.github/actions/setup-kernel
-        with:
-          compiler: ${{ inputs.compiler }}
-      - name: Restore upstream archive
-        if: inputs.cache && matrix.reuse == '' && endsWith(env.SOURCE, '.xz')
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: .kernel-cache/source
-          key: kernel-source-v1-${{ env.VERSION }}
-      - name: Restore compiler cache
-        if: inputs.cache && matrix.reuse == ''
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: .kernel-cache/objects
-          key: ccache-v1-${{ matrix.arch }}-${{ inputs.compiler }}-${{ inputs.profile }}-${{ env.VERSION }}-${{ github.run_id }}
-          restore-keys: |
-            ccache-v1-${{ matrix.arch }}-${{ inputs.compiler }}-${{ inputs.profile }}-${{ env.VERSION }}-
-            ccache-v1-${{ matrix.arch }}-${{ inputs.compiler }}-${{ inputs.profile }}-
-      - name: Build Debian packages
-        if: matrix.reuse == ''
-        id: packages
-        run: bash build_action.sh "$VERSION" "$SOURCE"
-      - name: Recover unchanged architecture from signed release
-        if: matrix.reuse != ''
-        env:
-          TAG: ${{ matrix.reuse }}
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/reuse-release.sh "$TAG" "$EXPECTED_ARCH" recovered
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: raw-linux-${{ env.VERSION }}-${{ matrix.arch }}-${{ inputs.profile }}
-          path: ${{ steps.packages.outputs.directory || 'recovered' }}
-          compression-level: 0
-          retention-days: 7
-          if-no-files-found: error
-          overwrite: true
-      - name: Preserve packaging diagnostics
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: diagnostics-${{ env.VERSION }}-${{ matrix.arch }}-${{ inputs.profile }}
-          path: diagnostics/
-          include-hidden-files: true
-          if-no-files-found: ignore
-          retention-days: 7
-          overwrite: true
-
-  validate:
-    timeout-minutes: 45
-    needs: [resolve, compile]
-    if: ${{ !cancelled() && needs.resolve.outputs.build == 'true' }}
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix: ${{ fromJSON(needs.resolve.outputs.matrix) }}
-    runs-on: ${{ matrix.runner }}
-    name: Validate ${{ needs.resolve.outputs.version }} · ${{ matrix.arch }}
-    env:
-      VERSION: ${{ needs.resolve.outputs.version }}
-      PROFILE: ${{ inputs.profile }}
-      TEST_BOOT: ${{ inputs.boot_test }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          repository: ${{ fromJSON(toJSON(job)).workflow_repository }}
-          ref: ${{ fromJSON(toJSON(job)).workflow_sha }}
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: raw-linux-${{ env.VERSION }}-${{ matrix.arch }}-${{ inputs.profile }}
-          path: bundle
-      - name: Install validation dependencies
-        env:
-          ARCH: ${{ matrix.arch }}
-          TEST_BOOT: ${{ inputs.boot_test }}
-        run: |
-          case "$ARCH" in amd64) qemu='qemu-system-x86' ;; arm64) qemu='qemu-system-arm' ;; esac
-          packages=(python3-jsonschema)
-          if [[ "$TEST_BOOT" == true ]]; then packages+=("$qemu" fakeroot cpio); fi
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends "${packages[@]}"
-      - name: Verify packages, boot and install in both distributions
-        run: bash scripts/validate-kernel.sh bundle
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: linux-${{ env.VERSION }}-${{ matrix.arch }}${{ inputs.profile == 'minimal' && '-minimal' || '' }}
-          path: bundle/
-          if-no-files-found: error
-          compression-level: 0
-          overwrite: true
-      - name: Upload lightweight test evidence for Kernel Center
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: metadata-${{ env.VERSION }}-${{ matrix.arch }}-${{ inputs.profile }}
-          path: |
-            bundle/build-info.json
-            bundle/kernel.config
-            bundle/config-features.tsv
-            bundle/compatibility.log
-            bundle/boot.log
-            bundle/ccache.txt
-            bundle/SHA256SUMS
-          retention-days: 30
-          if-no-files-found: error
-          overwrite: true
-      - name: Preserve validation logs
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: validation-${{ env.VERSION }}-${{ matrix.arch }}-${{ inputs.profile }}
-          path: bundle/*.log
-          if-no-files-found: ignore
-          overwrite: true
+    name: ${{ matrix.arch }}
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+    uses: ./.github/workflows/kernel-native.yml
+    with:
+      arch: ${{ matrix.arch }}
+      reuse: ${{ matrix.reuse }}
+      version: ${{ needs.resolve.outputs.version }}
+      source: ${{ needs.resolve.outputs.source }}
+      profile: ${{ inputs.profile }}
+      compiler: ${{ inputs.compiler }}
+      config_path: ${{ inputs.config_path }}
+      cache: ${{ inputs.cache }}
+      boot_test: ${{ inputs.boot_test }}
+      compression: ${{ inputs.compression }}
+      cache_size: ${{ inputs.cache_size }}
+      build_jobs: ${{ inputs.build_jobs }}
+      test_incremental: ${{ inputs.test_incremental }}

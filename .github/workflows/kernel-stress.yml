@@ -1,0 +1,45 @@
+name: Weekly deep guest validation
+on:
+  schedule:
+    - cron: '23 1 * * 0'
+  workflow_dispatch:
+    inputs:
+      source_ref: {description: Verified run ID with run prefix or signed release tag, type: string, default: ''}
+      architecture: {type: choice, options: [all, amd64, arm64], default: all}
+      profile: {type: choice, options: [generic, minimal], default: generic}
+permissions:
+  contents: read
+  actions: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      ref: ${{ steps.resolve.outputs.ref }}
+    steps:
+      - id: resolve
+        env:
+          REQUEST: ${{ inputs.source_ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ref="$REQUEST"
+          if [[ -z "$ref" ]]; then
+            ref=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 100 \
+              --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
+          fi
+          if [[ -z "$ref" ]]; then
+            echo 'SKIP: no signed release is available for weekly testing.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          [[ $ref =~ ^run:[1-9][0-9]*$ || $ref =~ ^kernel-v[0-9]+\.[0-9]+(\.[0-9]+)?-r[1-9][0-9]*$ ]]
+          printf 'ref=%s\n' "$ref" >> "$GITHUB_OUTPUT"
+  deep:
+    needs: source
+    if: needs.source.outputs.ref != ''
+    uses: ./.github/workflows/kernel-selftest.yml
+    with:
+      source_ref: ${{ needs.source.outputs.ref }}
+      architecture: ${{ inputs.architecture || 'all' }}
+      profile: ${{ inputs.profile || 'generic' }}
+      level: L4

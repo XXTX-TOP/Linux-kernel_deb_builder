@@ -116,3 +116,11 @@ if [[ "$arch" == arm64 ]] && gzip -t kernel 2>/dev/null; then
     mv kernel kernel.gz
     gzip -d kernel.gz
 fi
+# Let other read-only validation suites reuse exactly the authenticated binaries.
+if [[ -n ${LAB_BUNDLE_DIR:-} ]]; then
+    [[ $LAB_BUNDLE_DIR == /* && ! -e $LAB_BUNDLE_DIR ]]
+    mkdir "$LAB_BUNDLE_DIR"
+    cp "$folder"/linux-{image,headers}-*.deb kernel.config "$LAB_BUNDLE_DIR/"
+    cp input.json "$LAB_BUNDLE_DIR/build-info.json"
+    (cd "$LAB_BUNDLE_DIR" && sha256sum -- * > SHA256SUMS)
+fi

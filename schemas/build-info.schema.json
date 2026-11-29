@@ -13,6 +13,27 @@
     "source": {"type": "string", "pattern": "^https://"},
     "profile": {"enum": ["generic", "minimal"]},
     "compile_seconds": {"type": "integer", "minimum": 0},
+    "package_seconds": {"type": "integer", "minimum": 0},
+    "cc_command": {"enum": ["gcc", "clang", "ccache gcc", "ccache clang"]},
+    "compression": {
+      "enum": [
+        {"profile": "fast", "algorithm": "zstd", "level": 3},
+        {"profile": "balanced", "algorithm": "zstd", "level": 6},
+        {"profile": "compatible", "algorithm": "xz", "level": 3},
+        {"profile": "compact", "algorithm": "xz", "level": 6}
+      ]
+    },
+    "ccache": {
+      "type": ["null", "object"],
+      "required": ["direct_hits", "preprocessed_hits", "misses", "cacheable_calls", "hit_percent"],
+      "properties": {
+        "direct_hits": {"type": "integer", "minimum": 0},
+        "preprocessed_hits": {"type": "integer", "minimum": 0},
+        "misses": {"type": "integer", "minimum": 0},
+        "cacheable_calls": {"type": "integer", "minimum": 0},
+        "hit_percent": {"type": ["number", "null"], "minimum": 0, "maximum": 100}
+      }
+    },
     "parallel_jobs": {"type": "integer", "minimum": 1},
     "image_bytes": {"type": "integer", "minimum": 1},
     "headers_bytes": {"type": "integer", "minimum": 1},

@@ -27,6 +27,10 @@ jobs:
       max-parallel: 1
       fail-fast: false
       matrix: ${{ fromJSON(needs.select.outputs.matrix) }}
+    permissions:
+      actions: read
+      contents: read
+      packages: read
     uses: ./.github/workflows/kernel.yml
     with:
       channel: ${{ matrix.channel }}

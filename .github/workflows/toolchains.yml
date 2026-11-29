@@ -1,0 +1,183 @@
+name: Publish native kernel toolchains
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [triple]
+    paths:
+      - .github/actions/setup-kernel/Dockerfile
+      - .github/actions/setup-kernel/install.sh
+      - .github/workflows/toolchains.yml
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+        compiler: [gcc, clang]
+    permissions:
+      contents: read
+      packages: write
+    env:
+      ARCH: ${{ matrix.arch }}
+      COMPILER: ${{ matrix.compiler }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Sign in to project registry
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Build and verify a native compiler image
+        run: |
+          set -euo pipefail
+          [[ $(dpkg --print-architecture) == "$ARCH" ]]
+          image="ghcr.io/${GITHUB_REPOSITORY,,}-toolchain-$COMPILER"
+          tag="$image:run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$ARCH"
+          action=.github/actions/setup-kernel
+          hash=$(sha256sum "$action/install.sh" | cut -d' ' -f1)
+          docker buildx build --platform "linux/$ARCH" --provenance=false --sbom=false \
+            --build-arg "COMPILER=$COMPILER" --label "dev.xxtx.kernel.compiler=$COMPILER" \
+            --label "dev.xxtx.kernel.dependencies=$hash" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$tag" --push --metadata-file "$RUNNER_TEMP/build.json" "$action"
+          digest=$(jq -er '."containerimage.digest" | select(test("^sha256:[0-9a-f]{64}$"))' "$RUNNER_TEMP/build.json")
+          docker pull --platform "linux/$ARCH" "$image@$digest"
+          bash "$action/verify-image.sh" "$image@$digest" "$COMPILER" "$GITHUB_REPOSITORY"
+          printf '%s\n' "$digest" > "$RUNNER_TEMP/$COMPILER-$ARCH.digest"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: toolchain-digest-${{ matrix.compiler }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/${{ matrix.compiler }}-${{ matrix.arch }}.digest
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+
+  index:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      gcc: ${{ steps.index.outputs.gcc }}
+      clang: ${{ steps.index.outputs.clang }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: toolchain-digest-*
+          path: digests
+          merge-multiple: true
+      - name: Sign in to project registry
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Publish and inspect both compiler indexes
+        id: index
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2016
+          for compiler in gcc clang; do
+            image="ghcr.io/${GITHUB_REPOSITORY,,}-toolchain-$compiler"
+            refs=()
+            for arch in amd64 arm64; do
+              digest=$(<"digests/$compiler-$arch.digest")
+              [[ $digest =~ ^sha256:[a-f0-9]{64}$ ]]
+              refs+=("$image@$digest")
+            done
+            tag="$image:run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            docker buildx imagetools create --tag "$tag" --metadata-file "$RUNNER_TEMP/index.json" "${refs[@]}"
+            digest=$(jq -er '."containerimage.descriptor".digest | select(test("^sha256:[0-9a-f]{64}$"))' "$RUNNER_TEMP/index.json")
+            docker buildx imagetools inspect "$image@$digest" --raw | jq -e \
+              --arg amd64 "${refs[0]##*@}" --arg arm64 "${refs[1]##*@}" \
+              '([.manifests[] | {arch:.platform.architecture,os:.platform.os,digest}] | sort_by(.arch))
+              == [{arch:"amd64",os:"linux",digest:$amd64},{arch:"arm64",os:"linux",digest:$arm64}]'
+            printf '%s=%s\n' "$compiler" "$digest" >> "$GITHUB_OUTPUT"
+            printf '\n%s: `%s@%s`\n' "$compiler" "$image" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+  measure:
+    needs: index
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+        compiler: [gcc, clang]
+    permissions:
+      contents: read
+      packages: read
+    env:
+      ARCH: ${{ matrix.arch }}
+      COMPILER: ${{ matrix.compiler }}
+      DIGEST: ${{ matrix.compiler == 'gcc' && needs.index.outputs.gcc || needs.index.outputs.clang }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Sign in to project registry
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Measure image pull and native package initialization
+        run: |
+          set -euo pipefail
+          [[ $(dpkg --print-architecture) == "$ARCH" && $DIGEST =~ ^sha256:[a-f0-9]{64}$ ]]
+          action=.github/actions/setup-kernel
+          image="ghcr.io/${GITHUB_REPOSITORY,,}-toolchain-$COMPILER@$DIGEST"
+          if docker image inspect "$image" >/dev/null 2>&1; then echo 'Compiler image already present' >&2; exit 1; fi
+          mkdir -p "$RUNNER_TEMP/toolchain-report"
+          start=$(date +%s%3N)
+          docker pull --platform "linux/$ARCH" "$image" 2>&1 | tee "$RUNNER_TEMP/toolchain-report/pull.log"
+          pull_ms=$(( $(date +%s%3N) - start ))
+          bash "$action/verify-image.sh" "$image" "$COMPILER" "$GITHUB_REPOSITORY"
+          start=$(date +%s%3N)
+          sudo bash "$action/install.sh" "$COMPILER" 2>&1 | tee "$RUNNER_TEMP/toolchain-report/apt.log"
+          apt_ms=$(( $(date +%s%3N) - start ))
+          jq -n --arg arch "$ARCH" --arg compiler "$COMPILER" --arg image "$image" \
+            --arg commit "$GITHUB_SHA" --arg run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --arg runner_image "${ImageOS:-}:${ImageVersion:-}" --argjson pull_ms "$pull_ms" --argjson apt_ms "$apt_ms" \
+            '{arch:$arch,compiler:$compiler,image:$image,commit:$commit,run:$run,runner_image:$runner_image,
+              ghcr_pull_ms:$pull_ms,apt_update_install_ms:$apt_ms}' > "$RUNNER_TEMP/timing.json"
+          cat "$RUNNER_TEMP/timing.json"
+          printf 'Native %s / %s (milliseconds)\n\n| GHCR pull | APT update + install |\n|---:|---:|\n| %s | %s |\n' \
+            "$ARCH" "$COMPILER" "$pull_ms" "$apt_ms" >> "$GITHUB_STEP_SUMMARY"
+      - name: Record native setup timings for the lab
+        if: always()
+        env:
+          MEASUREMENT: ${{ job.status }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/toolchain-report"
+          cd "$RUNNER_TEMP/toolchain-report"
+          if [[ "$MEASUREMENT" == success && -s "$RUNNER_TEMP/timing.json" ]]; then
+            cp "$RUNNER_TEMP/timing.json" timing.json
+            jq '{schema_version:1,suite:"toolchain-setup",arch,version:"",profile:"toolchain",compiler,
+                 baseline:"native-apt",environment:{runner_image,commit,run,image},
+                 tests:[{name:"ghcr-pull",status:"PASS",seconds:(.ghcr_pull_ms/1000),detail:.image},
+                        {name:"apt-update-install",status:"PASS",seconds:(.apt_update_install_ms/1000),
+                         detail:"Update and install the shared dependencies on the native runner"}]}' timing.json > report.json
+          else
+            jq -n --arg arch "$ARCH" --arg compiler "$COMPILER" --arg result "$MEASUREMENT" --arg sha "$GITHUB_SHA" \
+              '{schema_version:1,suite:"toolchain-setup",arch:$arch,version:"",profile:"toolchain",compiler:$compiler,
+                baseline:"native-apt",environment:{commit:$sha},tests:[{name:"timing",status:"ERROR",seconds:null,
+                detail:("Measurement did not complete: "+$result)}]}' > report.json
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: lab-report-toolchain-setup-${{ matrix.compiler }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/toolchain-report/
+          if-no-files-found: error
+          retention-days: 90
+          overwrite: true

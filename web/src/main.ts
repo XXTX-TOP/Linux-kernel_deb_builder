@@ -9,6 +9,7 @@ import './style.css'
 
 const routes = [
   {path:'/', component: Overview, name:'dashboard'},
+  {path:'/lab', component:()=>import('./views/Lab.vue'), name:'lab'},
   {path:'/build', component:Builder, name:'build'},
   ...['downloads','actions','releases'].map(section=>({path:'/'+section,component:Catalog,name:section,props:{section}})),
   ...['configs','security','benchmarks','compatibility','installation','docs','community'].map(section=>({path:'/'+section,component:Tools,name:section,props:{section}})),

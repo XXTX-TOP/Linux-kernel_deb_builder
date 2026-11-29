@@ -1,0 +1,69 @@
+name: Run upstream KUnit in a diagnostic UML kernel
+on:
+  workflow_dispatch:
+    inputs:
+      version: {description: 'Exact stable version, or empty for latest stable', type: string, default: ''}
+  workflow_call:
+    inputs:
+      version: {type: string, default: ''}
+      source: {type: string, default: ''}
+permissions:
+  contents: read
+jobs:
+  kunit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Resolve and verify the diagnostic kernel source
+        env:
+          REQUESTED: ${{ inputs.version }}
+          PROVIDED_SOURCE: ${{ inputs.source }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$PROVIDED_SOURCE" ]]; then
+            version="$REQUESTED"
+            source="$PROVIDED_SOURCE"
+          else
+            args=(stable)
+            if [[ -n "$REQUESTED" ]]; then args=(exact --version "$REQUESTED"); fi
+            entry=$(python3 get-newest-version.py "${args[@]}")
+            IFS=$'\t' read -r version source <<< "$entry"
+          fi
+          python3 src/kernel_builder/upstream.py source-kind "$version" "$source"
+          printf 'VERSION=%s\nSOURCE=%s\n' "$version" "$source" >> "$GITHUB_ENV"
+          mkdir -p lab-source/linux lab-output
+          bash scripts/verified-source.sh "$version" "$source" "$PWD/lab-source"
+          cp lab-source/upstream.fingerprint lab-output/
+      - name: Build and boot the diagnostic kernel with list and memcpy tests
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential flex bison bc libelf-dev libssl-dev
+          runroot="$GITHUB_WORKSPACE/lab-output"
+          tmp="$RUNNER_TEMP/kunit-executable"
+          mkdir -p "$tmp"
+          printf 'KUNIT_CC=%s\n' "$(gcc --version | sed -n '1p')" >> "$GITHUB_ENV"
+          cd lab-source/linux
+          TMPDIR="$tmp" python3 tools/testing/kunit/kunit.py run --arch um --jobs 3 --timeout 180 \
+            --kunitconfig "$GITHUB_WORKSPACE/scripts/lab/kunit.config" --build_dir "$RUNNER_TEMP/kunit-kernel" \
+            --json="$runroot/kunit.json" 2>&1 | tee "$runroot/kunit.log"
+      - name: Save exact diagnostic configuration and report
+        if: always()
+        env:
+          OUTCOME: ${{ job.status }}
+        run: |
+          mkdir -p lab-output
+          if [[ -f $RUNNER_TEMP/kunit-kernel/.config ]]; then cp "$RUNNER_TEMP/kunit-kernel/.config" lab-output/kernel.config; fi
+          if [[ -f $RUNNER_TEMP/kunit-kernel/test.log ]]; then cp "$RUNNER_TEMP/kunit-kernel/test.log" lab-output/uml-boot.log; fi
+          python3 scripts/lab/kunit-report.py "$OUTCOME"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: lab-report-kernel-kunit-amd64-uml
+          path: lab-output/
+          retention-days: 30
+          overwrite: true
+          if-no-files-found: error

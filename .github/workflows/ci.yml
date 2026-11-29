@@ -65,9 +65,10 @@ jobs:
           mypy
       - name: Check Actions workflows and build scripts
         run: |
-          actionlint
-          shellcheck --severity=warning build_action.sh config_setup.sh scripts/*.sh packaging/*.sh \
-            packaging/xkernel/{postinst,prerm,postrm}
+          # actionlint 1.7.12 predates GitHub's documented concurrency.queue property.
+          actionlint -ignore '^unexpected key "queue" for "concurrency" section'
+          shellcheck --severity=warning build_action.sh config_setup.sh scripts/*.sh scripts/lab/*.sh packaging/*.sh \
+            packaging/xkernel/{postinst,prerm,postrm} .github/actions/setup-kernel/*.sh scripts/lab/*.sh
       - name: Run Python unit tests
         run: /usr/bin/python3 -m unittest discover -v -s tests
       - name: Build and inspect the xkernel Debian package

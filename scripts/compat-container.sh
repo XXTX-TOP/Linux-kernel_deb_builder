@@ -47,7 +47,15 @@ toolchain=()
 if grep -Fxq 'CONFIG_CC_IS_CLANG=y' "/boot/config-$release"; then
     apt-get install -y --no-install-recommends clang lld llvm
     toolchain=(LLVM=1)
+elif grep -Fqx 'CONFIG_INIT_STACK_ALL_ZERO=y' "/boot/config-$release" &&
+        ! gcc -ftrivial-auto-var-init=zero -x c -c /dev/null -o /dev/null 2>/dev/null; then
+    # Jammy ships GCC 11 by default and offers GCC 12 in its official archive.
+    # Match the hardening flag applied by the installed kernel to every module.
+    apt-get install -y --no-install-recommends gcc-12
+    gcc-12 -ftrivial-auto-var-init=zero -x c -c /dev/null -o /dev/null
+    toolchain=(CC=gcc-12)
 fi
+printf 'External module make options: %s\n' "${toolchain[*]:-distribution defaults}"
 make -C "/lib/modules/$release/build" "${toolchain[@]}" M="$PWD" modules
 vermagic=$(modinfo -F vermagic ./compat_fixture.ko)
 [[ "${vermagic%% *}" == "$release" ]]

@@ -3,6 +3,7 @@
 set -euo pipefail
 
 scripts/config \
+    --file "${1:-.config}" \
     --disable DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT \
     --disable DEBUG_INFO_DWARF4 \
     --disable DEBUG_INFO_DWARF5 \

@@ -10,6 +10,7 @@ on:
     paths:
       - .github/workflows/build.yml
       - .github/workflows/kernel.yml
+      - .github/workflows/kernel-native.yml
       - .github/actions/**
       - configs/**
       - src/**
@@ -19,6 +20,10 @@ on:
       - build_action.sh
       - config
       - config-x/arm64/desktop.config
+      - scripts/lab/**
+      - .github/workflows/kernel-selftest.yml
+      - scripts/check-header-abi.py
+      - scripts/kbuild-observe.py
       - scripts/configure-kernel.sh
       - scripts/audit-kconfig.py
       - scripts/verified-source.sh
@@ -50,9 +55,13 @@ on:
 
       version: {description: 'Exact stable version (for exact only)', type: string}
       lts_series: {description: 'LTS series, for example 6.12 (longterm only)', type: string}
-      profile: {description: Kernel configuration, type: choice, options: [generic, minimal], default: generic}
+      profile: {description: Kernel configuration, type: choice, options: [generic, balanced, minimal], default: generic}
       compiler: {description: Toolchain, type: choice, options: [gcc, clang], default: gcc}
       config_path: {description: Optional tracked full config for a single architecture, type: string}
+      compression: {description: 'DEB compression (auto selects compact for releases and fast for test builds)', type: choice, options: [auto, fast, balanced, compatible, compact], default: auto}
+      cache_size: {description: Object cache capacity, type: choice, options: [2G, 1G, 3G], default: 2G}
+      build_jobs: {description: Parallel jobs within runner memory limit, type: choice, options: [auto, '4', '5', '6', '8'], default: auto}
+      test_incremental: {description: Measure a second make in the same output directory, type: boolean, default: false}
       cache: {description: Use compiler and source caches, type: boolean, default: true}
       boot_test: {description: Run QEMU boot verification, type: boolean, default: true}
       publish: {description: Publish tested standard stable builds, type: boolean, default: false}
@@ -65,15 +74,65 @@ jobs:
   quality:
     uses: ./.github/workflows/ci.yml
 
-  kernel:
+  candidate:
     needs: quality
+    if: >-
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      (inputs.channel || 'stable') == 'stable' && (inputs.architecture || 'all') == 'all' &&
+      (inputs.profile || 'generic') == 'generic' && (inputs.compiler || 'gcc') == 'gcc' &&
+      (inputs.compression == '' || inputs.compression == 'auto' || inputs.compression == 'compact' || inputs.compression == 'compatible') &&
+      !inputs.config_path && (github.event_name != 'workflow_dispatch' || (inputs.boot_test && inputs.publish))
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.reserve.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: reserve
+        name: Pin the candidate commit before compilation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          row=$(python3 get-newest-version.py stable)
+          IFS=$'\t' read -r version _ <<< "$row"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ $GITHUB_EVENT_NAME != workflow_dispatch ]]; then
+            plan=$(python3 scripts/plan-builds.py "$version" all --incremental)
+            if [[ $(jq '.include | length' <<< "$plan") == 0 ]]; then exit 0; fi
+          fi
+          tag="kernel-v$version-r$GITHUB_RUN_NUMBER"
+          api="repos/$GITHUB_REPOSITORY"
+          refs=$(gh api "$api/git/matching-refs/tags/$tag")
+          if ! jq -e --arg ref "refs/tags/$tag" 'any(.[]; .ref==$ref)' <<< "$refs" >/dev/null; then
+            gh api --method POST "$api/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" >/dev/null
+          fi
+          [[ $(gh api "$api/commits/$tag" --jq .sha) == "$GITHUB_SHA" ]]
+
+  kernel:
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+    needs: [quality, candidate]
+    if: >-
+      !cancelled() && needs.quality.result == 'success' &&
+      (needs.candidate.result == 'success' || needs.candidate.result == 'skipped')
     uses: ./.github/workflows/kernel.yml
     with:
-      channel: ${{ inputs.channel || 'stable' }}
-      version: ${{ inputs.version || '' }}
+      channel: ${{ needs.candidate.outputs.version && 'exact' || inputs.channel || 'stable' }}
+      version: ${{ needs.candidate.outputs.version || inputs.version || '' }}
       lts_series: ${{ inputs.lts_series || '' }}
       architecture: ${{ inputs.architecture || 'all' }}
       profile: ${{ inputs.profile || 'generic' }}
+      compression: ${{ inputs.compression && inputs.compression != 'auto' && inputs.compression || (github.event_name != 'workflow_dispatch' || inputs.publish) && 'compact' || 'fast' }}
+      cache_size: ${{ inputs.cache_size || '2G' }}
+      build_jobs: ${{ inputs.build_jobs || 'auto' }}
+      test_incremental: ${{ inputs.test_incremental || false }}
       config_path: ${{ inputs.config_path || '' }}
       compiler: ${{ inputs.compiler || 'gcc' }}
       boot_test: ${{ github.event_name != 'workflow_dispatch' || inputs.boot_test }}
@@ -81,14 +140,16 @@ jobs:
       incremental: ${{ github.ref_name == github.event.repository.default_branch && github.event_name != 'workflow_dispatch' }}
       before: ${{ github.event.before || '' }}
 
+  release-tests:
+    needs: [kernel, candidate]
+    if: needs.kernel.outputs.full == 'true'
+    uses: ./.github/workflows/kernel-selftest.yml
+    with:
+      version: ${{ needs.kernel.outputs.version }}
+      level: L3
+
   sign:
-    needs: kernel
-    if: >-
-      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
-      (inputs.channel || 'stable') == 'stable' &&
-      needs.kernel.outputs.full == 'true' &&
-      (inputs.profile || 'generic') == 'generic' && (inputs.compiler || 'gcc') == 'gcc' &&
-      !inputs.config_path && (github.event_name != 'workflow_dispatch' || (inputs.boot_test && inputs.publish))
+    needs: [kernel, release-tests]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     environment: kernel-release
@@ -149,7 +210,7 @@ jobs:
     timeout-minutes: 30
     concurrency:
       group: public-stable-release
-      cancel-in-progress: false
+      queue: max
     permissions:
       contents: write
       actions: read
@@ -185,7 +246,7 @@ jobs:
     timeout-minutes: 10
     concurrency:
       group: release-snapshots-${{ github.ref }}
-      cancel-in-progress: false
+      queue: max
     needs: kernel
     if: >-
       needs.kernel.result == 'success' &&
