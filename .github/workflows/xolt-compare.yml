@@ -3,10 +3,10 @@ on:
   workflow_dispatch:
     inputs:
       version: {description: Exact upstream Linux release, type: string, required: true}
-      experiment: {type: choice, options: [upstream, linker, assembler, gcc, clang]}
-      llvm_version: {description: Signed kernel.org LLVM for upstream comparison, type: choice, options: ['23.1.6', '22.1.8', '18.1.8', '18.1.3']}
-      profile: {type: choice, options: [minimal, balanced, generic]}
-      order: {description: Order of the paired measurements, type: choice, options: [ab, ba]}
+      experiment: {type: choice, default: 'upstream', options: [upstream, linker, assembler, gcc, clang]}
+      llvm_version: {description: Signed kernel.org LLVM for upstream comparison, type: choice, default: '23.1.6', options: ['23.1.6', '22.1.8', '18.1.8', '18.1.3']}
+      profile: {type: choice, default: 'minimal', options: [minimal, balanced, generic]}
+      order: {description: Order of the paired measurements, type: choice, default: 'ab', options: [ab, ba]}
       publish: {description: Publish the tested kernel.org toolchain image on both native architectures, type: boolean, default: false}
 permissions: {contents: read}
 jobs:
