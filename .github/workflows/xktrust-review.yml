@@ -1,0 +1,64 @@
+name: Dependency review and SARIF
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions: {contents: read}
+
+jobs:
+  dependency-review:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false, fetch-depth: 2}
+      - name: Select exact revisions in the dependency graph
+        id: refs
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_REV: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then BASE=$(git rev-parse HEAD^); HEAD_REV=$(git rev-parse HEAD); fi
+          [[ $BASE =~ ^[a-f0-9]{40}$ && $HEAD_REV =~ ^[a-f0-9]{40}$ ]]
+          printf 'base=%s\nhead=%s\n' "$BASE" "$HEAD_REV" >> "$GITHUB_OUTPUT"
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          base-ref: ${{ steps.refs.outputs.base }}
+          head-ref: ${{ steps.refs.outputs.head }}
+          fail-on-severity: high
+          comment-summary-in-pr: never
+  sarif:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - name: Generate portable SARIF with locked Ruff and zizmor
+        run: |
+          python3 -m venv "$RUNNER_TEMP/scanners"
+          "$RUNNER_TEMP/scanners/bin/python" -m pip install --require-hashes --only-binary=:all: -r .github/quality/requirements.txt
+          mkdir results
+          "$RUNNER_TEMP/scanners/bin/ruff" check --exit-zero --output-format sarif . > results/ruff.sarif
+          "$RUNNER_TEMP/scanners/bin/zizmor" --offline --strict-collection --no-exit-codes --format sarif .github > results/zizmor.sarif
+          jq -e '.version == "2.1.0" and (.runs|length>0)' results/*.sarif
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: {name: xktrust-sarif, path: results, if-no-files-found: error, retention-days: 14}
+  security-center:
+    needs: sarif
+    if: >-
+      !github.event.repository.private && (github.event_name == 'workflow_dispatch' ||
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions: {contents: read, actions: read, security-events: write}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: {name: xktrust-sarif, path: results}
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with: {sarif_file: results/ruff.sarif, category: xktrust-ruff, wait-for-processing: true}
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with: {sarif_file: results/zizmor.sarif, category: xktrust-zizmor, wait-for-processing: true}
