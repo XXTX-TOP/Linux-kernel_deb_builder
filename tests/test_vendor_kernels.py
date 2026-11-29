@@ -15,6 +15,15 @@ class VendorRecords(unittest.TestCase):
         self.assertEqual(vendor.candidates("openkylin-3", "amd64", names), names[:1])
         self.assertEqual(vendor.candidates("openkylin-2", "arm64", names), names[1:2])
 
+    def test_binary_mirror_locator_is_arch_version_and_digest_bound(self):
+        row = ("Package: linux-image-test\nArchitecture: amd64\nVersion: 1.1-1\n"
+               "Filename: pool/_new/main/l/linux/linux-image-test_1.1-1_amd64.deb\nSHA256: " + "a"*64)
+        self.assertEqual(vendor.binary_location(row, 'linux-image-test', '1.1-1', 'amd64')[1], "a"*64)
+        for bad in (row.replace('1.1-1', '1.0-1'), row.replace('amd64', 'arm64'), row.replace('pool/_new/', '../'),
+                    row + '\n\n' + row.replace("a"*64, "b"*64)):
+            with self.assertRaises(ValueError):
+                vendor.binary_location(bad, 'linux-image-test', '1.1-1', 'amd64')
+
     def test_file_service_redirect_keeps_official_host_and_signed_filename(self):
         name = 'linux_6.6.0-27.0ok3.dsc'
         link = 'http://files.build.openkylin.top/8739745/' + name

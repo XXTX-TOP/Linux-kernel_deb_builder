@@ -71,6 +71,17 @@ def binary(target, arch):
             "selection": method, "source_status": "unresolved"}
 
 
+def binary_location(text, name, version, arch):
+    rows = {(r["Filename"], r["SHA256"]) for r in paragraphs(text)
+            if valid_binary(r, name, arch) and r["Version"] == version and r.get("Filename")}
+    if len(rows) != 1:
+        raise ValueError("Cannot resolve one signed binary package location")
+    filename, digest = rows.pop()
+    if not re.fullmatch(r"pool/(?:[A-Za-z0-9_+~-]+/)+[A-Za-z0-9_.+~%-]+\.deb", filename):
+        raise ValueError("Invalid binary archive location")
+    return filename, digest
+
+
 def source_files(records, source, version):
     matches = []
     for row in paragraphs(records):
@@ -130,7 +141,7 @@ def source_url(data, name):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("op", choices=("select", "source", "source-url", "verify"))
+    p.add_argument("op", choices=("select", "source", "source-url", "binary-location", "verify"))
     p.add_argument("record", type=Path)
     p.add_argument("args", nargs="*")
     cmd = p.parse_args()
@@ -138,6 +149,10 @@ def main():
         data = binary(*cmd.args)
     else:
         data = json.loads(cmd.record.read_text())
+        if cmd.op == "binary-location":
+            name, version = cmd.args
+            print(*binary_location(apt("show", name + "=" + version), name, version, data["architecture"]), sep="\t")
+            return
         if cmd.op == "source-url":
             print(source_url(data, cmd.args[0]))
             return

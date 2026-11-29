@@ -113,7 +113,22 @@ jq --arg id "$target" --arg arch "$arch" --arg image "$IMAGE" --arg userland "$V
 cp "$work/record" "$record"
 image=$(jq -er .binary "$record"); version=$(jq -er .binary_version "$record"); kernel=$(jq -er .kernelrelease "$record")
 src=$(jq -er .source_package "$record"); rev=$(jq -er .source_version "$record")
-apt-get download "$image=$version"
+download_binary() {
+    local package=$1 archive_hash relative root location path
+    if apt-get download "$package=$version"; then return; fi
+    location=$(python3 /project/scripts/vendor/records.py binary-location "$record" "$package" "$version") || return 1
+    IFS=$'\t' read -r relative archive_hash <<< "$location"
+    for root in "${mirrors[@]}"; do
+        for path in "$relative" "${relative/pool\/_new\//pool\/}"; do
+            if /usr/lib/apt/apt-helper download-file "$root/$path" "$work/retry.deb" "SHA256:$archive_hash"; then
+                mv "$work/retry.deb" "${relative##*/}"
+                return 0
+            fi
+        done
+    done
+    return 1
+}
+download_binary "$image"
 debs=("$work/bin"/*.deb); [[ ${#debs[@]} == 1 ]]
 echo "$(jq -er .binary_sha256 "$record")  ${debs[0]}" | sha256sum -c -
 [[ $(dpkg-deb -f "${debs[0]}" Architecture) == "$arch" && $(dpkg-deb -f "${debs[0]}" Version) == "$version" ]]
@@ -122,7 +137,7 @@ get_config() { dpkg-deb --fsys-tarfile "$1" | tar -xOf - "./boot/config-$kernel"
 if ! get_config "${debs[0]}"; then
     # Ubuntu-derived kernels may put /boot/config in their companion modules package.
     mkdir modules
-    (cd modules && apt-get download "linux-modules-$kernel=$version")
+    (cd modules && download_binary "linux-modules-$kernel")
     files=(modules/*.deb); [[ ${#files[@]} == 1 && $(dpkg-deb -f "${files[0]}" Architecture) == "$arch" ]]
     get_config "${files[0]}"
 fi
