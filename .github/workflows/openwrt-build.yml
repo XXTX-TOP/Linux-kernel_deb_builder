@@ -8,9 +8,32 @@ on:
       edition: {type: choice, default: standard, options: [standard, performance, engineer, enterprise, security, virtual]}
       features: {description: Optional comma-separated feature IDs, type: string}
       mode: {type: choice, default: imagebuilder, options: [imagebuilder, sdk, full, catalog]}
+      reuse: {description: Reuse an identical signed firmware release, type: boolean, default: true}
 permissions: {contents: read}
 jobs:
+  lookup:
+    runs-on: ubuntu-24.04
+    outputs: {reused: '${{ steps.find.outputs.reused }}'}
+    steps:
+      - if: inputs.reuse && (inputs.mode == 'imagebuilder' || inputs.mode == 'full')
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - id: find
+        if: inputs.reuse && (inputs.mode == 'imagebuilder' || inputs.mode == 'full')
+        env:
+          VERSION: ${{ inputs.version }}
+          TARGET: ${{ inputs.target }}
+          DEVICE: ${{ inputs.device }}
+          EDITION: ${{ inputs.edition }}
+          FEATURES: ${{ inputs.features }}
+          MODE: ${{ inputs.mode }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 openwrt/reuse.py --repository "$GITHUB_REPOSITORY" --version "$VERSION" --target "$TARGET" \
+            --device "$DEVICE" --edition "$EDITION" --features "$FEATURES" --mode "$MODE"
   build:
+    needs: lookup
+    if: needs.lookup.outputs.reused != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 355
     env:

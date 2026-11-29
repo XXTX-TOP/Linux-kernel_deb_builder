@@ -24,3 +24,5 @@ gh workflow run openwrt-build.yml --ref triple -f version=25.12.6 -f target=x86/
 通过完整 QEMU 网络检查的虚拟设备固件可在 **Publish verified OpenWrt firmware** 中按构建运行 ID 签发。发布任务核对来源工作流、默认分支、提交、GitHub 工件摘要、设备元数据、各镜像摘要与实测报告。固件签名步骤使用受保护的项目发布子钥。标签使用 `openwrt-v<版本>-r<原始构建ID>`，发布时显式设置 `--latest=false`。使用 [已签名固件索引](https://xxtx-top.github.io/Linux-kernel_deb_builder/api/v1/openwrt-releases.json) 查询已经对外提供的记录。尚无通过检查的发行时，索引为空。
 
 SDK 产出的 `xxtx-platform` 提供板卡身份和升级工具，`luci-app-xxtx-upgrade` 在 LuCI 系统菜单提供入口。使用 `xxtx-upgrade platform` 查询本机，`xxtx-upgrade packages` 列出已安装软件，`xxtx-upgrade list` 查询发行。通用 x86/ARM 虚拟机可以运行 `xxtx-upgrade prepare TAG` 校验版本、发布签名、target、根文件系统、EFI 布局和磁盘镜像摘要，再运行系统自带的兼容检查并生成配置备份。将备份复制到另一台设备后，可执行工具显示的升级命令。硬件救援步骤取决于设备的分区方案，应保留厂商恢复手册与可用救援镜像。
+
+重复请求默认查找已签发固件。版本、目标、设备、配置、完整功能集合、构建引擎、仓库配方和上游签名清单必须一致。查找过程重新验证签名升级清单和公开镜像的大小、摘要与下载地址，命中时返回原始发布及测试链接。如需重新解析软件包仓库或采集本轮性能数据，选择 `reuse=false`。

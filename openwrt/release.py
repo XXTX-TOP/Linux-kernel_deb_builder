@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from build import BUILDSIGNER, VERSIONS, digest
+from reuse import recipe
 
 
 def validated(firmware, lab, run_id, commit, repository):
@@ -45,7 +46,8 @@ def validated(firmware, lab, run_id, commit, repository):
         raise ValueError('No device-specific upgrade or combined image')
     return dict(schema_version=1, version=version, target=target, device=device,
         supported_devices=row['supported_devices'], edition=info['edition'], features=info['features'], kernel=info['kernel'],
-        build_commit=commit, run_id=run_id, evidence=f'https://github.com/{repository}/actions/runs/{run_id}', images=variants)
+        build_commit=commit, mode=info['mode'], recipe=recipe(commit), upstream_manifest=digest(firmware/'upstream-sha256sums'),
+        run_id=run_id, evidence=f'https://github.com/{repository}/actions/runs/{run_id}', images=variants)
 
 
 if __name__ == '__main__':
