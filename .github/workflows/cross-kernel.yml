@@ -1,0 +1,92 @@
+name: Cross-build Linux for RISC-V and LoongArch
+run-name: Cross Linux · ${{ inputs.architecture }} · ${{ inputs.hardware }}
+on:
+  workflow_dispatch:
+    inputs:
+      architecture:
+        description: Debian target architecture
+        type: choice
+        options: [all, riscv64, loong64]
+      version:
+        description: Exact kernel.org version (empty selects latest stable)
+        type: string
+      hardware:
+        description: Optional upstream vendor fragment for one matching architecture
+        type: choice
+        options: [generic, loongson, xuantie, spacemit]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  plan:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      version: ${{ steps.plan.outputs.version }}
+      source: ${{ steps.plan.outputs.source }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - id: plan
+        env:
+          TARGET_ARCH: ${{ inputs.architecture }}
+          HARDWARE: ${{ inputs.hardware }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          args=(stable)
+          if [[ -n "$VERSION" ]]; then args=(exact --version "$VERSION"); fi
+          resolved=$(python3 get-newest-version.py "${args[@]}")
+          IFS=$'\t' read -r version source <<< "$resolved"
+          matrix=$(python3 scripts/cross-evidence.py plan "$TARGET_ARCH" "$HARDWARE")
+          printf 'version=%s\nsource=%s\nmatrix=%s\n' "$version" "$source" "$matrix" >> "$GITHUB_OUTPUT"
+  cross:
+    needs: plan
+    runs-on: ubuntu-24.04
+    container: debian:trixie-slim@sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d
+    name: Cross compile, inspect and boot · ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    timeout-minutes: 150
+    env:
+      TARGET_ARCH: ${{ matrix.arch }}
+      HARDWARE: ${{ inputs.hardware }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      SOURCE: ${{ needs.plan.outputs.source }}
+    steps:
+      - name: Install Debian build, cross libc and emulator packages
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          case "$TARGET_ARCH" in
+            riscv64) extra=(gcc-riscv64-linux-gnu libc6-dev-riscv64-cross qemu-system-riscv opensbi) ;;
+            loong64) extra=(gcc-loongarch64-linux-gnu libc6-dev-loong64-cross qemu-system-misc qemu-efi-loongarch64) ;;
+            *) exit 2 ;;
+          esac
+          apt-get -o Acquire::Retries=3 update
+          apt-get -o Acquire::Retries=3 install -y --no-install-recommends bc bison build-essential ca-certificates \
+            cpio curl debhelper dpkg-dev fakeroot flex git gnupg jq kmod libdw-dev libelf-dev libssl-dev lz4 \
+            openssl pkg-config python3 rsync xz-utils zstd "${extra[@]}"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build and verify target packages
+        run: bash scripts/cross-kernel.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: lab-report-cross-${{ matrix.arch }}-${{ inputs.hardware }}
+          path: cross-report/
+          retention-days: 14
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cross-linux-${{ needs.plan.outputs.version }}-${{ matrix.arch }}-${{ inputs.hardware }}
+          path: cross-packages/
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
