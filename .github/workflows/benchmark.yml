@@ -1,8 +1,10 @@
 name: Compare verified kernels in QEMU
+run-name: Compare verified kernels in QEMU ${{ inputs.xao_key && format('XAO-{0}', inputs.xao_key) || '' }}
 
 on:
   workflow_dispatch:
     inputs:
+      xao_key: {description: Optional scheduler correlation ID, type: string}
       baseline:
         description: Baseline release tag or run:ID
         required: true

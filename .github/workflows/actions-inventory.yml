@@ -1,0 +1,20 @@
+name: Audit retention of an identified artifact
+run-name: Audit retention of an identified artifact ${{ inputs.xao_key && format('XAO-{0}', inputs.xao_key) || '' }}
+on:
+  workflow_dispatch:
+    inputs:
+      xao_key: {description: Optional scheduler correlation ID, type: string}
+      artifact_id: {description: Exact GitHub artifact ID, type: string, required: true}
+permissions: {contents: read, actions: read}
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - env: {GH_TOKEN: '${{ github.token }}', ID: '${{ inputs.artifact_id }}'}
+        run: |
+          [[ $ID =~ ^[1-9][0-9]*$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ID" > artifact.json
+          jq -e --argjson id "$ID" 'select(.id==$id and (.expired|not)) | .digest | test("^sha256:[a-f0-9]{64}$")' artifact.json
+          jq '{id,name,digest,size_in_bytes,created_at,expires_at,workflow_run}' artifact.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: {name: 'retention-${{ github.run_id }}-${{ github.run_attempt }}', path: artifact.json, retention-days: 30}

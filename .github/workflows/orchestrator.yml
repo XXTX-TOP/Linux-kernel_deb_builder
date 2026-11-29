@@ -1,0 +1,32 @@
+name: XXTX Actions Orchestrator
+on:
+  workflow_call:
+    inputs:
+      event: {type: string, required: true}
+      payload: {type: string, default: '{}'}
+  workflow_dispatch:
+    inputs:
+      event:
+        type: choice
+        options: [drain, kernel-upstream-updated, kernel-build-completed, kernel-regression-detected, toolchain-updated, openwrt-updated, security-advisory-published, release-verified, artifact-expiring, custom-kernel, historical-kernel, immortalwrt-updated, cross-validation, toolchain-benchmark]
+      payload: {description: JSON object with event-specific selectors, type: string, default: '{}'}
+  schedule:
+    - cron: '17,47 * * * *'
+permissions: {}
+concurrency: {group: xao-schedule, queue: max}
+jobs:
+  schedule:
+    if: github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {actions: write, contents: write}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false, fetch-depth: 0}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          XAO_EVENT: ${{ inputs.event || 'drain' }}
+          XAO_PAYLOAD: ${{ inputs.payload || '{}' }}
+        run: python3 scripts/xao/schedule.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: {name: 'xao-receipt-${{ github.run_id }}-${{ github.run_attempt }}', path: xao-receipt.json, retention-days: 14}

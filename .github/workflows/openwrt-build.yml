@@ -1,7 +1,9 @@
 name: Build and validate OpenWrt
+run-name: Build and validate OpenWrt ${{ inputs.xao_key && format('XAO-{0}', inputs.xao_key) || '' }}
 on:
   workflow_dispatch:
     inputs:
+      xao_key: {description: Optional scheduler correlation ID, type: string}
       version: {type: choice, default: '25.12.6', options: ['25.12.6', '24.10.8']}
       target: {type: choice, default: x86/64, options: [x86/64, armsr/armv8, mediatek/filogic, rockchip/armv8, bcm27xx/bcm2711, qualcommax/ipq807x, ath79/generic, ramips/mt7621]}
       device: {description: Exact device profile from upstream profiles.json, type: string, default: generic}

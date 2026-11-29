@@ -1,7 +1,9 @@
 name: Compare native kernel toolchains
+run-name: Compare native kernel toolchains ${{ inputs.xao_key && format('XAO-{0}', inputs.xao_key) || '' }}
 on:
   workflow_dispatch:
     inputs:
+      xao_key: {description: Optional scheduler correlation ID, type: string}
       version: {description: Exact upstream Linux release, type: string, required: true}
       experiment: {type: choice, default: 'upstream', options: [upstream, linker, assembler, gcc, clang]}
       llvm_version: {description: Signed kernel.org LLVM for upstream comparison, type: choice, default: '23.1.6', options: ['23.1.6', '22.1.8', '18.1.8', '18.1.3']}

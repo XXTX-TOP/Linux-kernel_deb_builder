@@ -1,7 +1,9 @@
 name: XOLT native environment comparisons
+run-name: XOLT native environment comparisons ${{ inputs.xao_key && format('XAO-{0}', inputs.xao_key) || '' }}
 on:
   workflow_dispatch:
     inputs:
+      xao_key: {description: Optional scheduler correlation ID, type: string}
       version: {description: Exact final Linux version, type: string, required: true}
       architecture: {type: choice, options: [amd64, arm64, all]}
       profile: {type: choice, options: [minimal, balanced, generic]}

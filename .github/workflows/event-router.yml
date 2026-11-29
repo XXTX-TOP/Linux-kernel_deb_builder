@@ -1,0 +1,13 @@
+name: Route XAO repository events
+on:
+  repository_dispatch:
+    types: [kernel-upstream-updated, kernel-build-completed, kernel-regression-detected, toolchain-updated, openwrt-updated, security-advisory-published, release-verified, artifact-expiring, custom-kernel, historical-kernel, immortalwrt-updated, cross-validation, toolchain-benchmark]
+permissions: {}
+jobs:
+  route:
+    if: github.event.repository.full_name == github.repository && github.ref_name == github.event.repository.default_branch
+    uses: ./.github/workflows/orchestrator.yml
+    permissions: {actions: write, contents: write}
+    with:
+      event: ${{ github.event.action }}
+      payload: ${{ toJSON(github.event.client_payload) }}

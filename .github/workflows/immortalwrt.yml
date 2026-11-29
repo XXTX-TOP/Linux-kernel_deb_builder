@@ -1,7 +1,9 @@
 name: Build and boot ImmortalWrt
+run-name: Build and boot ImmortalWrt ${{ inputs.xao_key && format('XAO-{0}', inputs.xao_key) || '' }}
 on:
   workflow_dispatch:
     inputs:
+      xao_key: {description: Optional scheduler correlation ID, type: string}
       mode: {type: choice, options: [all, imagebuilder, sdk, inspect], default: all}
       device: {type: choice, options: [generic], default: generic, description: Authenticated x86/64 profile}
 permissions: {contents: read}

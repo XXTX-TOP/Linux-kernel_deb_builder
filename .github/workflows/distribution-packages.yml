@@ -1,7 +1,9 @@
 name: Verify distribution packages
+run-name: Verify distribution packages ${{ inputs.xao_key && format('XAO-{0}', inputs.xao_key) || '' }}
 on:
   workflow_dispatch:
     inputs:
+      xao_key: {description: Optional scheduler correlation ID, type: string}
       source_ref: {description: 'Signed release tag or validated run:ID', type: string, required: true}
       distribution: {type: choice, options: [all, deepin-25, deepin-23, openkylin-2, openkylin-3]}
       architecture: {type: choice, options: [all, amd64, arm64]}

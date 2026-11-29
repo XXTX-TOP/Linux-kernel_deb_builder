@@ -1,0 +1,239 @@
+"""Resolve trusted inputs, enqueue requests and dispatch bounded GitHub-hosted work."""
+import hashlib
+import json
+import os
+import re
+import subprocess
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from pathlib import Path
+
+from github_api import REPOSITORY, repo
+from store import Queue
+
+EVENTS = {
+    'kernel-upstream-updated', 'kernel-build-completed', 'kernel-regression-detected', 'toolchain-updated',
+    'openwrt-updated', 'security-advisory-published', 'release-verified', 'artifact-expiring',
+    'custom-kernel', 'historical-kernel', 'immortalwrt-updated', 'cross-validation', 'toolchain-benchmark',
+}
+TAGS = r'kernel-v[0-9]+\.[0-9]+(?:\.[0-9]+)?-r[1-9][0-9]*'
+def timestamp():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def upstream(channel, extra=None):
+    selectors = {'stable': [], 'mainline': [], 'longterm': ['--lts-series', extra] if extra else [],
+                 'exact': ['--version', extra]}
+    args = selectors[channel]
+    version, _ = subprocess.check_output(['python3', 'get-newest-version.py', channel, *args], text=True).strip().split('\t')
+    return version
+
+
+def allow(payload, *fields):
+    if not isinstance(payload, dict) or payload.keys() - set(fields):
+        raise ValueError('Unexpected event fields')
+
+
+def number(value):
+    if isinstance(value, bool) or not re.fullmatch(r'[1-9][0-9]{0,18}', str(value)):
+        raise ValueError('Invalid run or artifact ID')
+    return int(value)
+
+
+def verified_run(value, context, workflows):
+    rid = number(value)
+    run = repo(f'/actions/runs/{rid}')
+    if (run['id'] != rid or run['repository']['id'] != context['id'] or
+        run['head_repository']['id'] != context['id'] or run['head_branch'] != context['default_branch'] or
+        run['path'] not in ['.github/workflows/' + w for w in workflows] or
+        run['event'] not in ('push','workflow_dispatch','schedule') or run['conclusion'] != 'success'):
+        raise ValueError('Expected a successful trusted build from the default branch')
+    return run
+
+
+def published(tag):
+    if not isinstance(tag, str) or not re.fullmatch(TAGS, tag):
+        raise ValueError('Invalid kernel release tag')
+    rel = repo('/releases/tags/' + tag)
+    files = {a['name'] for a in rel['assets'] if a['state'] == 'uploaded'}
+    if rel['draft'] or rel['prerelease'] or rel['tag_name'] != tag or not {'SHA256SUMS', 'SHA256SUMS.sig', 'InRelease'} <= files:
+        raise ValueError('Expected a public signed kernel release')
+    return tag
+
+
+def task(event, payload, context):
+    """Return the target, inputs, priority and estimated peak runner count."""
+    if event not in EVENTS:
+        raise ValueError('Unknown event type')
+    if event == 'kernel-upstream-updated':
+        allow(payload, 'channel', 'series')
+        channel = payload.get('channel', 'stable')
+        if channel not in ('stable','longterm','mainline'):
+            raise ValueError('Unsupported automatic kernel channel')
+        series = payload.get('series')
+        if series and (channel != 'longterm' or not re.fullmatch(r'[0-9]+\.[0-9]+', series)):
+            raise ValueError('Invalid LTS series')
+        version = upstream(channel, series)
+        if channel == 'stable':
+            plan = json.loads(subprocess.check_output(['python3','scripts/plan-builds.py',version,'all','--incremental']))
+            if not plan['include']:
+                return None
+        inputs = dict(channel=channel, architecture='all', publish=channel=='stable', boot_test=True)
+        if series:
+            inputs['lts_series'] = series
+        return 'build.yml', inputs, {'stable':1,'longterm':2,'mainline':4}[channel], 2, version
+    if event in ('custom-kernel','historical-kernel'):
+        allow(payload, 'version','architecture','profile')
+        arch, profile = payload.get('architecture','all'), payload.get('profile','generic')
+        if arch not in ('all','amd64','arm64') or profile not in ('generic','balanced','minimal'):
+            raise ValueError('Invalid architecture or profile')
+        version = upstream('exact', payload['version'])
+        return 'build.yml', dict(channel='exact',version=version,architecture=arch,profile=profile,boot_test=True,publish=False), 3 if event=='custom-kernel' else 7, 2 if arch=='all' else 1, version
+    if event == 'kernel-build-completed':
+        allow(payload,'run_id','profile')
+        source = verified_run(payload['run_id'], context, ['build.yml'])
+        profile = payload.get('profile','generic')
+        if profile not in ('generic','balanced','minimal'):
+            raise ValueError('Invalid profile')
+        return 'distribution-packages.yml', dict(source_ref='run:'+str(source['id']),distribution='all',architecture='all',profile=profile), 3, 8, source['head_sha']
+    if event == 'kernel-regression-detected':
+        allow(payload,'baseline','candidate','arch')
+        tags = [published(payload[k]) for k in ('baseline','candidate')]
+        arch = payload.get('arch','amd64')
+        if tags[0] == tags[1] or arch not in ('amd64','arm64'):
+            raise ValueError('Need two distinct signed releases and a native architecture')
+        return 'benchmark.yml', dict(baseline=tags[0],candidate=tags[1],arch=arch,profile='generic'), 5, 1, tags[1]
+    if event == 'release-verified':
+        allow(payload,'tag')
+        tag = published(payload['tag'])
+        return 'verify-public.yml', dict(tag=tag), 1, 4, tag
+    if event == 'security-advisory-published':
+        allow(payload,'ghsa')
+        if not re.fullmatch(r'GHSA(?:-[23456789cfghjmpqrvwx]{4}){3}', payload['ghsa']):
+            raise ValueError('Invalid advisory ID')
+        info = repo('/security-advisories/' + payload['ghsa'])
+        if info['state'] != 'published' or info['ghsa_id'] != payload['ghsa']:
+            raise ValueError('Advisory must be public and belong to this repository')
+        return 'kernel-security.yml', dict(version=upstream('stable'),suite='static'), 0, 1, info['ghsa_id']
+    if event == 'openwrt-updated':
+        allow(payload,'version','target')
+        version, target = payload.get('version','25.12.6'), payload.get('target','x86/64')
+        if version not in ('25.12.6','24.10.8') or target not in ('x86/64','armsr/armv8'):
+            raise ValueError('Unsupported OpenWrt release or virtual device')
+        return 'openwrt-build.yml', dict(version=version,target=target,device='generic',edition='virtual',mode='imagebuilder',reuse=True), 3, 1, version
+    if event == 'immortalwrt-updated':
+        allow(payload)
+        return 'immortalwrt.yml', dict(mode='all',device='generic'), 3, 2, 'configured-release'
+    if event == 'toolchain-updated':
+        allow(payload,'run_id')
+        source = verified_run(payload['run_id'], context, ['xolt-source.yml','xolt-compare.yml','toolchains.yml'])
+        return 'xolt-compare.yml', dict(experiment='upstream', profile='minimal', version=upstream('stable'), order='ab', llvm_version='23.1.6', publish=False), 5, 2, str(source['id'])
+    if event == 'toolchain-benchmark':
+        allow(payload)
+        return 'xolt-environment.yml', dict(version=upstream('stable'),profile='minimal',architecture='all',suite='all',repetitions='3'), 6, 2, 'T09-T16'
+    if event == 'cross-validation':
+        allow(payload)
+        return 'cross-kernel.yml', dict(version=upstream('stable'),architecture='all',hardware='generic'), 3, 2, 'cross'
+    allow(payload,'artifact_id')
+    artifact = repo('/actions/artifacts/'+str(number(payload['artifact_id'])))
+    if artifact['expired'] or artifact['id'] != number(payload['artifact_id']):
+        raise ValueError('Artifact is unavailable')
+    return 'actions-inventory.yml', dict(artifact_id=str(artifact['id'])), 7, 1, artifact['digest']
+
+
+def request_key(workflow, inputs, identity, recipe):
+    return hashlib.sha256(json.dumps([workflow, inputs, identity, recipe], sort_keys=True).encode()).hexdigest()[:28]
+
+
+def capacity():
+    listing = repo('/actions/runs?status=in_progress&per_page=100')
+    if listing['total_count'] > len(listing['workflow_runs']):
+        return 0
+    def busy(run):
+        jobs = repo(f"/actions/runs/{run['id']}/jobs?per_page=100")
+        if jobs['total_count'] > len(jobs['jobs']):
+            return 100
+        return sum(j['status'] == 'in_progress' for j in jobs['jobs'])
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        return max(0, 14 - sum(pool.map(busy, listing['workflow_runs'])))
+
+
+def reconcile(row, branch):
+    runs = repo(f"/actions/workflows/{row['workflow']}/runs?event=workflow_dispatch&branch={branch}&per_page=100")
+    matches = [r for r in runs['workflow_runs'] if r['display_title'].endswith('XAO-'+row['key'])
+               and r['actor']['login'] == 'github-actions[bot]' and r['head_branch'] == branch
+               and r['head_repository']['full_name'].lower() == REPOSITORY.lower()]
+    if len(matches) == 1:
+        row.update(status='submitted', run_id=matches[0]['id'], url=matches[0]['html_url'])
+        return True
+    return False
+
+
+def dispatch(queue, row, branch):
+    row.update(status='dispatching', attempted_at=timestamp())
+    queue.save('reserve request ' + row['key'])
+    response = repo('/actions/workflows/' + row['workflow'] + '/dispatches',
+                    dict(ref=branch, inputs=dict(row['inputs'], xao_key=row['key'])))
+    rid = number(response['workflow_run_id'])
+    url = f'https://github.com/{REPOSITORY}/actions/runs/{rid}'
+    if response['html_url'] != url:
+        raise ValueError('Workflow API returned an unexpected repository')
+    row.update(status='submitted', run_id=rid, url=url)
+    queue.save('record dispatched run ' + str(rid))
+
+
+def main():
+    context = repo('')
+    if not re.fullmatch(r'[A-Za-z0-9-]+/[A-Za-z0-9_.-]+', REPOSITORY) or context['default_branch'] != os.environ['GITHUB_REF_NAME']:
+        raise ValueError('XAO requires the default branch')
+    event = os.environ.get('XAO_EVENT') or 'drain'
+    payload = json.loads(os.environ.get('XAO_PAYLOAD') or '{}')
+    queue = Queue()
+    action = 'drain'
+    if event != 'drain':
+        route = task(event, payload, context)
+        if route:
+            workflow, inputs, priority, slots, identity = route
+            paths = ['.github/workflows/' + workflow, 'scripts/xao']
+            if workflow == 'build.yml':
+                import runpy
+                plan = runpy.run_path('scripts/plan-builds.py')
+                paths.extend([*plan['COMMON'], *plan['CONFIGS'].values(), *plan['DISTRIBUTION']])
+            else:
+                paths.extend({'openwrt-build.yml':['openwrt'], 'immortalwrt.yml':['immortalwrt'],
+                              'xolt-compare.yml':['scripts/xolt'], 'xolt-environment.yml':['scripts/xolt']}.get(workflow,['scripts','packaging']))
+            recipe = hashlib.sha256(subprocess.check_output(['git','ls-tree','-r','HEAD','--',*paths])).hexdigest()
+            key = request_key(workflow, inputs, identity, recipe)
+            action = 'duplicate' if key in queue.rows else 'queued'
+            if key not in queue.rows:
+                queue.rows[key] = dict(key=key,workflow=workflow,inputs=inputs,identity=identity,priority=priority,slots=slots,
+                                       event=event,status='queued',created_at=timestamp(),recipe=recipe,request_run=os.environ['GITHUB_RUN_ID'])
+                queue.save('enqueue ' + key)
+        else:
+            action = 'already delivered'
+    available = capacity() if any(r['status']=='queued' for r in queue.rows.values()) else 0
+    # Reserve peak capacity for requests submitted on earlier ticks, including those still queued at GitHub.
+    available -= sum(r['slots'] for r in queue.rows.values() if r['status'] in ('dispatching', 'submitted'))
+    new_runs = 0
+    for row in sorted(queue.rows.values(), key=lambda r:(r['priority'],r['created_at'])):
+        if row['status'] == 'dispatching' and reconcile(row, context['default_branch']):
+            queue.save('recover dispatch receipt')
+        elif row['status'] == 'queued' and row['slots'] <= available and new_runs < 2:
+            dispatch(queue,row,context['default_branch'])
+            available -= row['slots']
+            new_runs += 1
+        elif row['status'] == 'submitted':
+            run = repo('/actions/runs/'+str(row['run_id']))
+            if run['status'] == 'completed':
+                row.update(status='completed',conclusion=run['conclusion'])
+                queue.save('record run conclusion')
+    summary = Path(os.environ['GITHUB_STEP_SUMMARY'])
+    with summary.open('a') as out:
+        print('### XAO · '+action+'\n',file=out)
+        for row in sorted(queue.rows.values(),key=lambda r:r['created_at'],reverse=True)[:20]:
+            print(f"- P{row['priority']} · {row['event']} · {row['status']} · {row.get('url',row['key'])}",file=out)
+    Path('xao-receipt.json').write_text(json.dumps(dict(action=action, requests=queue.rows),indent=2)+'\n')
+
+
+if __name__ == '__main__':
+    main()

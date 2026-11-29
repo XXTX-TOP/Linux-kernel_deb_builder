@@ -1,8 +1,9 @@
 name: Cross-build Linux for RISC-V and LoongArch
-run-name: Cross Linux · ${{ inputs.architecture }} · ${{ inputs.hardware }}
+run-name: Cross Linux · ${{ inputs.architecture }} · ${{ inputs.hardware }} ${{ inputs.xao_key && format('XAO-{0}', inputs.xao_key) || '' }}
 on:
   workflow_dispatch:
     inputs:
+      xao_key: {description: Optional scheduler correlation ID, type: string}
       architecture:
         description: Debian target architecture
         type: choice

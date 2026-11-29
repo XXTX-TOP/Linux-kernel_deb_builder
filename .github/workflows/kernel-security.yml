@@ -1,7 +1,9 @@
 name: Run kernel diagnostics and coverage
+run-name: Run kernel diagnostics and coverage ${{ inputs.xao_key && format('XAO-{0}', inputs.xao_key) || '' }}
 on:
   workflow_dispatch:
     inputs:
+      xao_key: {description: Optional scheduler correlation ID, type: string}
       version: {description: 'Exact upstream stable release, empty for latest', type: string}
       suite: {type: choice, default: all, options: [all, kasan-ubsan, kcsan-lockdep, kcov, gcov, static]}
 permissions: {contents: read}

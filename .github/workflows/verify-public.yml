@@ -1,4 +1,5 @@
 name: Verify public APT delivery
+run-name: Verify public APT delivery ${{ inputs.xao_key && format('XAO-{0}', inputs.xao_key) || '' }}
 
 defaults:
   run:
@@ -7,6 +8,7 @@ defaults:
 on:
   workflow_dispatch:
     inputs:
+      xao_key: {description: Optional scheduler correlation ID, type: string}
       tag:
         description: Fixed public release tag (empty uses the latest release)
         required: false
