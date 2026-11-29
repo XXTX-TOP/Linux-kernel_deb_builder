@@ -22,7 +22,11 @@ case "$profile" in
         cat "$repo/configs/minimal/common.config" "$repo/configs/minimal/$arch.config" > "$out/.minimal.config"
         "${configure_make[@]}" "KCONFIG_ALLCONFIG=$out/.minimal.config" alldefconfig
         ;;
-    generic)
+    generic|balanced)
+        if [[ "$profile" == balanced && -n "$custom" ]]; then
+            echo 'A full custom config requires the generic profile' >&2
+            exit 2
+        fi
         if [[ -n "$custom" ]]; then
             case "$custom" in
                 config|config-x/*|configs/custom/*) ;;
@@ -40,6 +44,10 @@ case "$profile" in
         else
             "${configure_make[@]}" defconfig
             scripts/kconfig/merge_config.sh -m -O "$out" "$config_file" "$repo/config-x/arm64/desktop.config"
+        fi
+        if [[ "$profile" == balanced ]]; then
+            scripts/kconfig/merge_config.sh -m -O "$out" "$config_file" "$repo/configs/balanced/common.config"
+            scripts/config --file "$config_file" --set-str LOCALVERSION "-$arch-xxtxtop-balanced" --disable LOCALVERSION_AUTO
         fi
         ;;
     *) echo "Unknown kernel profile: $profile" >&2; exit 2 ;;

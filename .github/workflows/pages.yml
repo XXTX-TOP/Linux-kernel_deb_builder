@@ -13,6 +13,7 @@ on:
       - config
       - config-x/arm64/desktop.config
       - configs/minimal/**
+      - configs/balanced/**
       - keys/release.asc
   workflow_dispatch:
   schedule:

@@ -9,45 +9,47 @@ from pathlib import Path
 GUEST = ["kselftest.timers.nanosleep", "storage.tmpfs", "cpu.smp"]
 DEEP = ["network.ipv4", "network.ipv6", "scheduler.cgroup2", "storage.ext4", "ltp.getpid01",
         "scheduler.affinity", "security.seccomp", "security.aslr", "network.namespace", "iperf3.udp",
-        "stress-ng", "sysbench", "memtester", "hackbench", "cyclictest", "fio.tmpfs", "iperf3.loopback"]
+        "stress-ng", "sysbench", "memtester", "hackbench", "cyclictest", "fio.tmpfs", "iperf3.loopback",
+        "virtio.block", "storage.btrfs", "storage.xfs", "storage.ntfs3", "storage.overlayfs", "network.vlan",
+        "network.wireguard", "network.nftables", "network.bbr", "memory.zram", "memory.mglru", "memory.hugepages",
+        "cpu.hotplug", "sysbench.memory", "sysbench.threads", "lmbench.lat_syscall", "perf.sched_pipe",
+        "netperf.loopback", "unixbench.pipe", "stream", "coremark", "will-it-scale.dup", "schbench", "storage.lvm", "storage.raid1"]
 DISTROS = Path(__file__).with_name("distributions.txt").read_text().splitlines()
 # These workloads require a distinct guest, installation medium, devices or instrumented kernel.
 DEFERRED = {
-    "UnixBench": "UnixBench workload is not present in this initramfs",
-    "lmbench": "lmbench workload is not present in this initramfs",
-    "Netperf": "no dedicated benchmark peer is attached",
-    "perf bench": "no target-matched perf executable in this initramfs",
-    "STREAM": "STREAM implementation is not staged",
-    "CoreMark": "CoreMark sources are not staged",
     "systemd-analyze": "initramfs uses a dedicated PID 1, without systemd",
     "Phoronix Test Suite": "no Phoronix suite or workload staged",
-    "will-it-scale": "workload is not staged",
-    "schbench": "workload is not staged",
     "KVM": "guest is booted with TCG and no nested KVM device",
     "GRUB rollback": "trial-boot evidence requires a persistent installed OS",
 }
 for reason, names in {
     "requires a separately instrumented kernel": ["KASAN", "UBSAN", "KCSAN", "lockdep", "GCOV", "KCOV"],
     "source-analysis tool outside this binary workload": ["Sparse", "Smatch"],
-    "guest network fixture not staged": ["BBR", "WireGuard", "eBPF", "XDP", "NFTables", "VLAN"],
-    "corresponding disk image or assembly is not staged": ["Btrfs", "XFS", "NTFS3", "LVM", "RAID"],
-    "dedicated memory workload not staged": ["ZRAM", "ZSWAP", "MGLRU", "OOM", "HugePages"],
-    "requires runtime and root filesystem fixtures": ["Docker", "OverlayFS"],
+    "guest network fixture not staged": ["eBPF", "XDP"],
+    "dedicated memory workload not staged": ["ZSWAP", "OOM"],
+    "requires container runtime and root filesystem fixtures": ["Docker"],
     "policy and enforcement fixtures not staged": ["AppArmor", "SELinux", "module signing"],
     "direct kernel boot does not load firmware or a bootloader": ["UEFI", "GRUB"],
     "requires a multi-boot guest": ["reboot"],
-    "dedicated scheduler measurement not staged": ["CPU hotplug", "preemption"],
+    "dedicated scheduler measurement not staged": ["preemption"],
 }.items():
     DEFERRED.update(dict.fromkeys(names, reason))
-EXTENDED_DISTROS = ["Linux Mint", "Deepin", "Kali Linux", "Proxmox VE", "UOS", "Kylin"]
+EXTENDED_IMAGES = [line.split("\t") for line in Path(__file__).with_name("extended-images.tsv").read_text().splitlines()]
+SPECIAL_SYSTEMS = {
+    "Proxmox VE": "requires a dedicated hypervisor installation and boot fixture",
+    "UOS": "no vendor-authorized base image selected",
+    "Kylin": "no authorized commercial Kylin release image selected",
+}
 
 
 def row(name, status, detail, seconds=0):
     return {"name": name, "status": status, "seconds": seconds, "detail": detail}
 
 
-def collect(suite, level, info, text, outcome):
-    expected = DISTROS if suite == "compatibility" else GUEST + (DEEP if level == "L4" else [])
+def collect(suite, level, info, text, outcome, extended=False):
+    native = {name for name, arch, _, _ in EXTENDED_IMAGES if arch == info.get("arch")}
+    selected = sorted(native) if extended else []
+    expected = DISTROS + selected if suite == "compatibility" else GUEST + (DEEP if level == "L4" else [])
     tests = []
     source = text.splitlines()
     records = source if suite == "compatibility" else [line.removeprefix("XXTX_LAB_TEST\t")
@@ -76,7 +78,10 @@ def collect(suite, level, info, text, outcome):
     if suite == "kernel-selftest" and level == "L4":
         tests.extend(row(k, "SKIP", reason) for k, reason in DEFERRED.items())
     if suite == "compatibility":
-        tests.extend(row(n, "SKIP", "no authenticated distribution image selected") for n in EXTENDED_DISTROS)
+        for name in sorted({entry[0] for entry in EXTENDED_IMAGES} - set(selected)):
+            reason = "optional distribution run was not requested" if name in native else "no selected vendor image for this architecture"
+            tests.append(row(name, "SKIP", reason))
+        tests.extend(row(n, "SKIP", reason) for n, reason in SPECIAL_SYSTEMS.items())
     return tests
 
 
@@ -92,7 +97,7 @@ def main():
     data = args.out / ("guest.log" if args.suite == "kernel-selftest" else "tests.tsv")
     text = data.read_text(errors="replace") if data.exists() else ""
     try:
-        tests = collect(args.suite, os.environ["LEVEL"], info, text, args.outcome)
+        tests = collect(args.suite, os.environ["LEVEL"], info, text, args.outcome, os.getenv("EXTENDED_DISTROS") == "true")
     except ValueError as error:
         tests = [row("result-integrity", "ERROR", str(error))]
     report = {"schema_version": 1, "suite": args.suite, "arch": os.environ["ARCH"],

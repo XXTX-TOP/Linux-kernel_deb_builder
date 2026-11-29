@@ -8,6 +8,8 @@ on:
       profile: {type: string, default: generic}
       level: {type: string, default: L3}
       source_ref: {type: string, default: ''}
+      extended: {type: boolean, default: false}
+      scope: {type: string, default: all}
   workflow_dispatch:
     inputs:
       source_ref:
@@ -15,8 +17,10 @@ on:
         required: true
         type: string
       architecture: {type: choice, options: [all, amd64, arm64], default: all}
-      profile: {type: choice, options: [generic, minimal], default: generic}
+      profile: {type: choice, options: [generic, balanced, minimal], default: generic}
       level: {type: choice, options: [L3, L4], default: L3}
+      extended: {description: Include verified vendor images for additional distributions, type: boolean, default: false}
+      scope: {type: choice, options: [all, guest, distributions], default: all}
 
 permissions:
   contents: read
@@ -32,7 +36,7 @@ jobs:
       max-parallel: 4
       matrix:
         arch: ${{ fromJSON(inputs.architecture == 'amd64' && '["amd64"]' || inputs.architecture == 'arm64' && '["arm64"]' || '["amd64","arm64"]') }}
-        suite: [kernel-selftest, compatibility]
+        suite: ${{ fromJSON(inputs.scope == 'guest' && '["kernel-selftest"]' || inputs.scope == 'distributions' && '["compatibility"]' || '["kernel-selftest","compatibility"]') }}
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 65
     env:
@@ -42,6 +46,7 @@ jobs:
       LEVEL: ${{ inputs.level }}
       VERSION: ${{ inputs.version }}
       SOURCE_REF: ${{ inputs.source_ref }}
+      EXTENDED_DISTROS: ${{ inputs.extended }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -53,14 +58,18 @@ jobs:
           if [[ "$SUITE" == kernel-selftest ]]; then
             if [[ "$ARCH" == arm64 ]]; then packages+=(qemu-system-arm); else packages+=(qemu-system-x86); fi
             packages+=(build-essential cpio fakeroot busybox-static)
-            if [[ "$LEVEL" == L4 ]]; then packages+=(rt-tests memtester stress-ng sysbench fio iperf3 e2fsprogs pkgconf); fi
+            if [[ "$LEVEL" == L4 ]]; then
+              packages+=(rt-tests memtester stress-ng sysbench fio iperf3 e2fsprogs pkgconf iproute2
+                         nftables wireguard-tools btrfs-progs xfsprogs ntfs-3g kmod zstd lmbench
+                         libhwloc-dev netperf linux-tools-generic lvm2 mdadm)
+            fi
           fi
           sudo apt-get -o Acquire::Retries=3 update
           sudo apt-get install --no-install-recommends -y "${packages[@]}"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         if: inputs.source_ref == ''
         with:
-          name: linux-${{ inputs.version }}-${{ matrix.arch }}${{ inputs.profile == 'minimal' && '-minimal' || '' }}
+          name: linux-${{ inputs.version }}-${{ matrix.arch }}${{ inputs.profile != 'generic' && format('-{0}', inputs.profile) || '' }}
           path: bundle
       - name: Verify source identity and kernel bundle
         env:
@@ -91,7 +100,7 @@ jobs:
           overwrite: true
 
   kunit:
-    if: ${{ !cancelled() && inputs.level == 'L4' && needs.validate.outputs.version != '' }}
+    if: ${{ !cancelled() && inputs.level == 'L4' && inputs.scope != 'distributions' && needs.validate.outputs.version != '' }}
     needs: validate
     uses: ./.github/workflows/kernel-kunit.yml
     with:

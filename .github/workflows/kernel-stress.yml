@@ -6,7 +6,8 @@ on:
     inputs:
       source_ref: {description: Verified run ID with run prefix or signed release tag, type: string, default: ''}
       architecture: {type: choice, options: [all, amd64, arm64], default: all}
-      profile: {type: choice, options: [generic, minimal], default: generic}
+      profile: {type: choice, options: [generic, balanced, minimal], default: generic}
+      extended: {description: Include vendor distribution images, type: boolean, default: false}
 permissions:
   contents: read
   actions: read
@@ -43,3 +44,4 @@ jobs:
       architecture: ${{ inputs.architecture || 'all' }}
       profile: ${{ inputs.profile || 'generic' }}
       level: L4
+      extended: ${{ inputs.extended || false }}

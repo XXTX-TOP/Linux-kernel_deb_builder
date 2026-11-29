@@ -15,7 +15,7 @@ on:
         description: Configuration profile for both kernels
         default: generic
         type: choice
-        options: [generic, minimal]
+        options: [generic, balanced, minimal]
       arch:
         description: Architecture for both guests
         default: amd64

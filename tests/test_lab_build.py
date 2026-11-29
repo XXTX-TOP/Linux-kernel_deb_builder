@@ -20,14 +20,15 @@ class BuildLabTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             work = Path(temp)
             lab = LAB["BuildLab"].__new__(LAB["BuildLab"])
-            lab.env, lab.source_urls = {}, {"7.4-rc2": "checked-by-verified-source.sh"}
+            lab.env, lab.source_urls = {**os.environ, "ARCH": "x86_64"}, {"7.4-rc2": "checked-by-verified-source.sh"}
 
             def verified_source(command, env):
-                (command[-1] / "linux/Makefile").write_text("kernelversion:\n\t@echo 7.4.0-rc2\n")
+                (command[-1] / "linux/Makefile").write_text('kernelversion:\n\t@test "$(ARCH)" = x86_64\n\t@echo 7.4.0-rc2\n')
                 return 1.0
 
             lab.run = verified_source
-            self.assertEqual(lab.fetch_source("7.4-rc2", work / "test", work / "cache"), 1.0)
+            with patch.dict(os.environ, ARCH="amd64"):
+                self.assertEqual(lab.fetch_source("7.4-rc2", work / "test", work / "cache"), 1.0)
             lab.source_urls["7.4-rc1"] = "incorrect-source"
             with self.assertRaisesRegex(ValueError, "different kernel version"):
                 lab.fetch_source("7.4-rc1", work / "wrong", work / "cache")

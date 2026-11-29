@@ -1,6 +1,9 @@
 name: Project checks
 
 on:
+  push:
+    paths-ignore:
+      - txt/**
   pull_request:
   workflow_call:
   workflow_dispatch:

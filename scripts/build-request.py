@@ -13,7 +13,7 @@ from kernel_builder.upstream import KernelVersion  # noqa: E402
 FIELDS = ("Channel", "Version", "LTS series", "Architecture", "Profile", "Compiler", "Cache")
 OLD_FIELDS = ("Architecture", "Profile", "Channel")
 CHOICES = {"channel": ("stable", "mainline", "longterm", "exact"),
-           "architecture": ("all", "amd64", "arm64"), "profile": ("generic", "minimal"),
+           "architecture": ("all", "amd64", "arm64"), "profile": ("generic", "balanced", "minimal"),
            "compiler": ("gcc", "clang"), "cache": ("true", "false")}
 APPROVAL = "/xkernel approve"
 

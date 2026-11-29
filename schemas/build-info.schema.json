@@ -11,7 +11,7 @@
     "commit": {"$ref": "#/definitions/commit"},
     "tested_commit": {"$ref": "#/definitions/commit"},
     "source": {"type": "string", "pattern": "^https://"},
-    "profile": {"enum": ["generic", "minimal"]},
+    "profile": {"enum": ["generic", "balanced", "minimal"]},
     "compile_seconds": {"type": "integer", "minimum": 0},
     "package_seconds": {"type": "integer", "minimum": 0},
     "cc_command": {"enum": ["gcc", "clang", "ccache gcc", "ccache clang"]},

@@ -18,6 +18,18 @@ def shell(code, *arguments, env=None, check=True):
 
 
 class KbuildTests(unittest.TestCase):
+    def test_configure_exports_recursive_host_tool_rules_to_kbuild(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            project, work = root / "project", root / "work"
+            (project / "scripts").mkdir(parents=True)
+            (project / "packaging").symlink_to(ROOT / "packaging", target_is_directory=True)
+            work.mkdir()
+            (work / "Makefile").write_text("all:\n\t@echo $(HOSTLDLIBS_modpost)\n")
+            (project / "scripts/configure-kernel.sh").write_text('make -s -C "$KBUILD_OUTPUT/.."\n')
+            observed = shell('repo=$1; work=$2; compiler=gcc; arch=arm64; profile=minimal; configure', project, work)
+            self.assertEqual(observed.stdout.strip(), "-static")
+
     def test_native_config_and_feature_audit_use_the_object_tree(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp).resolve()

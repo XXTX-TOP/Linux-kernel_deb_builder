@@ -28,6 +28,7 @@ WORKFLOWS = {"build.yml", "recover.yml", "benchmark.yml"} | LAB_WORKFLOWS
 CONFIGS = [
     ("amd64", "generic", "config", "complete"),
     ("arm64", "generic", "config-x/arm64/desktop.config", "fragment"),
+    ("all", "balanced", "configs/balanced/common.config", "fragment"),
     ("all", "minimal", "configs/minimal/common.config", "fragment"),
     *((a, "minimal", f"configs/minimal/{a}.config", "fragment") for a in ARCHES),
 ]
@@ -76,7 +77,7 @@ def read_runs(api, meta):
 def recovery_checks(api, run, result):
     if run["path"] != ".github/workflows/recover.yml" or run["conclusion"] != "success":
         return
-    matches = [re.fullmatch(r"recovered-(\d+\.\d+(?:\.\d+)?(?:-rc\d+)?)-(amd64|arm64)-(generic|minimal)", a["name"])
+    matches = [re.fullmatch(r"recovered-(\d+\.\d+(?:\.\d+)?(?:-rc\d+)?)-(amd64|arm64)-(generic|balanced|minimal)", a["name"])
                for a in run["artifacts"] if not a["expired"]]
     scopes = [match.groups() for match in matches if match]
     if len(scopes) != 1:

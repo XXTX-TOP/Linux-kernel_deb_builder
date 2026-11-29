@@ -31,6 +31,8 @@ def audit(config: Path, arch: str, profile: str, output: Path) -> None:
     required: tuple[str, ...] = BOOT + ARCH_BOOT[arch]
     if profile == "minimal":
         required += VM + (("PCI_HOST_GENERIC", "VIRTIO_MMIO") if arch == "arm64" else ("ACPI",))
+    if profile == "balanced":
+        required += ("EXT4_FS", "BLK_DEV_NVME", "BLK_DEV_SD", "VIRTIO_PCI", "VIRTIO_BLK", "VIRTIO_NET")
     lines = ["symbol\tresolved\trequirement"]
     for symbol in dict.fromkeys((*required, *FEATURES)):
         lines.append(f"CONFIG_{symbol}\t{resolved.get(symbol, 'absent')}\t{'y' if symbol in required else 'report'}")
@@ -43,7 +45,7 @@ def audit(config: Path, arch: str, profile: str, output: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("arch", choices=ARCH_BOOT)
-    parser.add_argument("profile", choices=("generic", "minimal"))
+    parser.add_argument("profile", choices=("generic", "balanced", "minimal"))
     parser.add_argument("config", type=Path)
     parser.add_argument("report", type=Path)
     args = parser.parse_args()

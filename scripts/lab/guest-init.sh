@@ -54,10 +54,8 @@ if [ "$(cat /level)" = L4 ]; then
     if command -v unshare >/dev/null && [ -e /proc/self/ns/net ]; then
         check network.namespace 8 unshare -n /bin/sh -ec 'ip link set lo up; ping -c 1 -W 1 127.0.0.1'
     else record network.namespace SKIP 0 'guest net namespace or unshare unavailable'; fi
-    if [ -b /dev/vda ]; then
-        mkdir -p /mnt
-        check storage.ext4 15 /bin/sh -ec 'mount -t ext4 /dev/vda /mnt; echo kernel-lab > /mnt/probe; sync; umount /mnt; mount -t ext4 -o ro /dev/vda /mnt; test "$(cat /mnt/probe)" = kernel-lab; umount /mnt'
-    else record storage.ext4 SKIP 0 'VirtIO test block device unavailable in guest'; fi
+    # shellcheck disable=SC1091
+    . /guest-deep.sh
     # The upstream getpid case forks 100 children with a one-second base limit.
     check ltp.getpid01 60 env LTP_TIMEOUT_MUL=10 /tools/getpid01
     check stress-ng 45 /tools/stress-ng --cpu 1 --vm 1 --vm-bytes 32M --timeout 8s --verify --metrics-brief

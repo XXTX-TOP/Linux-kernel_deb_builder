@@ -100,6 +100,7 @@ async function copyLink() {
             <span>{{ t('内核配置', 'Configuration profile') }}</span>
             <select id="build-profile" v-model="form.profile" :aria-invalid="!!errors.profile">
               <option value="generic">Generic · {{ t('通用', 'General purpose') }}</option>
+              <option value="balanced">Balanced · {{ t('常见硬件', 'Common hardware') }}</option>
               <option value="minimal">Minimal · {{ t('精简', 'Minimal VM') }}</option>
             </select>
             <small v-if="errors.profile" class="builder-error">{{ errorText[errors.profile] }}</small>

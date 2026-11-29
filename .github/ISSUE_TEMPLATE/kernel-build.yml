@@ -37,7 +37,7 @@ body:
     id: profile
     attributes:
       label: Profile
-      description: "generic（通用）、minimal（虚拟机）中选择一个。"
+      description: "generic（通用）、balanced（常见硬件）、minimal（虚拟机）中选择一个。"
       value: generic
     validations:
       required: true

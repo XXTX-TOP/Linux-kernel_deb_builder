@@ -29,3 +29,7 @@ Minimal 内建 VirtIO 块设备、VirtIO SCSI、网络、EXT4、initramfs 和对
 解析器与下载器使用相同的官方源规则。正式 tarball 的协议、主机、主版本目录和完整文件名必须与版本严格对应。主线候选版本使用 Torvalds 的签名标签。在 GnuPG 验签成功后，构建还检查状态记录和发布者主指纹；过期、吊销、多重签名或未知发布者都会终止构建。
 
 版本查询失败时，命令向标准错误写入 `[E2001]` 及原因。构建日志中的 `[E2003]` 指向上游签名验证，后续信息说明具体失败在获取密钥、获取签名、密码学验证还是发布者指纹检查。
+
+### Balanced 与通用硬件
+
+`balanced` 从对应架构的 Generic 配置生成，保留网络、图形、声音和安全配置，内置 NVMe、SCSI 磁盘、VirtIO 磁盘与网卡、EXT4。该配置取消模拟电视、数字电视、无线电、FireWire、InfiniBand、工业数据采集和 staging 驱动。使用这些设备时请选择 Generic。两个架构均使用独立的 `-xxtxtop-balanced` 后缀，构建工件附带最终配置和功能清单。版本与压缩选项见 [构建实验](build-performance.md)。

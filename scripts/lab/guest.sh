@@ -17,6 +17,8 @@ cp "$repo/scripts/lab/guest-init.sh" root/init
 chmod 755 root/init
 printf '%s\n' "$LEVEL" > root/level
 disk=()
+images=("$bundle"/linux-image-*.deb)
+[[ ${#images[@]} == 1 && $(dpkg-deb -f "${images[0]}" Architecture) == "$ARCH" ]]
 if [[ "$LEVEL" == L4 ]]; then
     cc -static -O2 -Wall -Wextra -Werror "$repo/scripts/lab/guest-api.c" -o root/tools/api
     curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 \
@@ -32,16 +34,25 @@ if [[ "$LEVEL" == L4 ]]; then
     done
     # sysbench distributions may implement commands as Lua modules.
     if [[ -d /usr/share/sysbench ]]; then mkdir -p root/usr/share; cp -a /usr/share/sysbench root/usr/share/; fi
-    truncate -s 64M scratch.ext4
-    mkfs.ext4 -q -F scratch.ext4
-    disk=(-drive "if=none,file=$work/scratch.ext4,format=raw,id=labdisk")
+    bash "$repo/scripts/lab/stage-benchmarks.sh" root "$out"
+    bash "$repo/scripts/lab/stage-modules.sh" root "${images[0]}" "$release"
+    cp "$repo/scripts/lab/guest-deep.sh" root/guest-deep.sh
+    for fs in ext4 btrfs xfs ntfs lvm raid1 raid2; do
+        size=128M
+        if [[ "$fs" == xfs ]]; then size=400M; fi
+        truncate -s "$size" "scratch.$fs"
+        case "$fs" in
+            ext4) mkfs.ext4 -q -F "scratch.$fs" ;;
+            btrfs) mkfs.btrfs -q -f "scratch.$fs" ;;
+            xfs) mkfs.xfs -q -f "scratch.$fs" ;;
+            ntfs) mkntfs -q -F -Q "scratch.$fs" ;;
+        esac
+    done
 fi
 (
     cd root
     fakeroot sh -ec 'mknod dev/console c 5 1; chmod 600 dev/console; find . | cpio -o -H newc --owner=0:0'
 ) | gzip -1n > initramfs.gz
-images=("$bundle"/linux-image-*.deb)
-[[ ${#images[@]} == 1 && $(dpkg-deb -f "${images[0]}" Architecture) == "$ARCH" ]]
 dpkg-deb --fsys-tarfile "${images[0]}" | tar -xOf - "./boot/vmlinuz-$release" > kernel
 case "$ARCH" in
     amd64) qemu='qemu-system-x86_64'; cpu=max; machine=q35; console=ttyS0; block=virtio-blk-pci ;;
@@ -50,11 +61,15 @@ case "$ARCH" in
         if gzip -t kernel 2>/dev/null; then mv kernel kernel.gz; gzip -d kernel.gz; fi ;;
     *) exit 2 ;;
 esac
-if (( ${#disk[@]} )); then disk+=(-device "$block,drive=labdisk"); fi
+if [[ "$LEVEL" == L4 ]]; then
+    for fs in ext4 btrfs xfs ntfs lvm raid1 raid2; do
+        disk+=(-drive "if=none,file=$work/scratch.$fs,format=raw,id=$fs" -device "$block,drive=$fs,serial=lab-$fs")
+    done
+fi
 "$qemu" --version > "$out/qemu-version.txt"
 sha256sum kernel initramfs.gz > "$out/guest-sha256.txt"
 cp "$bundle/kernel.config" "$out/kernel.config"
-timeout --kill-after=5s 480s "$qemu" -machine "$machine" -cpu "$cpu" -accel tcg -smp 2 -m 768 \
+timeout --kill-after=5s 780s "$qemu" -machine "$machine" -cpu "$cpu" -accel tcg -smp 2 -m 768 \
     -nographic -no-reboot -nic none -monitor none -kernel kernel -initrd initramfs.gz "${disk[@]}" \
     -append "console=$console rdinit=/init panic=-1 quiet" > "$out/guest.log" 2>&1 || {
         status=$?; tail -45 "$out/guest.log" >&2; exit "$status";

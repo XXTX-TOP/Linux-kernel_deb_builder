@@ -17,7 +17,7 @@ on:
       profile:
         description: Profile of the source artifact
         type: choice
-        options: [generic, minimal]
+        options: [generic, balanced, minimal]
       source:
         description: Use raw packages or recover from diagnostics
         type: choice

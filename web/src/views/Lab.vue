@@ -19,7 +19,7 @@ watch(pages,n=>{page.value=Math.min(n-1,page.value)})
     <div><span>{{t('测试记录','Recorded tests')}}</span><b>{{center.lab.length}}</b></div>
     <div :title="t('通过数除以通过、失败与执行错误总数','Passed divided by passed, failed and errored')"><span>{{t('已执行通过率','Execution pass rate')}}</span><b>{{rate}}</b></div>
     <div><span>{{t('跳过','Skipped')}}</span><b>{{counts.SKIP}}</b></div>
-    <div><span>{{t('报告标记的性能回归','Reported regressions')}}</span><b>{{center.lab.filter(r=>r.regression).length}}</b></div>
+    <div><span>{{t('报告标记的性能回归','Reported regressions')}}</span><b>{{center.lab.some(r=>r.suite==='qemu-benchmark')?center.lab.filter(r=>r.regression).length:'—'}}</b></div>
   </div>
   <section class="panel"><div class="panel-head"><h2>{{t('实验记录','Experiment records')}}</h2><a href="./api/v1/lab.json">JSON ↗</a></div>
     <div class="filters"><label>{{t('测试项目','Suite')}} <select v-model="suite"><option value="">{{t('全部','All')}}</option><option v-for="s in suites" :key="s">{{s}}</option></select></label>

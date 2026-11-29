@@ -3,7 +3,7 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 [[ $LEVEL == L3 || $LEVEL == L4 ]]
 [[ $ARCH == amd64 || $ARCH == arm64 ]]
-[[ $PROFILE == generic || $PROFILE == minimal ]]
+[[ $PROFILE == generic || $PROFILE == balanced || $PROFILE == minimal ]]
 [[ $(dpkg --print-architecture) == "$ARCH" ]]
 if [[ -n ${SOURCE_REF:-} ]]; then
     LAB_BUNDLE_DIR="$PWD/bundle" bash "$root/scripts/bench-fetch.sh" "$SOURCE_REF" "$ARCH" verified "$PROFILE"

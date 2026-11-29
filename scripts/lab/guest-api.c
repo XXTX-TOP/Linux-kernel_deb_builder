@@ -3,11 +3,14 @@
 #include <errno.h>
 #include <linux/filter.h>
 #include <linux/seccomp.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <sched.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/prctl.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 static int affinity(void)
@@ -39,6 +42,16 @@ int main(int argc, char **argv)
         return affinity();
     if (!strcmp(argv[1], "seccomp"))
         return seccomp_mode();
+    if (!strcmp(argv[1], "bbr")) {
+        char name[32] = {0};
+        socklen_t length = sizeof(name);
+        int fd = socket(AF_INET, SOCK_STREAM, 0);
+        if (fd < 0 || setsockopt(fd, IPPROTO_TCP, TCP_CONGESTION, "bbr", 3) ||
+            getsockopt(fd, IPPROTO_TCP, TCP_CONGESTION, name, &length))
+            return 1;
+        close(fd);
+        return strcmp(name, "bbr") != 0;
+    }
     if (!strcmp(argv[1], "mapping")) {
         void *region = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
         if (region == MAP_FAILED)

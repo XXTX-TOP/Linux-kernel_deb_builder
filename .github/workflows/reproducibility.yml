@@ -1,0 +1,77 @@
+name: Independent kernel reproducibility check
+on:
+  workflow_dispatch:
+    inputs:
+      version: {description: Exact final Linux version, required: true, type: string}
+      arch: {description: Native target, type: choice, options: [amd64, arm64]}
+      profile: {description: Configuration, type: choice, options: [minimal, generic, balanced]}
+permissions: {contents: read}
+env:
+  ARCH: ${{ inputs.arch }}
+  PROFILE: ${{ inputs.profile }}
+jobs:
+  lock:
+    runs-on: ${{ inputs.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 35
+    outputs:
+      version: ${{ steps.lock.outputs.version }}
+      source: ${{ steps.lock.outputs.source }}
+      image: ${{ steps.lock.outputs.image }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - id: lock
+        env: {REQUESTED: '${{ inputs.version }}'}
+        run: |
+          row=$(python3 get-newest-version.py exact --version "$REQUESTED")
+          IFS=$'\t' read -r version source <<< "$row"
+          docker build --build-arg COMPILER=gcc -t repro-toolchain .github/actions/setup-kernel
+          image=$(docker image inspect --format '{{.Id}}' repro-toolchain)
+          printf 'version=%s\nsource=%s\nimage=%s\n' "$version" "$source" "$image" >> "$GITHUB_OUTPUT"
+          docker save repro-toolchain | zstd -T0 -3 > "$RUNNER_TEMP/toolchain.tar.zst"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: {name: repro-toolchain, path: '${{ runner.temp }}/toolchain.tar.zst', compression-level: 0, retention-days: 1}
+  build:
+    needs: lock
+    strategy:
+      fail-fast: false
+      matrix: {replica: [a, b]}
+    runs-on: ${{ inputs.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: {name: repro-toolchain, path: '${{ runner.temp }}'}
+      - name: Build and hash every package and package member
+        env:
+          VERSION: ${{ needs.lock.outputs.version }}
+          SOURCE: ${{ needs.lock.outputs.source }}
+          IMAGE: ${{ needs.lock.outputs.image }}
+        run: |
+          zstd -dc "$RUNNER_TEMP/toolchain.tar.zst" | docker load
+          [[ $(docker image inspect --format '{{.Id}}' repro-toolchain) == "$IMAGE" ]]
+          docker run --rm --hostname kernel-builder --user "$(id -u):$(id -g)" \
+            -v "$PWD:/src" -w /src -e HOME=/tmp -e PROFILE -e GITHUB_SHA -e GITHUB_RUN_NUMBER=1 \
+            -e LC_ALL=C -e TZ=UTC -e BUILD_JOBS=4 -e USE_CCACHE=false \
+            -e DEB_COMPRESSION=fast "$IMAGE" bash build_action.sh "$VERSION" "$SOURCE"
+          mkdir -p replica
+          python3 scripts/lab/reproducibility.py manifest artifact replica/manifest.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: {name: 'repro-${{ matrix.replica }}', path: replica/, if-no-files-found: error}
+  compare:
+    if: always() && needs.lock.result == 'success'
+    needs: [lock, build]
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.lock.outputs.version }}
+      IMAGE: ${{ needs.lock.outputs.image }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: {pattern: repro-?, path: inputs}
+      - run: python3 scripts/lab/reproducibility.py compare inputs results
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: {name: 'lab-report-reproducibility-${{ inputs.arch }}-${{ github.run_attempt }}', path: results/, if-no-files-found: error}

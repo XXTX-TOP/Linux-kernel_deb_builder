@@ -13,7 +13,9 @@ from kernel_builder.upstream import KernelRelease, LINUS, MAINTAINERS, SourceKin
 
 
 def validated_artifact(pages, arch, profile):
-    suffix = "-minimal" if profile == "minimal" else ""
+    if profile not in {"generic", "balanced", "minimal"}:
+        raise ValueError("Unknown kernel profile")
+    suffix = "" if profile == "generic" else "-" + profile
     pattern = rf"linux-([0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-rc[1-9][0-9]*)?)-{arch}{suffix}"
     matches = [a for page in pages for a in page["artifacts"]
                if not a["expired"] and re.fullmatch(pattern, a["name"])]
@@ -112,6 +114,8 @@ def main():
             configs += ["configs/minimal/common.config", f"configs/minimal/{arch}.config"]
         else:
             configs += ["config" if arch == "amd64" else "config-x/arm64/desktop.config"]
+        if first["profile"] == "balanced":
+            configs += ["configs/balanced/common.config"]
         subprocess.run(["git", "-C", str(Path(__file__).resolve().parents[1]), "diff", "--quiet", first["commit"], second["commit"], "--", *configs], check=True)
         print("| Input | Kernel | Architecture / Profile | Build commit | Validated commit |")
         print("| --- | --- | --- | --- | --- |")

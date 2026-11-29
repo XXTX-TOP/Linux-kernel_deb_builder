@@ -4,6 +4,7 @@ import argparse
 import json
 import re
 import subprocess
+import time
 
 
 TAG = re.compile(r"kernel-v[0-9]+\.[0-9]+(?:\.[0-9]+)?-r[1-9][0-9]*")
@@ -11,9 +12,27 @@ TAG = re.compile(r"kernel-v[0-9]+\.[0-9]+(?:\.[0-9]+)?-r[1-9][0-9]*")
 
 def public_release(repository, path):
     endpoint = f"repos/{repository}/releases/{path}"
-    result = subprocess.run(["gh", "api", "--include", endpoint], capture_output=True, timeout=45)
-    headers, _, body = result.stdout.replace(b"\r\n", b"\n").partition(b"\n\n")
-    status = headers.splitlines()[0].split() if headers else []
+    for attempt in range(3):
+        result = subprocess.run(["gh", "api", "--include", endpoint], capture_output=True, timeout=45)
+        headers, _, body = result.stdout.replace(b"\r\n", b"\n").partition(b"\n\n")
+        fields = headers.splitlines()
+        status = fields[0].split() if fields else []
+        limits = {k.lower(): v.strip() for line in fields[1:] if b":" in line for k, v in [line.split(b":", 1)]}
+        limited = (status[1:2] == [b"429"] or
+                   (status[1:2] == [b"403"] and (b"rate limit" in body.lower() or b"retry-after" in limits
+                                                  or limits.get(b"x-ratelimit-remaining") == b"0")))
+        if not limited or attempt == 2:
+            break
+        delay = 60 * (2 ** attempt)
+        retry = limits.get(b"retry-after", b"")
+        reset = limits.get(b"x-ratelimit-reset", b"")
+        if retry.isdigit():
+            delay = max(1, int(retry))
+        elif limits.get(b"x-ratelimit-remaining") == b"0" and reset.isdigit():
+            delay = max(1, int(reset) - int(time.time()) + 1)
+        if delay > 120:
+            raise RuntimeError(f"GitHub rate limit: retry after {delay}s")
+        time.sleep(delay)
     if status[1:2] == [b"404"]:
         return None
     result.check_returncode()

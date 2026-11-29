@@ -42,3 +42,13 @@ class GuestLabTests(unittest.TestCase):
         self.assertEqual(states["ubuntu:22.04"], "FAIL")
         self.assertEqual(states["ubuntu:26.04"], "ERROR")
         self.assertEqual(states["Linux Mint"], "SKIP")
+
+    def test_extended_images_are_selected_for_the_actual_architecture(self):
+        text = "Deepin\tPASS\t26\tverified package and module\n"
+        rows = report.collect("compatibility", "L4", self.info, text, "success", True)
+        states = {case["name"]: case["status"] for case in rows}
+        self.assertEqual(states["Deepin"], "PASS")
+        self.assertEqual(states["Kali Linux"], "ERROR")
+        self.assertEqual(states["Linux Mint"], "SKIP")
+        with self.assertRaises(ValueError):
+            report.collect("compatibility", "L3", self.info, text, "success")

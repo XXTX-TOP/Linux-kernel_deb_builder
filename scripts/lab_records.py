@@ -4,7 +4,7 @@ import math
 
 STATUS = {"PASS", "FAIL", "SKIP", "ERROR"}
 WORKFLOWS = {"build-benchmark.yml", "kernel-selftest.yml", "kernel-kunit.yml", "kernel-reproducibility.yml",
-             "kernel-stress.yml", "kernel-security.yml", "fault-injection.yml", "grub-trial.yml", "toolchains.yml"}
+             "kernel-stress.yml", "kernel-security.yml", "fault-injection.yml", "grub-trial.yml", "reproducibility.yml", "toolchains.yml"}
 
 
 def duration(value):
@@ -58,6 +58,6 @@ def historical_rows(compatibility, benchmarks):
         for metric in item["metrics"]:
             rows.append(dict(suite="qemu-benchmark", name=metric["name"], arch=item["arch"], baseline=item["baseline"],
                              version=item["candidate"], url=item["url"], run_id=item["run_id"], status="PASS",
-                             environment="QEMU TCG", detail=f'{metric["baseline_ms"]} → {metric["candidate_ms"]} ms'
+                             environment="QEMU TCG", regression=metric.get("regression"), detail=f'{metric["baseline_ms"]} → {metric["candidate_ms"]} ms'
                              f' ({metric["change_pct"]:+.2f}%)'))
     return rows

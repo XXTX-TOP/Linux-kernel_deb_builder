@@ -7,7 +7,7 @@ out=$(realpath -m "$6")
 scripts=$(cd "$(dirname "$0")" && pwd)
 [[ "$run_id" =~ ^[1-9][0-9]*$ && "$version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?(-rc[0-9]+)?$ ]]
 [[ "$arch" == amd64 || "$arch" == arm64 ]]
-[[ "$profile" == generic || "$profile" == minimal ]]
+[[ "$profile" == generic || "$profile" == balanced || "$profile" == minimal ]]
 [[ $(dpkg --print-architecture) == "$arch" && ! -e "$out" ]]
 repo=${GITHUB_REPOSITORY:?}
 api="repos/$repo"

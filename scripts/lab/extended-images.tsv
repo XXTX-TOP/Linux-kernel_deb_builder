@@ -1,0 +1,5 @@
+Linux Mint	amd64	linuxmintd/mint22.3-amd64:latest	linuxmint
+Deepin	amd64	linuxdeepin/deepin:crimson-amd64	deepin
+Deepin	arm64	linuxdeepin/deepin:crimson-arm64	deepin
+Kali Linux	amd64	kalilinux/kali-rolling:latest	kali
+Kali Linux	arm64	kalilinux/kali-rolling:latest	kali

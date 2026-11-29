@@ -67,6 +67,8 @@ class BuildLab:
                     "KBUILD_BUILD_VERSION": "1", "CCACHE_BASEDIR": str(self.src.parent), "CCACHE_COMPILERCHECK": "content",
                     "CCACHE_COMPRESS": "1", "CCACHE_COMPRESSLEVEL": "1", "CCACHE_MAXSIZE": "2G",
                     "CCACHE_DIR": str(work / "ccache"), "CCACHE_STATSLOG": str(work / "ccache.stats")}
+        # GitHub and dpkg say amd64. Kbuild looks for arch/x86 when ARCH=x86_64.
+        self.env["ARCH"] = {"amd64": "x86_64", "arm64": "arm64"}[self.arch]
         if self.compiler == "clang":
             self.env["LLVM"] = "1"
         self.report = dict(schema_version=1, suite="build-performance", stage=self.stage, arch=self.arch,
@@ -107,7 +109,7 @@ class BuildLab:
         (dest / "linux").mkdir(parents=True)
         elapsed = self.run(["bash", ROOT / "scripts/verified-source.sh", version, self.source_urls[version], dest],
                            {**self.env, "SOURCE_CACHE": str(cache)})
-        reported = subprocess.check_output(["make", "-s", "kernelversion"], cwd=dest / "linux", text=True).strip()
+        reported = subprocess.check_output(["make", "-s", "kernelversion"], cwd=dest / "linux", env=self.env, text=True).strip()
         normalized = re.sub(r"^(\d+\.\d+)\.0(?=-rc\d+$|$)", r"\1", reported)
         if version not in (reported, normalized):
             raise ValueError("The authenticated source reports a different kernel version")

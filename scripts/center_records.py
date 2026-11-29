@@ -10,7 +10,7 @@ import zipfile
 from urllib.parse import quote
 
 TAG = re.compile(r"kernel-v(\d+\.\d+(?:\.\d+)?)-r([1-9]\d*)")
-BUILD_ARTIFACT = re.compile(r"(?:metadata|linux)-(\d+\.\d+(?:\.\d+)?(?:-rc\d+)?)-(amd64|arm64)(?:-(generic|minimal))?")
+BUILD_ARTIFACT = re.compile(r"(?:metadata|linux)-(\d+\.\d+(?:\.\d+)?(?:-rc\d+)?)-(amd64|arm64)(?:-(generic|balanced|minimal))?")
 METRICS = {"boot_ns": "Boot to PID 1", "getpid_ns": "200,000 getpid", "pipe_ns": "5,000 pipe round trips"}
 
 
@@ -161,7 +161,10 @@ def benchmark_row(files, arch, run_id, url):
     for key, name in METRICS.items():
         medians = [statistics.median(series[i][key] for i in range(1, 6)) for series in samples.values()]
         baseline, candidate = medians
-        metrics.append(dict(name=name, baseline_ms=baseline, candidate_ms=candidate, change_pct=(candidate / baseline - 1) * 100))
+        slower = sum(samples["candidate"][i][key] > samples["baseline"][i][key] for i in range(1, 6))
+        change = (candidate / baseline - 1) * 100
+        metrics.append(dict(name=name, baseline_ms=baseline, candidate_ms=candidate, change_pct=change,
+                            slower_pairs=slower, regression=change >= 5 and slower >= 4))
     return dict(arch=arch, run_id=run_id, url=url, metrics=metrics, baseline=sides[0]["deb_version"],
                 candidate=sides[1]["deb_version"], samples_per_kernel=5)
 

@@ -201,7 +201,8 @@ main() (
         *) echo "[E1001] Usage: $0 [VERSION SOURCE_URL]" >&2; exit 2 ;;
     esac
     build_options
-    unset KBUILD_OUTPUT
+    # This entry point builds natively. Ignore a caller's Debian-style ARCH during source verification.
+    unset ARCH KBUILD_OUTPUT
     free_kib=$(df -Pk "$repo" | awk 'END {print $4}')
     if (( free_kib < 8*1024*1024 )); then echo "Less than 8 GiB available for compilation" >&2; exit 1; fi
     work=$(mktemp -d "$repo/.kernel-build.XXXXXXXX")

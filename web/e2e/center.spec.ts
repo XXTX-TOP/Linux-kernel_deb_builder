@@ -51,3 +51,17 @@ test('mobile navigation, language and theme remain usable across reload',async({
   await expect(page.locator('main h1')).toHaveText('Build monitor')
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
+
+test('filters observed lab results without counting skipped checks as passes',async({page})=>{
+  await page.route('**/api/v1/lab.json',route=>route.fulfill({json:{items:[
+    {suite:'fixture',name:'Boot',status:'PASS',arch:'amd64',url:'https://github.com/'},
+    {suite:'fixture',name:'KVM',status:'SKIP',arch:'arm64',detail:'No device',url:'https://github.com/'},
+    {suite:'fixture',name:'Disk',status:'ERROR',arch:'amd64',url:'https://github.com/'}
+  ]}}))
+  await page.goto('/#/lab')
+  await expect(page.locator('.metrics')).toContainText('50.0%')
+  await page.getByLabel('结果').selectOption('SKIP')
+  await expect(page.locator('.lab-entry')).toHaveCount(1)
+  await page.locator('.lab-entry summary').click()
+  await expect(page.locator('.lab-entry')).toContainText('No device')
+})

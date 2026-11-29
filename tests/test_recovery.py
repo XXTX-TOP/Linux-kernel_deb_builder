@@ -18,6 +18,10 @@ class RecoveryTests(unittest.TestCase):
             pkg.write_bytes(b"example")
             (folder / "SHA256SUMS").write_text(f"{hashlib.sha256(b'example').hexdigest()}  ./image.deb\n")
             self.assertEqual(RECOVER["verify_bundle"](folder), folder)
+            pkg.unlink()
+            with self.assertRaises(FileNotFoundError):
+                RECOVER["verify_bundle"](folder)
+            pkg.write_bytes(b"example")
             (folder / "extra.deb").touch()
             with self.assertRaisesRegex(ValueError, "Unlisted"):
                 RECOVER["verify_bundle"](folder)

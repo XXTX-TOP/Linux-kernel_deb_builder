@@ -7,7 +7,7 @@ key="$scripts/../keys/release.asc"
 repo=${GITHUB_REPOSITORY:?}
 api="repos/$repo"
 case "$arch" in amd64|arm64) ;; *) exit 2 ;; esac
-case "$profile" in generic|minimal) ;; *) exit 2 ;; esac
+case "$profile" in generic|balanced|minimal) ;; *) exit 2 ;; esac
 [[ $(dpkg --print-architecture) == "$arch" ]]
 mkdir "$out"
 cd "$out"
@@ -44,7 +44,7 @@ if [[ "$ref" =~ ^run:([1-9][0-9]*)$ ]]; then
     info="$folder/build-info.json"
     version=$(jq -er .version "$info")
     suffix=''
-    if [[ "$profile" == minimal ]]; then suffix='-minimal'; fi
+    if [[ "$profile" != generic ]]; then suffix="-$profile"; fi
     [[ "$name" == "linux-$version-$arch$suffix" ]]
     gh api --paginate --slurp "$api/actions/runs/$run/jobs?filter=all&per_page=100" |
         python3 "$scripts/bench-input.py" job "$version" "$arch" "$sha"
