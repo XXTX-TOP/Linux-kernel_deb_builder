@@ -37,6 +37,7 @@ if [[ "$LEVEL" == L4 ]]; then
     bash "$repo/scripts/lab/stage-benchmarks.sh" root "$out"
     bash "$repo/scripts/lab/stage-modules.sh" root "${images[0]}" "$release"
     cp "$repo/scripts/lab/guest-deep.sh" root/guest-deep.sh
+    cp "$bundle/kernel.config" root/kernel.config
     for fs in ext4 btrfs xfs ntfs lvm raid1 raid2; do
         size=128M
         if [[ "$fs" == xfs ]]; then size=400M; fi
@@ -67,9 +68,15 @@ if [[ "$LEVEL" == L4 ]]; then
     done
 fi
 "$qemu" --version > "$out/qemu-version.txt"
+ram_mib=768
+if [[ "$LEVEL" == L4 ]]; then
+    # Generic amd64 modules and the L4 userspace exceed a 768 MiB guest's rootfs limit.
+    ram_mib=2048
+fi
+printf '%s\n' "$ram_mib" > "$out/guest-memory-mib.txt"
 sha256sum kernel initramfs.gz > "$out/guest-sha256.txt"
 cp "$bundle/kernel.config" "$out/kernel.config"
-timeout --kill-after=5s 780s "$qemu" -machine "$machine" -cpu "$cpu" -accel tcg -smp 2 -m 768 \
+timeout --kill-after=5s 780s "$qemu" -machine "$machine" -cpu "$cpu" -accel tcg -smp 2 -m "$ram_mib" \
     -nographic -no-reboot -nic none -monitor none -kernel kernel -initrd initramfs.gz "${disk[@]}" \
     -append "console=$console rdinit=/init panic=-1 quiet" > "$out/guest.log" 2>&1 || {
         status=$?; tail -45 "$out/guest.log" >&2; exit "$status";

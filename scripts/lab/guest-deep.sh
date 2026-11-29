@@ -42,8 +42,21 @@ if /tools/ip link add labdummy type dummy; then
     if [ -d /sys/module/8021q ] || [ -e /proc/net/vlan/config ]; then
         check network.vlan 10 /bin/sh -ec '/tools/ip link add link labdummy name labvlan type vlan id 42; /tools/ip -d link show dev labvlan | grep -q "id 42"; /tools/ip link del labvlan'
     else record network.vlan SKIP 0 '802.1Q unavailable'; fi
+    if grep -Fqx CONFIG_BPF_SYSCALL=y /kernel.config && mount -t bpf bpf /sys/fs/bpf; then
+        check network.ebpf_load 12 /bin/sh -ec '/tools/bpftool prog load /tools/xdp-pass.o /sys/fs/bpf/lab-pass type xdp; /tools/bpftool prog show pinned /sys/fs/bpf/lab-pass'
+        if [ -e /sys/fs/bpf/lab-pass ]; then
+            check network.xdp_pass 12 /bin/sh -ec '/tools/ip link set dev labdummy xdpgeneric pinned /sys/fs/bpf/lab-pass; /tools/ip -details link show labdummy | grep -q "prog/xdp"; /tools/ip link set dev labdummy xdpgeneric off'
+        else record network.xdp_pass SKIP 0 'verified test program could not be pinned'; fi
+    else
+        record network.ebpf_load SKIP 0 'BPF syscall or guest bpffs unavailable'
+        record network.xdp_pass SKIP 0 'BPF syscall or guest bpffs unavailable'
+    fi
     /tools/ip link del labdummy
-else record network.vlan SKIP 0 'dummy link unavailable'; fi
+else
+    record network.vlan SKIP 0 'dummy link unavailable'
+    record network.ebpf_load SKIP 0 'private dummy link fixture unavailable'
+    record network.xdp_pass SKIP 0 'private dummy link fixture unavailable'
+fi
 if [ -d /sys/module/wireguard ]; then
     check network.wireguard 10 /bin/sh -ec 'umask 077; /tools/ip link add labwg type wireguard; /tools/wg genkey > /tmp/wg.key; /tools/wg set labwg private-key /tmp/wg.key; test "$(/tools/wg show labwg public-key)" != "(none)"; /tools/ip link del labwg; rm -f /tmp/wg.key'
 else record network.wireguard SKIP 0 'WireGuard driver unavailable'; fi
@@ -69,7 +82,7 @@ check sysbench.memory 20 /tools/sysbench memory --memory-total-size=32M run
 check sysbench.threads 20 /tools/sysbench threads --threads=2 --time=2 run
 check lmbench.lat_syscall 40 /tools/lat_syscall -P 1 -N 2 null
 check perf.sched_pipe 20 /tools/perf bench sched pipe -l 2000
-check netperf.loopback 30 /bin/sh -ec '/tools/netserver -D -4 -L 127.0.0.1 -p 12865 & pid=$!; trap "kill $pid 2>/dev/null || true" EXIT; sleep 1; /tools/netperf -H 127.0.0.1 -p 12865 -l 3 -t TCP_RR'
+check netperf.loopback 30 /bin/sh -ec '/tools/ip addr add 192.0.2.1/32 dev lo; /tools/netserver -D -4 -L 192.0.2.1 -p 12865 & pid=$!; trap "kill $pid 2>/dev/null || true" EXIT; sleep 1; /tools/netperf -4 -L 192.0.2.1 -H 192.0.2.1 -p 12865 -l 3 -t TCP_RR'
 check unixbench.pipe 15 /tools/unixbench-pipe 3
 check stream 40 /bin/sh -ec '/tools/stream > /tmp/stream-result; cat /tmp/stream-result; grep -q "Solution Validates" /tmp/stream-result'
 check coremark 100 /bin/sh -ec '/tools/coremark > /tmp/core-result; cat /tmp/core-result; grep -q "Correct operation validated" /tmp/core-result'

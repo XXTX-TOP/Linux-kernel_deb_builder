@@ -1,0 +1,49 @@
+{
+  "openkylin-2": {
+    "id": "openkylin-2",
+    "name": "openKylin 2",
+    "os_id": "openkylin",
+    "major": "2",
+    "target_release": "2.0 SP2",
+    "baseline": "6.6",
+    "images": {
+      "amd64": "openkylin/openkylin@sha256:c9e6949ad238fd1c675dd2a444d25cc7d45e3338d8b914cda7ffae8a1bd4a636",
+      "arm64": "openkylin/openkylin@sha256:790c590b9a2b8a839ae114871fbed91261c8373467da0554db7d6abe78c4808d"
+    }
+  },
+  "openkylin-3": {
+    "id": "openkylin-3",
+    "name": "openKylin 3",
+    "os_id": "openkylin",
+    "major": "3",
+    "target_release": "3.0 SP1",
+    "baseline": "7.0",
+    "images": {
+      "amd64": "openkylin/openkylin@sha256:078676bf0d39f0efe0f240d925e10fc11a22e5e2b1dcb163eec4ed511bd17741",
+      "arm64": "openkylin/openkylin@sha256:c32b0f1dd748c924d982c115a619e0adf97dc4369db0ac021f575cf2244effea"
+    }
+  },
+  "deepin-25": {
+    "id": "deepin-25",
+    "name": "deepin 25",
+    "os_id": "deepin",
+    "major": "25",
+    "target_release": "25.3.0",
+    "baseline": "6.6 / 6.18",
+    "images": {
+      "amd64": "linuxdeepin/deepin@sha256:1f988aeed0675f2c594d253095dfda4e9f0242d2110f8a8618d9336695df66e1",
+      "arm64": "linuxdeepin/deepin@sha256:85cb7e3ee7d4c4eaf3bc71b28de61c08331c98c3c34128518c1506a6195c32df"
+    }
+  },
+  "deepin-23": {
+    "id": "deepin-23",
+    "name": "deepin 23",
+    "os_id": "deepin",
+    "major": "23",
+    "target_release": "23",
+    "baseline": "vendor",
+    "images": {
+      "amd64": "linuxdeepin/deepin@sha256:54cd8e79c5a840914abaf0e5a4a0eadd8299a29440c9b61abb3440524112c3d6"
+    }
+  }
+}

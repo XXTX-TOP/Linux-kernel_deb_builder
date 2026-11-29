@@ -25,13 +25,29 @@ jobs:
         run: |
           LAB_BUNDLE_DIR="$PWD/old" bash scripts/bench-fetch.sh "$BASELINE" amd64 baseline "$PROFILE"
           LAB_BUNDLE_DIR="$PWD/new" bash scripts/bench-fetch.sh "$CANDIDATE" amd64 candidate "$PROFILE"
-      - run: bash scripts/lab/grub-trial.sh old new results
+      - id: trial
+        run: |
+          mkdir -p results
+          date +%s > results/started
+          bash scripts/lab/grub-trial.sh old new results
+      - if: always()
+        env: {OUTCOME: '${{ steps.trial.outcome }}'}
+        run: |
+          mkdir -p results
+          seconds=0
+          if [[ -f results/started ]]; then seconds=$(( $(date +%s) - $(<results/started) )); fi
+          status=ERROR
+          if [[ "$OUTCOME" == success ]]; then status=PASS; elif [[ "$OUTCOME" == failure ]]; then status=FAIL; fi
+          version=$(jq -r .version new/build-info.json 2>/dev/null || true)
+          compiler=$(jq -r .compiler new/build-info.json 2>/dev/null || true)
+          jq -n --arg version "$version" --arg baseline "$BASELINE" --arg profile "$PROFILE" --arg compiler "$compiler" \
+            --arg status "$status" --argjson seconds "$seconds" \
+            '{schema_version:1,suite:"grub-trial",arch:"amd64",$version,$profile,$compiler,$baseline,
+              environment:"Debian trixie, QEMU TCG, BIOS GRUB, writable ext4 guest disk",
+              tests:[{name:"xkernel-one-time-boot-and-return",$status,$seconds,detail:"Four boot IDs, selected candidate and restored default; see boot.log or workflow step output."}]}' > results/report.json
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: grub-trial-amd64-${{ github.run_attempt }}
-          path: |
-            results/
-            old/build-info.json
-            new/build-info.json
-          if-no-files-found: warn
+          name: lab-report-grub-trial-amd64-${{ github.run_attempt }}
+          path: results/
+          if-no-files-found: error

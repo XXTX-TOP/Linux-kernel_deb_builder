@@ -29,6 +29,9 @@ make -C schbench
 install_tool schbench/schbench schbench
 latency=$(dpkg-query -L lmbench | awk '/\/lat_syscall$/ {print; exit}')
 install_tool "$latency" lat_syscall
-perf=$(find -L /usr/lib/linux-tools -type f -name perf | LC_ALL=C sort -V | tail -1)
-install_tool "$perf" perf
+for tool in perf bpftool; do
+    executable=$(find -L /usr/lib/linux-tools -type f -name "$tool" | LC_ALL=C sort -V | tail -1)
+    install_tool "$executable" "$tool"
+done
+clang -target bpfel -O2 -g -I"/usr/include/$(cc -print-multiarch)" -c "$here/guest-xdp.c" -o "$root/tools/xdp-pass.o"
 for tool in netperf netserver ip nft wg lvm mdadm; do install_tool "$(command -v "$tool")" "$tool"; done

@@ -28,6 +28,10 @@ FROM debian:trixie-slim
 COPY *.deb /input/
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     python3-apt systemd grub2-common busybox util-linux initramfs-tools zstd kmod /input/*.deb \
+    && printf 'COMPRESS=gzip\n' > /etc/initramfs-tools/conf.d/lab-compression \
+    && for kernel in /boot/vmlinuz-*; do release=${kernel#/boot/vmlinuz-}; \
+         if [ -s "/boot/initrd.img-$release" ]; then mode=-u; else mode=-c; fi; \
+         update-initramfs "$mode" -k "$release" || exit 1; done \
     && rm -rf /var/lib/apt/lists/* /input
 COPY --chmod=755 xkernel /usr/local/bin/xkernel
 COPY --chmod=755 grub-guest.sh /sbin/grub-lab-init

@@ -280,10 +280,57 @@ def install(cache, requested, upgrading, compare):
     print(f"Installed {release}. Reboot manually to use it.")
 
 
+def platform_info(root=Path("/")):
+    release = {}
+    for location in ("etc/os-release", "usr/lib/os-release"):
+        path = root / location
+        if not path.is_file():
+            continue
+        for line in path.read_text().splitlines():
+            key, separator, value = line.partition("=")
+            if separator and key in {"ID", "VERSION_ID", "PRETTY_NAME"}:
+                release[key] = " ".join(shlex.split(value))
+        break
+    os_id = release.get("ID", "").lower()
+    reasons = []
+    for marker in ("run/ostree-booted", "usr/bin/deepin-immutable-ctl", "sysroot/ostree/deploy"):
+        if (root / marker).exists():
+            reasons.append(f"Deployment manager detected: /{marker}")
+    mountinfo = root / "proc/self/mountinfo"
+    if mountinfo.is_file():
+        mounts = []
+        for line in mountinfo.read_text().splitlines():
+            fields = line.split()
+            if len(fields) < 10 or "-" not in fields:
+                raise Refused("Cannot verify Linux mount information.")
+            mounts.append((fields[4].rstrip("/"), fields[5].split(",")))
+        for path in ("/", "/usr", "/boot", "/boot/efi", "/var/lib/dpkg"):
+            owning = [(point, opts) for point, opts in mounts if path == point or path.startswith(point + "/")]
+            if not owning:
+                reasons.append(f"No mount information for {path}")
+            elif "ro" in max(owning, key=lambda m: len(m[0]))[1]:
+                reasons.append(f"Read-only filesystem for {path}")
+    else:
+        reasons.append("Linux mount information unavailable")
+    if not os_id:
+        reasons.append("Missing distribution identity")
+    elif os_id in {"deepin", "openkylin", "kylin", "uos"}:
+        reasons.append("Full-system update and snapshot rollback adapter has not been qualified for this release")
+    return {"id": os_id, "version": release.get("VERSION_ID", ""), "name": release.get("PRETTY_NAME", os_id),
+            "adapter": "inspect-only" if reasons else "apt-grub", "reasons": reasons}
+
+
+def check_platform(cmd, apply=False):
+    state = platform_info()
+    if state["reasons"] and (cmd in ("install", "upgrade") or (cmd in ("rollback", "clean") and apply)):
+        raise Refused("; ".join(state["reasons"]))
+    return state
+
+
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__)
     subs = p.add_subparsers(dest="command", required=True)
-    for name in ("list", "installed", "check", "upgrade", "status", "record-boot"):
+    for name in ("list", "installed", "check", "upgrade", "status", "platform", "record-boot"):
         subs.add_parser(name)
     subs.add_parser("install").add_argument("version", nargs="?", default="stable")
     r = subs.add_parser("rollback")
@@ -295,6 +342,10 @@ def parse_args():
 
 def main():
     args = parse_args()
+    state = check_platform(args.command, getattr(args, "apply", False))
+    if args.command == "platform":
+        print(json.dumps(state, indent=2, ensure_ascii=False))
+        return
     import apt
     import apt_pkg
 

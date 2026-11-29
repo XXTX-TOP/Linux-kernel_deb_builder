@@ -13,7 +13,8 @@ DEEP = ["network.ipv4", "network.ipv6", "scheduler.cgroup2", "storage.ext4", "lt
         "virtio.block", "storage.btrfs", "storage.xfs", "storage.ntfs3", "storage.overlayfs", "network.vlan",
         "network.wireguard", "network.nftables", "network.bbr", "memory.zram", "memory.mglru", "memory.hugepages",
         "cpu.hotplug", "sysbench.memory", "sysbench.threads", "lmbench.lat_syscall", "perf.sched_pipe",
-        "netperf.loopback", "unixbench.pipe", "stream", "coremark", "will-it-scale.dup", "schbench", "storage.lvm", "storage.raid1"]
+        "netperf.loopback", "unixbench.pipe", "stream", "coremark", "will-it-scale.dup", "schbench", "storage.lvm", "storage.raid1",
+        "network.ebpf_load", "network.xdp_pass"]
 DISTROS = Path(__file__).with_name("distributions.txt").read_text().splitlines()
 # These workloads require a distinct guest, installation medium, devices or instrumented kernel.
 DEFERRED = {
@@ -25,7 +26,6 @@ DEFERRED = {
 for reason, names in {
     "requires a separately instrumented kernel": ["KASAN", "UBSAN", "KCSAN", "lockdep", "GCOV", "KCOV"],
     "source-analysis tool outside this binary workload": ["Sparse", "Smatch"],
-    "guest network fixture not staged": ["eBPF", "XDP"],
     "dedicated memory workload not staged": ["ZSWAP", "OOM"],
     "requires container runtime and root filesystem fixtures": ["Docker"],
     "policy and enforcement fixtures not staged": ["AppArmor", "SELinux", "module signing"],

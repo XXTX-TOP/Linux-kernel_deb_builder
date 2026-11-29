@@ -61,7 +61,7 @@ jobs:
             if [[ "$LEVEL" == L4 ]]; then
               packages+=(rt-tests memtester stress-ng sysbench fio iperf3 e2fsprogs pkgconf iproute2
                          nftables wireguard-tools btrfs-progs xfsprogs ntfs-3g kmod zstd lmbench
-                         libhwloc-dev netperf linux-tools-generic lvm2 mdadm)
+                         libhwloc-dev netperf linux-tools-generic lvm2 mdadm clang)
             fi
           fi
           sudo apt-get -o Acquire::Retries=3 update

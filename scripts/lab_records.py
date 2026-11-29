@@ -4,7 +4,7 @@ import math
 
 STATUS = {"PASS", "FAIL", "SKIP", "ERROR"}
 WORKFLOWS = {"build-benchmark.yml", "kernel-selftest.yml", "kernel-kunit.yml", "kernel-reproducibility.yml",
-             "kernel-stress.yml", "kernel-security.yml", "fault-injection.yml", "grub-trial.yml", "reproducibility.yml", "toolchains.yml"}
+             "kernel-stress.yml", "kernel-security.yml", "fault-injection.yml", "distribution-packages.yml", "vendor-kernel.yml", "cross-kernel.yml", "formats.yml", "distro-vm.yml", "grub-trial.yml", "reproducibility.yml", "toolchains.yml"}
 
 
 def duration(value):

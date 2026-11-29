@@ -60,6 +60,32 @@ make -C "/lib/modules/$release/build" "${toolchain[@]}" M="$PWD" modules
 vermagic=$(modinfo -F vermagic ./compat_fixture.ko)
 [[ "${vermagic%% *}" == "$release" ]]
 
+if [[ ${CHECK_DKMS:-false} == true ]]; then
+    apt-get install -y --no-install-recommends dkms
+    dkms_dir=/usr/src/xxtx-compat-1
+    mkdir -p "$dkms_dir"
+    cp Kbuild compat_fixture.c "$dkms_dir/"
+    cat > "$dkms_dir/dkms.conf" <<'DKMS'
+PACKAGE_NAME="xxtx-compat"
+PACKAGE_VERSION="1"
+BUILT_MODULE_NAME[0]="compat_fixture"
+DEST_MODULE_LOCATION[0]="/updates/dkms"
+AUTOINSTALL="no"
+DKMS
+    if (( ${#toolchain[@]} )); then
+        # DKMS expands kernelver and dkms_tree when it reads this file.
+        # shellcheck disable=SC2016
+        printf 'MAKE[0]="make -C /lib/modules/${kernelver}/build M=${dkms_tree}/xxtx-compat/1/build %s modules"\n' "${toolchain[*]}" >> "$dkms_dir/dkms.conf"
+    fi
+    dkms add -m xxtx-compat -v 1
+    dkms build -m xxtx-compat -v 1 -k "$release"
+    dkms install -m xxtx-compat -v 1 -k "$release"
+    modinfo -k "$release" compat_fixture > /tmp/dkms-info
+    grep -Fq "$release" /tmp/dkms-info
+    dkms remove -m xxtx-compat -v 1 --all
+    printf 'DKMS install and removal passed: %s\n' "$release"
+fi
+
 apt-get purge -y "$header" "$image"
 [[ ! -e "/boot/vmlinuz-$release" && ! -e "$initrd" && ! -e "/lib/modules/$release/build" ]]
 printf 'Install, initramfs, external module and purge passed: %s %s (%s)\n' "$image" "$version" "$arch"
