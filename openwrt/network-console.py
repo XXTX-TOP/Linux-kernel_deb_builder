@@ -32,7 +32,7 @@ def run(console, command, timeout=45):
             text = output.decode(errors='replace').replace('\r', '')
             result = re.search(rf'^{start}\n(.*?)\n{stop}:(\d{{1,3}})$', text, re.M | re.S)
             if result:
-                return int(result[2]), result[1]
+                return int(result[2]), re.sub(r'\x1b\[[0-9;]*m', '', result[1])
     raise RuntimeError('OpenWrt local serial console did not return a complete result')
 
 

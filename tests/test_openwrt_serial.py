@@ -26,7 +26,7 @@ class LocalSerialProtocol(unittest.TestCase):
                     while not line.endswith(b'\r'):
                         line += conn.recv(1024)
                     token = re.search(rb'__LAB_BEGIN_([a-f0-9]+)__', line)[1]
-                    conn.sendall(line + b'\r\n__LAB_BEGIN_' + token + b'__\r\nfeature unavailable\r\n__LAB_END_' + token + b'__:77\r\n')
+                    conn.sendall(line + b'\r\n__LAB_BEGIN_' + token + b'__\r\n\x1b[1;94mfeature unavailable\x1b[0m\r\n__LAB_END_' + token + b'__:77\r\n')
 
             worker = threading.Thread(target=guest)
             worker.start()
