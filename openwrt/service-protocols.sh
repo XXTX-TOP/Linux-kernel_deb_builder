@@ -67,9 +67,10 @@ router bgp 64513
 EOF
 docker cp "$report/bgp-peer.conf" "$container:/tmp/xao-bgp.conf"
 service sh -ec 'mkdir -p /run/frr; daemon=$(command -v bgpd || find /usr/lib -name bgpd -print -quit); "$daemon" -S -n -Z -d -p 1179 -f /tmp/xao-bgp.conf -i /tmp/xao-bgp.pid'
-config=$(base64 < "$report/bgp-guest.conf" | tr -d '\n')
+docker cp "$report/bgp-guest.conf" "$container:/usr/share/nginx/html/bgp-$nonce.conf"
+expected=$(sha256sum "$report/bgp-guest.conf" | cut -d' ' -f1)
 guest "uci set firewall.xao_bgp=rule; uci set firewall.xao_bgp.src=wan; uci set firewall.xao_bgp.src_ip=198.18.0.250; uci set firewall.xao_bgp.dest_port=1179; uci set firewall.xao_bgp.proto=tcp; uci set firewall.xao_bgp.target=ACCEPT; /etc/init.d/firewall reload"
-guest "mkdir -p /var/run/frr; echo '$config' | base64 -d > /tmp/xao-bgp.conf; bgp=\$(command -v bgpd || find /usr/lib -name bgpd | head -1); \"\$bgp\" -S -n -Z -d -p 1179 -f /tmp/xao-bgp.conf -i /tmp/xao-bgp.pid"
+guest "set -e; mkdir -p /var/run/frr; uclient-fetch -qO /tmp/xao-bgp.conf http://198.18.0.250/bgp-$nonce.conf; echo '$expected  /tmp/xao-bgp.conf' | sha256sum -c -; bgp=\$(command -v bgpd || find /usr/lib -name bgpd | head -1); \"\$bgp\" -S -n -Z -d -p 1179 -f /tmp/xao-bgp.conf -i /tmp/xao-bgp.pid"
 for attempt in {1..36}; do
     service vtysh -d bgpd -c 'show bgp ipv4 unicast 203.0.113.0/24 json' > "$report/bgp-routes.json" || true
     if jq -e --arg peer "$guest_addr" '
