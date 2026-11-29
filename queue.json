@@ -77,6 +77,7 @@
       "workflow": "toolchain-retest.yml"
     },
     "67c232cb9b66bbd9bfdca9233475": {
+      "attempted_at": "2026-11-29T17:17:08.409905+00:00",
       "created_at": "2026-11-29T16:11:39.109090+00:00",
       "event": "kernel-build-completed",
       "identity": "e40a5991246bfa5aa51b61912d727349d9e1df3b",
@@ -91,7 +92,7 @@
       "recipe": "2911727e6f9b186bffd554f0e765d6d480c08db0cc577526b991d4267b60c5b9",
       "request_run": "46282551820",
       "slots": 3,
-      "status": "queued",
+      "status": "dispatching",
       "workflow": "distribution-packages.yml"
     },
     "851198ddd6009e866bb6093f9e64": {
