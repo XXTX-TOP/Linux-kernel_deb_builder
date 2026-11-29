@@ -20,3 +20,5 @@
 2026-11-29，原生并行验证记录了两个独立测试套件重叠 92.72 毫秒。服务端允许只写作业保存本次专用回执，随后只读作业恢复并核对了内容，缓存隔离作业确认工作区没有恢复该回执。后台采样并等待落盘的 CSV、SVG 与 JSON 可在运行附件中查看。[运行记录和工件](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46279111158)
 
 同日只读盘点统计到 31 个索引，总计 11,107,914,407 字节，0 项符合清理条件。数字反映该次盘点时刻。[缓存盘点记录](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46278827156)
+
+Linux 7.3.4 的首次双架构 Minimal 预热完成了签名源码验证、原生编译、QEMU 启动和两发行版安装检查。AMD64 编译作业耗时 612 秒，记录 121 个样本，写入 53,359,590 字节对象缓存；ARM64 耗时 383 秒，记录 75 个样本，写入 42,703,536 字节对象缓存。两组曲线保留各自 Runner 的实际下载、编译和工件输出阶段。[双架构预热与资源曲线](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46278830855)
