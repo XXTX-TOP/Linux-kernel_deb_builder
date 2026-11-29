@@ -7,9 +7,9 @@ failed() {
     local status=$?
     if (( status )); then
         jq -n --arg name "$phase" --arg arch "$ARCH" --arg version "$VERSION" --arg compiler "$COMPILER" \
-            --arg component "$COMPONENT" --arg opt "$OPTIMIZATION" --arg image "$IMAGE" --arg commit "$GITHUB_SHA" \
+            --arg component "$COMPONENT" --arg opt "$OPTIMIZATION" --arg image "$IMAGE" --arg commit "$GITHUB_SHA" --arg source_commit "${SOURCE_COMMIT:-$GITHUB_SHA}" \
             '{schema_version:1,suite:"xolt-source",status:"FAIL",version:$version,profile:"generic",arch:$arch,compiler:$compiler,
-              component:$component,optimization:$opt,image:$image,commit:$commit,tests:[{name:$name,status:"FAIL"}]}' > "$job/evidence/report.json"
+              component:$component,optimization:$opt,image:$image,commit:$commit,source_commit:$source_commit,tests:[{name:$name,status:"FAIL"}]}' > "$job/evidence/report.json"
     fi
 }
 trap failed EXIT
@@ -19,7 +19,7 @@ digest=${IMAGE#"$expected"}
 [[ $IMAGE == "$expected"* && $digest =~ ^[0-9a-f]{64}$ ]]
 docker pull "$IMAGE"
 [[ $(docker image inspect "$IMAGE" --format '{{.Architecture}}') == "$ARCH" ]]
-[[ $(docker image inspect "$IMAGE" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}') == "$GITHUB_SHA" ]]
+[[ $(docker image inspect "$IMAGE" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}') == "$SOURCE_COMMIT" ]]
 docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
     -e HOME=/tmp --mount "type=bind,src=$repo,dst=/repo,readonly" "$IMAGE" \
     bash /repo/scripts/xolt/source-selftest.sh "$COMPONENT" "$OPTIMIZATION" "$ARCH" > "$job/evidence/selftest.txt"
@@ -41,9 +41,9 @@ jq -e --arg version "$VERSION" --arg arch "$ARCH" --arg commit "$GITHUB_SHA" \
     "$bundle/build-info.json" >/dev/null
 gzip "$job/evidence/compile.log"
 jq -n --arg version "$VERSION" --arg arch "$ARCH" --arg compiler "$COMPILER" --arg component "$COMPONENT" \
-    --arg optimization "$OPTIMIZATION" --arg image "$IMAGE" --arg commit "$GITHUB_SHA" --slurpfile info "$bundle/build-info.json" \
+    --arg optimization "$OPTIMIZATION" --arg image "$IMAGE" --arg commit "$GITHUB_SHA" --arg source_commit "$SOURCE_COMMIT" --slurpfile info "$bundle/build-info.json" \
     '{schema_version:1,suite:"xolt-source",status:"PASS",version:$version,profile:"generic",arch:$arch,compiler:$compiler,component:$component,
-      optimization:$optimization,image:$image,commit:$commit,tests:[{name:"candidate-compiler-selftest",status:"PASS"},
+      optimization:$optimization,image:$image,commit:$commit,source_commit:$source_commit,tests:[{name:"candidate-compiler-selftest",status:"PASS"},
         {name:"full-native-kernel",status:"PASS",seconds:$info[0].compile_seconds},
         {name:"Debian-packaging",status:"PASS",seconds:$info[0].package_seconds},
         {name:"packaged-kernel-QEMU-boot",status:"PASS",detail:$info[0].kernelrelease},

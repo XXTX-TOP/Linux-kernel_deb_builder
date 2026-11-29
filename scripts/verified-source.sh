@@ -19,7 +19,8 @@ for key in pf113mfnx1f3eb1yiwhsipa91xfc7o4x e3n9xnm94c5apezqnj1pmrfuaoyfm8cf \
            7j1cnb5wfkj3ts7cgy4xz1gwsz9xs5mj; do
     download "https://kernel.org/.well-known/openpgpkey/hu/$key" "$work/wkd.gpg" ||
         signature_error "$?" "could not download a maintainer key"
-    gpg --batch --import "$work/wkd.gpg" ||
+    # Verification needs only public keys. Avoid starting an agent in unprivileged build containers.
+    gpg --batch --no-autostart --import "$work/wkd.gpg" ||
         signature_error "$?" "could not import a maintainer key"
 done
 tarball="linux-$version.tar"

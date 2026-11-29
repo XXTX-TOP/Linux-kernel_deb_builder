@@ -7,6 +7,7 @@ on:
       architecture: {description: Standard native GitHub runner, type: choice, options: [amd64, arm64]}
       optimization: {description: Compiler optimization, type: choice, options: [default, standard, pgo, lto, pgo-lto, pgo-lto-bolt]}
       version: {description: Exact Linux version for training and validation or empty for latest stable, type: string}
+      candidate_run: {description: Optional original self-tested candidate run to validate again, type: string}
 permissions:
   contents: read
 defaults:
@@ -43,7 +44,7 @@ jobs:
           jq -r '"optimization=\(.optimization)\ntrain=\(.training)\ncompiler=\(.compiler)\nrelease=\(.release)"' <<< "$result" >> "$GITHUB_OUTPUT"
   train:
     needs: plan
-    if: needs.plan.outputs.train == 'true'
+    if: needs.plan.outputs.train == 'true' && !inputs.candidate_run
     runs-on: ${{ inputs.architecture == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 350
     env:
@@ -65,12 +66,13 @@ jobs:
     needs: [plan, train]
     if: >-
       !cancelled() && needs.plan.result == 'success' &&
-      (needs.train.result == 'success' || (needs.train.result == 'skipped' && needs.plan.outputs.train == 'false'))
+      (needs.train.result == 'success' || (needs.train.result == 'skipped' && (needs.plan.outputs.train == 'false' || inputs.candidate_run != '')))
     runs-on: ${{ inputs.architecture == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 350
-    permissions: {contents: read, packages: write}
+    permissions: {contents: read, packages: write, actions: read}
     outputs:
-      image: ${{ steps.source.outputs.image }}
+      image: ${{ steps.reuse.outputs.image || steps.source.outputs.image }}
+      source_commit: ${{ steps.reuse.outputs.source_commit || github.sha }}
     env:
       VERSION: ${{ needs.plan.outputs.version }}
       SOURCE: ${{ needs.plan.outputs.source }}
@@ -79,18 +81,27 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: {persist-credentials: false}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        if: needs.plan.outputs.train == 'true'
+        if: needs.plan.outputs.train == 'true' && !inputs.candidate_run
         with:
           name: xolt-compiler-profile-${{ env.ARCH }}
           path: ${{ runner.temp }}/xolt/profile
+      - name: Read original self-tested image from verified GitHub evidence
+        id: reuse
+        if: inputs.candidate_run != ''
+        env:
+          ORIGINAL: ${{ inputs.candidate_run }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/xolt/source-recover.py "$ORIGINAL" "$COMPONENT" "$OPTIMIZATION" "$ARCH" "$VERSION" >> "$GITHUB_OUTPUT"
       - name: Authenticate to the candidate registry
+        if: inputs.candidate_run == ''
         env: {REGISTRY_TOKEN: '${{ github.token }}'}
         run: printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       - name: Build signed upstream sources and test the candidate image
+        if: inputs.candidate_run == ''
         id: source
         run: bash scripts/xolt/source-runner.sh build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
+        if: always() && inputs.candidate_run == ''
         with:
           name: xolt-source-evidence-${{ env.COMPONENT }}-${{ env.ARCH }}
           path: |
@@ -111,6 +122,7 @@ jobs:
       OPTIMIZATION: ${{ needs.plan.outputs.optimization }}
       IMAGE: ${{ needs.candidate.outputs.image }}
       COMPILER: ${{ needs.plan.outputs.compiler }}
+      SOURCE_COMMIT: ${{ needs.candidate.outputs.source_commit }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: {persist-credentials: false}

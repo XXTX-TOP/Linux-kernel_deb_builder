@@ -36,6 +36,18 @@ class SourceToolchainTests(unittest.TestCase):
             else:
                 self.assertRegex(item['signer'], r'^[A-F0-9]{40}$')
 
+    def test_candidate_recovery_rejects_unrelated_digest_commit_and_config(self):
+        identity = runpy.run_path(str(ROOT / 'scripts/xolt/source-recover.py'))['identity']
+        repo, sha = 'owner/repo', 'a' * 40
+        report = dict(suite='xolt-source', component='gcc', optimization='pgo-lto', arch='amd64', version='7.3.6',
+                      commit=sha, image='ghcr.io/owner/repo-xolt-gcc@sha256:' + '5' * 64)
+        args = (repo, sha, 'gcc', 'pgo-lto', 'amd64', '7.3.6')
+        self.assertEqual(identity(report, *args), report['image'])
+        for wrong in [dict(image='ghcr.io/unrelated/image:latest'), dict(arch='arm64'), dict(commit='c' * 40),
+                      dict(source_commit='b' * 40)]:
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                identity({**report, **wrong}, *args)
+
     @unittest.skipUnless(shutil.which('jq'), 'external jq required')
     def test_different_component_image_does_not_reach_kernel_or_produce_pass(self):
         with tempfile.TemporaryDirectory() as tmp:

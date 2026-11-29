@@ -13,3 +13,5 @@
 候选标签形如 `candidate-RUN-ATTEMPT-ARCH`。在新的原生运行器上，验证作业按 digest 拉取并重验镜像身份，使用该工具链完整编译 Generic 内核、模块及 DEB 包；检查包内文件和 ABI，在 QEMU 中启动包中的镜像，并验证 Debian/Ubuntu 安装、外部模块和卸载。工件 `lab-report-xolt-source-COMPONENT-ARCH` 保存报告、实际内核配置、构建和验证日志、包清单、耗时与客户机 uname。
 
 所有验证通过后，工作流为该 OCI 摘要签发 GitHub 构建来源证明，并创建运行专属 `verified-VERSION-OPT-ARCH-rRUN-aATTEMPT` 标签。摘要引用和结果可从作业摘要核对。使用者可通过 `gh attestation verify oci://ghcr.io/OWNER/REPO-xolt-COMPONENT@sha256:DIGEST --repo OWNER/REPO --signer-workflow OWNER/REPO/.github/workflows/xolt-source.yml` 核实发布者。衡量加速幅度须使用相同内核、配置、运行器和缓存条件成对测量；一次候选验证单独证明该工具链完成了这一轮构建与启动。
+
+候选已编译并自测通过、后续内核验证受到基础设施故障影响时，可在同一工作流填入原始 `candidate_run`，其余输入保持与来源一致。恢复入口要求同库默认分支、已结束的首轮手动作业、成功的源码构建及自测步骤，并校验 GitHub 工件大小、SHA-256、报告来源和配置。它从工件读取已自测镜像的完整 digest，在新运行器重新执行编译器自测、通用内核构建和启动/安装验证。报告中的 `source_commit` 保留镜像源码提交，`commit` 记录本轮验证提交。
