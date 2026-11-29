@@ -53,7 +53,7 @@ jobs:
           [[ $(docker image inspect --format '{{.Id}}' repro-toolchain) == "$IMAGE" ]]
           docker run --rm --hostname kernel-builder --user "$(id -u):$(id -g)" \
             -v "$PWD:/src" -w /src -e HOME=/tmp -e PROFILE -e GITHUB_SHA -e GITHUB_RUN_NUMBER=1 \
-            -e LC_ALL=C -e TZ=UTC -e BUILD_JOBS=4 -e USE_CCACHE=false \
+            -e LC_ALL=C -e TZ=UTC -e BUILD_JOBS=4 -e USE_CCACHE=false -e KBUILD_REPRODUCIBLE_PATH=true \
             -e DEB_COMPRESSION=fast "$IMAGE" bash build_action.sh "$VERSION" "$SOURCE"
           mkdir -p replica
           python3 scripts/lab/reproducibility.py manifest artifact replica/manifest.json

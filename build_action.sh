@@ -136,7 +136,7 @@ compile() {
         python3 "$repo/scripts/kbuild-observe.py" repeat "$KBUILD_OUTPUT" "$work/incremental.json" "${kbuild[@]}" headers all
     fi
     started=$SECONDS
-    "${kbuild[@]}" bindeb-pkg
+    PATH="$repo/packaging/source-date-bin:$PATH" "${kbuild[@]}" bindeb-pkg
     package_seconds=$((SECONDS-started))
     [[ "$release" == "$(<"$KBUILD_OUTPUT/include/config/kernel.release")" ]]
 }
@@ -180,6 +180,10 @@ bundle_packages() {
     parent="$repo/artifact/$version/$arch/$profile"
     mkdir -p "$parent"
     output="$parent/build-${work##*.}"
+    if [[ ${KBUILD_REPRODUCIBLE_PATH:-false} == true ]]; then
+        # Keep sequential reproducibility runs in the same checkout independent.
+        output=$(mktemp -d "$parent/build-XXXXXXXX")
+    fi
     mv -T bundle "$output"
     printf 'Packages: %s\n' "$output"
     if [[ -n "${GITHUB_OUTPUT:-}" ]]; then printf 'directory=%s\n' "$output" >> "$GITHUB_OUTPUT"; fi
@@ -205,7 +209,16 @@ main() (
     unset ARCH KBUILD_OUTPUT
     free_kib=$(df -Pk "$repo" | awk 'END {print $4}')
     if (( free_kib < 8*1024*1024 )); then echo "Less than 8 GiB available for compilation" >&2; exit 1; fi
-    work=$(mktemp -d "$repo/.kernel-build.XXXXXXXX")
+    case ${KBUILD_REPRODUCIBLE_PATH:-false} in
+        true)
+            # Embedded assembler paths and host-tool debug information include
+            # this directory. Reproducibility runners mount the checkout at /src.
+            work="$repo/.kernel-build.replica"
+            mkdir -m 700 -- "$work" || { echo "Cannot reserve $work for this build" >&2; exit 1; }
+            ;;
+        false) work=$(mktemp -d "$repo/.kernel-build.XXXXXXXX") ;;
+        *) echo '[E1001] Invalid reproducible path option' >&2; exit 2 ;;
+    esac
     phase=E2002
     trap 'cleanup "$?" "$work" "$repo" "$phase"' EXIT
     shopt -s nullglob

@@ -1,0 +1,7 @@
+#!/bin/sh
+# Upstream mkdebian writes its changelog with plain "date -R". Limit the
+# substitution to this one form during bindeb-pkg; leave all other flags intact.
+if [ "$#" -eq 1 ] && [ "$1" = "-R" ] && [ -n "${SOURCE_DATE_EPOCH:-}" ]; then
+    exec /usr/bin/date --utc --date="@$SOURCE_DATE_EPOCH" -R
+fi
+exec /usr/bin/date "$@"

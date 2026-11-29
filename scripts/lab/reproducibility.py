@@ -22,14 +22,24 @@ def manifest(root):
     for package in sorted(info.parent.glob("*.deb")):
         with package.open("rb") as f:
             entries[package.name] = digest(f)
+        # A changed compression stream or ar header can alter a DEB even if
+        # every extracted regular file is identical.
+        members = subprocess.check_output(["ar", "t", str(package)], text=True).splitlines()
+        entries[f"{package.name}/ar-list"] = subprocess.check_output(
+            ["ar", "tv", str(package)], text=True, env=dict(os.environ, TZ="UTC", LC_ALL="C")).splitlines()
+        for name in members:
+            with subprocess.Popen(["ar", "p", str(package), name], stdout=subprocess.PIPE) as ar:
+                entries[f"{package.name}/ar/{name}"] = digest(ar.stdout)
+                if ar.wait():
+                    raise ValueError(f"Could not read {name} from {package}")
         for option in ("--ctrl-tarfile", "--fsys-tarfile"):
             with subprocess.Popen(["dpkg-deb", option, str(package)], stdout=subprocess.PIPE) as proc:
                 with tarfile.open(fileobj=proc.stdout, mode="r|") as tar:
-                    for obj in tar:
+                    for index, obj in enumerate(tar):
                         path = f"{package.name}/{option}/{obj.name}"
                         if path in entries:
                             raise ValueError(f"Repeated member {path}")
-                        entries[path] = [obj.type.hex(), obj.mode, obj.uid, obj.gid, obj.uname, obj.gname,
+                        entries[path] = [index, obj.type.hex(), obj.mode, obj.uid, obj.gid, obj.uname, obj.gname,
                                          obj.mtime, obj.linkname, obj.devmajor, obj.devminor, obj.pax_headers,
                                          digest(tar.extractfile(obj)) if obj.isfile() else None]
                 # Read the archive padding before waiting for dpkg-deb.
