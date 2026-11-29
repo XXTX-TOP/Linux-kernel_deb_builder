@@ -24,6 +24,7 @@ on:
       - .github/workflows/kernel-selftest.yml
       - scripts/check-header-abi.py
       - scripts/kbuild-observe.py
+      - scripts/configured-release.sh
       - scripts/configure-kernel.sh
       - scripts/native-variant.py
       - scripts/cross-evidence.py

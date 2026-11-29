@@ -123,8 +123,7 @@ compile() {
     export DPKG_DEB_THREADS_MAX="$jobs"
     kbuild=(make --no-print-directory -C "$work/linux" "O=$KBUILD_OUTPUT" "CC=$KERNEL_CC" "KBUILD_BUILD_VERSION=$revision")
     if [[ "$arch" == amd64 ]]; then kbuild+=(ARCH=x86_64); else kbuild+=(ARCH=arm64); fi
-    release=$("${kbuild[@]}" -s kernelrelease)
-    [[ "$release" =~ ^[0-9][A-Za-z0-9._+~-]*$ ]] || { echo '[E3001] Kbuild reported an invalid kernel release' >&2; return 1; }
+    release=$(bash "$repo/scripts/configured-release.sh" "$KBUILD_OUTPUT" "$arch" "${kbuild[@]}")
     kbuild+=("KERNELRELEASE=$release" "-j$jobs")
     printf 'Building Linux %s for %s using %s, %s jobs, %s level %s\n' \
         "$version" "$arch" "$KERNEL_CC" "$jobs" "$KDEB_COMPRESS" "$DPKG_DEB_COMPRESSOR_LEVEL"
