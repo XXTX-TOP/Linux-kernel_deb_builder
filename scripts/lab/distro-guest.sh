@@ -12,23 +12,24 @@ printf '\nXXTX_UEFI_LIVE %s\n' "$(uname -r)"
 printf '\nXXTX_LIVE %s %s %s %s\n' "$id" "${VERSION_ID:-unknown}" "$(uname -r)" "$(findmnt -nr -o FSTYPE /)"
 cat /etc/os-release
 findmnt / /boot /usr || true
-for _ in $(seq 1 60); do
-    session=$(loginctl list-sessions --no-legend 2>/dev/null | awk '{print $1}')
-    for item in $session; do
-        type=$(loginctl show-session "$item" -p Type --value 2>/dev/null || true)
-        active=$(loginctl show-session "$item" -p Active --value 2>/dev/null || true)
-        class=$(loginctl show-session "$item" -p Class --value 2>/dev/null || true)
-        if [ "$active" = yes ] && { [ "$type" = x11 ] || [ "$type" = wayland ]; }; then
-            case "$class" in
-                user) printf 'XXTX_DESKTOP %s user\n' "$type";;
-                greeter) printf 'XXTX_GREETER %s\n' "$type";;
-                *) continue;;
-            esac
-            if [ "$class" = user ]; then break 2; fi
-        fi
-    done
-    sleep 3
-done
+# The Live display manager may be absent or stalled; keep this optional
+# measurement bounded even if logind's D-Bus calls block under emulation.
+timeout 45 sh -c '
+    while :; do
+        for item in $(timeout 2 loginctl list-sessions --no-legend 2>/dev/null | awk "{print \$1}"); do
+            values=$(timeout 2 loginctl show-session "$item" -p Active -p Type -p Class 2>/dev/null) || continue
+            printf "%s\n" "$values" | grep -Fxq Active=yes || continue
+            type=$(printf "%s\n" "$values" | sed -n "s/^Type=//p")
+            case "$type" in x11|wayland) ;; *) continue;; esac
+            if printf "%s\n" "$values" | grep -Fxq Class=user; then
+                printf "\nXXTX_DESKTOP %s user\n" "$type"; exit
+            fi
+            if printf "%s\n" "$values" | grep -Fxq Class=greeter; then
+                printf "\nXXTX_GREETER %s\n" "$type"
+            fi
+        done
+        sleep 2
+    done' || true
 printf 'XXTX_LIVE_END %s\n' "$(uname -r)"
 sync
 systemctl --no-block poweroff

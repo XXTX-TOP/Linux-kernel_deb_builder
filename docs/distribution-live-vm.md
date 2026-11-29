@@ -9,8 +9,8 @@
 | openkylin-3 | 3.0 SP1 桌面版 | [官方 MD5](https://www.openkylin.top/downloads/os-cn.html) |
 | openkylin-2 | 2.0 SP2 桌面版 | [官方 MD5](https://www.openkylin.top/downloads/os-cn.html) |
 
-每个任务将实际下载的 ISO 与仓库锁定的发布者摘要对照，并额外记录本次文件的 SHA256。openKylin 官网公开的 MD5 用于核对传输完整性。本地计算的 SHA256 用于将两次下载相互比对。
+每个任务将实际下载的 ISO 与仓库锁定的发布者摘要对照，并额外记录本次文件的 SHA256。openKylin 官网公开的 MD5 用于核对传输完整性。openKylin 还会核对从独立 Runner 多次下载比对的固定 SHA256，该摘要的来源记录在仓库的 distro-observed.sha256。
 
-QEMU 通过 OVMF 加载临时 UKI 中的内核，挂载原始只读 ISO，使用发行版自己的 initramfs 和 Live 根文件系统。附加的诊断 initramfs 在 Live 系统进入 systemd 后向串口输出 `/etc/os-release`、`uname -r`、根文件系统类型及活动用户会话。项目内核模式会从已验证 DEB 中带入启动所需的匹配模块，并核对运行内核的完整发行标识。
+QEMU 通过 OVMF 加载临时 UKI 中的内核，挂载原始只读 ISO，使用发行版自己的 initramfs 和 Live 根文件系统。诊断脚本与厂商 initramfs 的主体合并为单一压缩流，保留前部 CPU 微码。脚本在 Live 系统进入 systemd 后向串口输出 `/etc/os-release`、`uname -r`、根文件系统类型及活动用户会话。项目内核模式会从已验证 DEB 中带入启动所需的匹配模块，并核对运行内核的完整发行标识。
 
 通过启动测试需要串口中的发行版 ID、主版本、从客体确认的 EFI 运行标记和完整结束标记一致。图形用户会话另行依据 loginctl 判断；只有登录界面时会保留为 greeter 记录。已安装系统启动、不可变系统更新与快照回滚、物理硬件各自单列为此次 Live 实验未覆盖。报告与串口日志在该次运行的 `lab-report-distro-vm-*` 产物中。

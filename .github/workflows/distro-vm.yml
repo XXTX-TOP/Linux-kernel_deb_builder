@@ -28,7 +28,8 @@ jobs:
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends aria2 qemu-system-x86 ovmf systemd-ukify systemd-boot-efi \
-            xorriso cpio initramfs-tools-core mtools dosfstools gdisk kmod lz4 zstd python3-jsonschema
+            acl xorriso cpio initramfs-tools-core mtools dosfstools gdisk kmod lz4 zstd python3-jsonschema
+          if [[ -c /dev/kvm ]]; then sudo setfacl -m "u:$(id -u):rw" /dev/kvm; fi
       - if: inputs.mode == 'project'
         name: Verify project kernel origin, signature provenance and package integrity
         env: {GH_TOKEN: '${{ github.token }}'}

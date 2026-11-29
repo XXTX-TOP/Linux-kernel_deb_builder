@@ -1,3 +1,4 @@
+import io
 import runpy
 import unittest
 from pathlib import Path
@@ -20,6 +21,17 @@ class LiveMediaTests(unittest.TestCase):
                 (LOG + "\n" + LOG, "deepin", "25", None)):
             with self.subTest(family=family, major=major, release=release):
                 self.assertEqual(report(log, family, major, release, True)[0]["status"], "ERROR")
+
+    def test_finds_legacy_lz4_after_early_microcode_without_reading_its_contents(self):
+        scan = runpy.run_path(str(ROOT / "scripts/lab/initrd-stream.py"))["stream_offset"]
+        fields = [0, 0, 0, 0, 1, 0, 8, 0, 0, 0, 0, 2, 0]
+        header = b"070701" + b"".join(("%08x" % value).encode() for value in fields)
+        early = header + b"x\0" + b"00000000" + b"\0" * 392
+        self.assertEqual(len(early), 512)
+        self.assertEqual(scan(io.BytesIO(early + bytes.fromhex("02214c18"))), (512, "lz4"))
+        self.assertEqual(scan(io.BytesIO(bytes.fromhex("1f8b08"))), (0, "gzip"))
+        with self.assertRaisesRegex(ValueError, "Unsupported"):
+            scan(io.BytesIO(b"unexpected"))
 
     def test_pinned_publisher_images(self):
         records = [line.split("\t") for line in (ROOT / "scripts/lab/distro-media.tsv").read_text().splitlines()]
