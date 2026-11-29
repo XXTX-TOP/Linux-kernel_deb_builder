@@ -6,6 +6,8 @@ on:
     paths:
       - .github/workflows/pages.yml
       - web/**
+      - scripts/formats/public-index.py
+      - openwrt/public-index.py
       - scripts/center-data.py
       - scripts/center_records.py
       - scripts/lab_records.py
@@ -68,8 +70,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           python3 scripts/center-data.py --repository "$GITHUB_REPOSITORY" --output web/dist/api/v1
-          python3 scripts/formats/public-index.py "$GITHUB_REPOSITORY" web/dist
-          python3 openwrt/public-index.py "$GITHUB_REPOSITORY" web/dist/api/v1/openwrt-releases.json
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: web/dist

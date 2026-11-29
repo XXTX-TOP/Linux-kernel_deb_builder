@@ -69,7 +69,10 @@ def generate(repository, output):
                 raise ValueError('Format tag identity mismatch')
             dest=output/'repos'/tag
             dest.mkdir(parents=True,exist_ok=True)
-            extract(stage/'repository-metadata.tar.gz',dest)
+            # Older Pages workflow revisions may call the exporter twice.
+            unpacked = stage/'unpacked'
+            extract(stage/'repository-metadata.tar.gz', unpacked)
+            shutil.copytree(unpacked, dest, dirs_exist_ok=True)
             for signed in [dest/'rpm'/a/'repodata/repomd.xml' for a in ('amd64','arm64')]+[dest/'pacman/x86_64/xxtx.db']:
                 ext='.asc' if signed.suffix=='.xml' else '.sig'
                 subprocess.run(['gpgv','--keyring',key,str(signed)+ext,signed],check=True)

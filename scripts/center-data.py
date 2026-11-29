@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 from urllib.error import HTTPError
 from urllib.parse import quote, urlsplit
@@ -304,6 +305,12 @@ def main():
     for key, items in result.items():
         out = {"generated_at": stamp, "source": sources[key], "items": items}
         (args.output / f"{key}.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+
+    if args.output.parts[-2:] == ("api", "v1"):
+        site = args.output.resolve().parent.parent
+        subprocess.run([sys.executable, ROOT / "scripts/formats/public-index.py", args.repository, site], cwd=ROOT, check=True)
+        subprocess.run([sys.executable, ROOT / "openwrt/public-index.py", args.repository,
+                        site / "api/v1/openwrt-releases.json"], cwd=ROOT, check=True)
 
 
 if __name__ == "__main__":

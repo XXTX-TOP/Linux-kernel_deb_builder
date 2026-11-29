@@ -113,7 +113,16 @@ DKMS
     dkms install -m xxtx-compat -v 1 -k "$release"
     dkms status -m xxtx-compat -v 1 -k "$release" | tee /tmp/dkms-status
     grep -Eq '(:|,)[[:space:]]+installed' /tmp/dkms-status
-    installed=$(modinfo -k "$release" -F filename compat_fixture)
+    if [[ ${VENDOR_TARGET:-} == openkylin-2 ]]; then
+        # Some Nile kmod builds omit even the filename of a registered module.
+        mapfile -t candidates < <(find "/lib/modules/$release/updates/dkms" -type f \
+            \( -name compat_fixture.ko -o -name compat_fixture.ko.xz -o -name compat_fixture.ko.zst -o -name compat_fixture.ko.gz \))
+        [[ ${#candidates[@]} == 1 ]]
+        installed=${candidates[0]}
+        printf 'DKMS registered and installed %s\n' "$installed"
+    else
+        installed=$(modinfo -k "$release" -F filename compat_fixture)
+    fi
     [[ -f $installed && $installed == "/lib/modules/$release/"* ]]
     case "$installed" in
         *.xz) xz -dc "$installed" > /tmp/dkms-module.ko ;;
