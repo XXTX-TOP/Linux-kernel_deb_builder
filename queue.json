@@ -132,6 +132,7 @@
       "workflow": "toolchain-retest.yml"
     },
     "851198ddd6009e866bb6093f9e64": {
+      "attempted_at": "2026-11-29T18:07:49.067772+00:00",
       "created_at": "2026-11-29T16:54:49.874111+00:00",
       "event": "toolchain-updated",
       "identity": "15320640200@sha256:92fceb5c056125dc9403ac186a9e186a7f2556c627015eb02ce6786c0855cd61",
@@ -148,7 +149,7 @@
       "recipe": "42e2bd1e5d2387e8fa404c65c19c54da79e0af7b7c2e9abaf677c46fb04d66da",
       "request_run": "46286600430",
       "slots": 1,
-      "status": "queued",
+      "status": "dispatching",
       "workflow": "toolchain-retest.yml"
     },
     "a59e7bbf501eac532fc121b72bb1": {
