@@ -1,0 +1,154 @@
+{
+  "schema_version": 1,
+  "configs": [
+    {
+      "distribution": "deepin-23",
+      "architecture": "amd64",
+      "kernelrelease": "6.12.20-amd64-desktop-rolling",
+      "binary": "linux-image-6.12.20-amd64-desktop-rolling",
+      "binary_version": "23.01.01.23",
+      "binary_sha256": "baca83ccdbd76fb0849f7e2ddee2879dc8f14f51442378369509bfebd9c03d9f",
+      "source_package": "linux-upstream",
+      "source_version": "23.01.01.23",
+      "image": "linuxdeepin/deepin@sha256:54cd8e79c5a840914abaf0e5a4a0eadd8299a29440c9b61abb3440524112c3d6",
+      "userland_version": "23",
+      "target_release": "23",
+      "file": "deepin-23/amd64.config",
+      "sha256": "8c0677072154993a6d7acfde4493d325e51aff6961e7910c0ef6cdc853f7f9a9",
+      "archive_signers": [
+        "6BDBFE9472C9961F4C1973A1425956BB3E31DF51"
+      ],
+      "evidence": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46232081893",
+      "artifact_sha256": "sha256:a92f64058748f3a85ff40ea3c81255cced66de88db555b664c875da5d2196e71",
+      "artifact_id": 15298646967
+    },
+    {
+      "distribution": "deepin-25",
+      "architecture": "amd64",
+      "kernelrelease": "6.18.56-amd64-desktop-rolling",
+      "binary": "linux-image-6.18.56-amd64-desktop-rolling",
+      "binary_version": "25.01.01.40",
+      "binary_sha256": "2ec0ccd4c8cbe7d53a57f08843baf8b6df3bacacec42ba1868b03517bfda22cc",
+      "source_package": "linux-upstream",
+      "source_version": "25.01.01.40",
+      "image": "linuxdeepin/deepin@sha256:1f988aeed0675f2c594d253095dfda4e9f0242d2110f8a8618d9336695df66e1",
+      "userland_version": "25",
+      "target_release": "25.3.0",
+      "file": "deepin-25/amd64.config",
+      "sha256": "82e1b63157dcaf3be4e9f7fd72c4a8a4d2d2ca53e6a6eef795419fa712656dbb",
+      "archive_signers": [
+        "6BDBFE9472C9961F4C1973A1425956BB3E31DF51",
+        "AD671F061CAFB9B639F1B139F5575F0BCD17A2D3"
+      ],
+      "evidence": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46230488510",
+      "artifact_sha256": "sha256:0f6cfc8fe7dc67fc87da9efbeb635800ee6292f6762c6f4f734df312a6e277d7",
+      "artifact_id": 15297289716
+    },
+    {
+      "distribution": "deepin-25",
+      "architecture": "arm64",
+      "kernelrelease": "6.18.56-arm64-desktop-rolling",
+      "binary": "linux-image-6.18.56-arm64-desktop-rolling",
+      "binary_version": "25.01.01.40",
+      "binary_sha256": "baa604de772f4775234f6f697884e4e017145009bb00605b1c8595506e679c5b",
+      "source_package": "linux-upstream",
+      "source_version": "25.01.01.40",
+      "image": "linuxdeepin/deepin@sha256:85cb7e3ee7d4c4eaf3bc71b28de61c08331c98c3c34128518c1506a6195c32df",
+      "userland_version": "25",
+      "target_release": "25.3.0",
+      "file": "deepin-25/arm64.config",
+      "sha256": "becca1dba6440dbcbf182d7abcc8677c8d568804165505c9d1c0d4faf0143e47",
+      "archive_signers": [
+        "6BDBFE9472C9961F4C1973A1425956BB3E31DF51",
+        "AD671F061CAFB9B639F1B139F5575F0BCD17A2D3"
+      ],
+      "evidence": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46230488510",
+      "artifact_sha256": "sha256:bf8c4720af3c76ae27cfd4cc405e1f4a057a78d30878b650c4af04c59f1a1888",
+      "artifact_id": 15297693866
+    },
+    {
+      "distribution": "openkylin-2",
+      "architecture": "amd64",
+      "kernelrelease": "6.6.0-27-generic",
+      "binary": "linux-image-unsigned-6.6.0-27-generic",
+      "binary_version": "6.6.0-27.0ok3",
+      "binary_sha256": "4b7dcddd93224d440913dff283a7295effe337bf084c0b0b7a817d9e26b6e594",
+      "source_package": "linux",
+      "source_version": "6.6.0-27.0ok3",
+      "image": "openkylin/openkylin@sha256:c9e6949ad238fd1c675dd2a444d25cc7d45e3338d8b914cda7ffae8a1bd4a636",
+      "userland_version": "2.0",
+      "target_release": "2.0 SP2",
+      "file": "openkylin-2/amd64.config",
+      "sha256": "220b46300b7003b6ce18d3399fab2d03c110a20e16a312924854943252103c61",
+      "archive_signers": [
+        "09FFC10EA273DD29A986B1108B313CEAFF592D96"
+      ],
+      "evidence": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46232078567",
+      "artifact_sha256": "sha256:f4f2227d9ea7395f50bdbf9819ba2e6c29ba4191294d1917d6c0c4168cf05d47",
+      "artifact_id": 15298886336
+    },
+    {
+      "distribution": "openkylin-2",
+      "architecture": "arm64",
+      "kernelrelease": "6.6.0-27-generic",
+      "binary": "linux-image-unsigned-6.6.0-27-generic",
+      "binary_version": "6.6.0-27.0ok3",
+      "binary_sha256": "ac267bf6316c1438932daaf8034135c410a6fd5d52becc7457d1e6bf87df0d20",
+      "source_package": "linux",
+      "source_version": "6.6.0-27.0ok3",
+      "image": "openkylin/openkylin@sha256:790c590b9a2b8a839ae114871fbed91261c8373467da0554db7d6abe78c4808d",
+      "userland_version": "2.0",
+      "target_release": "2.0 SP2",
+      "file": "openkylin-2/arm64.config",
+      "sha256": "b0bb6e78bf634696da0c11ee45011e74c44388ae00a7fa8193344b953c59bc71",
+      "archive_signers": [
+        "09FFC10EA273DD29A986B1108B313CEAFF592D96"
+      ],
+      "evidence": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46277257183",
+      "artifact_sha256": "sha256:dfe56c70b2b8b2762d78906e044ffe9c4ae886d9541ccc44a53d9d99fd416a9b",
+      "artifact_id": 15316388888
+    },
+    {
+      "distribution": "openkylin-3",
+      "architecture": "amd64",
+      "kernelrelease": "7.0.0-4-generic",
+      "binary": "linux-image-unsigned-7.0.0-4-generic",
+      "binary_version": "7.0.0-4.0ok1",
+      "binary_sha256": "bff64301149d9f801a30dec88be3136a5bc55d5e8dd642b386a97c01c2e4f297",
+      "source_package": "linux",
+      "source_version": "7.0.0-4.0ok1",
+      "image": "openkylin/openkylin@sha256:078676bf0d39f0efe0f240d925e10fc11a22e5e2b1dcb163eec4ed511bd17741",
+      "userland_version": "3.0",
+      "target_release": "3.0 SP1",
+      "file": "openkylin-3/amd64.config",
+      "sha256": "8b1ea6a4d297378d02a8aeb1b9d3e9ff1a52cf68ab3211fca1af5d8d27cb2f20",
+      "archive_signers": [
+        "09FFC10EA273DD29A986B1108B313CEAFF592D96"
+      ],
+      "evidence": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46277260619",
+      "artifact_sha256": "sha256:1d4462131825aff31cd72c41be955b33ca91eacd5275e6d71a05d3caf03edcf5",
+      "artifact_id": 15316099666
+    },
+    {
+      "distribution": "openkylin-3",
+      "architecture": "arm64",
+      "kernelrelease": "7.0.0-4-generic",
+      "binary": "linux-image-unsigned-7.0.0-4-generic",
+      "binary_version": "7.0.0-4.0ok1",
+      "binary_sha256": "148a50aaf22656941e9e2e6f3d63fff5d95b764e677c221bcd78668d3bc3cb12",
+      "source_package": "linux",
+      "source_version": "7.0.0-4.0ok1",
+      "image": "openkylin/openkylin@sha256:c32b0f1dd748c924d982c115a619e0adf97dc4369db0ac021f575cf2244effea",
+      "userland_version": "3.0",
+      "target_release": "3.0 SP1",
+      "file": "openkylin-3/arm64.config",
+      "sha256": "b2fc60a169507c68b1ad4f90777b2a64aac4ff39b2062d3e321a8e9c4fe873db",
+      "archive_signers": [
+        "09FFC10EA273DD29A986B1108B313CEAFF592D96"
+      ],
+      "evidence": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46232075591",
+      "artifact_sha256": "sha256:4b3f115247281ae0c76177d73296a621e43848c6f79e97e8d26003502c20d996",
+      "artifact_id": 15299286115
+    }
+  ]
+}
