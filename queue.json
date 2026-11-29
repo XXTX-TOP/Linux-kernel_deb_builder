@@ -109,6 +109,28 @@
       "url": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46288738043",
       "workflow": "distribution-packages.yml"
     },
+    "80b882c29adc0cb2e89d49d5747a": {
+      "base_key": "80b882c29adc0cb2e89d49d5747a",
+      "created_at": "2026-11-29T18:07:41.926138+00:00",
+      "event": "toolchain-updated",
+      "identity": "15316233695@sha256:5f36fee69ed9b525c43a743fdb604e5661654be724680a1f1d18708e3a8a4599,15316201462@sha256:b7e3d4f61757dcfd3be7cf40776f01041007183545d6b90e3fbd0bb9b5800e62",
+      "inputs": {
+        "architecture": "all",
+        "component": "clang",
+        "producer_attempt": "1",
+        "producer_evidence": "95ec08de98581ab9c5ebe879ddb4b6c018949fe55c0933009f00189d3811ebb4",
+        "producer_run": "46275667029",
+        "version": "7.3.6"
+      },
+      "key": "80b882c29adc0cb2e89d49d5747a",
+      "priority": 5,
+      "recipe": "1e3ad14a604d01a579fca2742d04cd4bb44cc48a705240a1c57b1a87cfc2e84a",
+      "request_run": "46293423362",
+      "requested_commit": "747400398270545fe81c22e53706af7acb5542f3",
+      "slots": 2,
+      "status": "queued",
+      "workflow": "toolchain-retest.yml"
+    },
     "851198ddd6009e866bb6093f9e64": {
       "created_at": "2026-11-29T16:54:49.874111+00:00",
       "event": "toolchain-updated",
