@@ -28,7 +28,7 @@ jobs:
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends aria2 qemu-system-x86 ovmf grub-efi-amd64-bin grub-common \
-            xorriso cpio initramfs-tools-core mtools dosfstools kmod lz4 zstd python3-jsonschema
+            xorriso cpio initramfs-tools-core mtools dosfstools gdisk kmod lz4 zstd python3-jsonschema
       - if: inputs.mode == 'project'
         name: Verify project kernel origin, signature provenance and package integrity
         env: {GH_TOKEN: '${{ github.token }}'}

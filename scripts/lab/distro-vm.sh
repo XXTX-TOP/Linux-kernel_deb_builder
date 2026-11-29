@@ -13,8 +13,15 @@ trap 'rm -rf -- "$work"' EXIT
 cd "$work"
 printf 'media=%s\nedition=%s\nofficial_source=%s\nofficial_%s=%s\n' \
     "$media" "$edition" "$source" "$algorithm" "$release_hash" > "$out/media.txt"
-aria2c --allow-overwrite=true --auto-file-renaming=false --file-allocation=none --max-tries=3 \
-    --retry-wait=5 --timeout=40 --connect-timeout=20 -j1 -s6 -x6 --summary-interval=45 -o media.iso "$media"
+mirrors=("$media")
+if [[ $family == deepin ]]; then
+    suffix=${media#https://cdimage.deepin.com/releases/}
+    mirrors+=("https://mirror.math.princeton.edu/pub/deepin-cd/$suffix" "https://ftp.fau.de/deepin-cd/$suffix")
+elif [[ $id == openkylin-2 ]]; then
+    mirrors+=("https://mirrors.dotsrc.org/openkylin-cdimage/${media#https://cdimage.openkylin.top/}")
+fi
+aria2c --allow-overwrite=true --auto-file-renaming=false --file-allocation=none --max-tries=3 --uri-selector=adaptive \
+    --retry-wait=5 --timeout=40 --connect-timeout=20 -j1 -s8 -x4 --summary-interval=45 -o media.iso "${mirrors[@]}"
 printf '%s  media.iso\n' "$release_hash" | "${algorithm}sum" --check --strict
 sha256sum media.iso >> "$out/media.txt"
 mkdir -p extra/scripts/init-bottom extra/xxtx
@@ -90,21 +97,27 @@ grub-mkstandalone -O x86_64-efi --fonts='' --locales='' -o BOOTX64.EFI "boot/gru
 size=$((64 + $(du -m extra.gz | cut -f1) * 2))
 if [[ $mode == project ]]; then size=$((size + 32)); fi
 truncate -s "${size}M" esp.img
-mkfs.vfat esp.img >/dev/null
+mkfs.vfat -F 32 esp.img >/dev/null
 mmd -i esp.img ::/EFI ::/EFI/BOOT
 mcopy -i esp.img BOOTX64.EFI ::/EFI/BOOT/BOOTX64.EFI
 touch xxtx-probe
 mcopy -i esp.img xxtx-probe extra.gz ::/
 if [[ $mode == project ]]; then mcopy -i esp.img project-kernel ::/; fi
+# A raw FAT volume alone is not an EFI System Partition. OVMF would
+# fall through to the uninstrumented DVD without a bootable GPT ESP.
+truncate -s "$((size + 2))M" probe-disk.raw
+sgdisk -n "1:2048:$((2048 + size * 2048 - 1))" -t 1:ef00 -c 1:XXTX-PROBE probe-disk.raw
+dd if=esp.img of=probe-disk.raw bs=1M seek=1 conv=notrunc,sparse status=none
 cp /usr/share/OVMF/OVMF_VARS_4M.fd vars.fd
 accel=tcg cpu=max
 if [[ -r /dev/kvm && -w /dev/kvm ]]; then accel=kvm; cpu=host; fi
 echo "QEMU accelerator: $accel" >> "$out/media.txt"
 status=0
 timeout -k 10s 14m qemu-system-x86_64 -machine q35 -accel "$accel" -cpu "$cpu" -smp 2 -m 4096 \
-    -display none -vga virtio -serial stdio -monitor none -no-reboot -nic none -boot order=c \
+    -display none -vga virtio -serial stdio -monitor none -no-reboot -nic none -boot strict=on \
     -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
-    -drive if=pflash,format=raw,file=vars.fd -drive if=virtio,format=raw,file=esp.img -cdrom media.iso \
+    -drive if=pflash,format=raw,file=vars.fd -drive if=none,id=probe,format=raw,file=probe-disk.raw \
+    -device virtio-blk-pci,drive=probe,bootindex=1 -cdrom media.iso \
     > "$out/serial.log" 2>&1 || status=$?
 tr -d '\r' < "$out/serial.log" > "$out/boot.log"
 if (( status != 0 )); then tail -40 "$out/boot.log"; exit "$status"; fi
