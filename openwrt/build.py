@@ -146,11 +146,14 @@ def source_build(opts, work, packages, overlay_path, cache):
         raise ValueError('Full source builds require feeds pinned by the upstream release')
     (tree / 'feeds.conf').write_text(feeds)
     run('scripts/feeds', 'update', '-a', cwd=tree)
-    run('scripts/feeds', 'install', '-a', cwd=tree)
+    # Install just the selected feed packages and their dependencies. Unrelated
+    # optional feed packages can have mutually recursive Kconfig dependencies.
+    wanted = sorted(set(packages) - {'luci-i18n-base-zh-cn'} | {'luci-base'})
+    run('scripts/feeds', 'install', *wanted, cwd=tree)
     config = ['CONFIG_TARGET_' + opts.target.split('/')[0] + '=y',
               'CONFIG_TARGET_' + opts.target.replace('/', '_') + '=y',
               'CONFIG_TARGET_' + opts.target.replace('/', '_') + '_DEVICE_' + opts.device + '=y',
-              'CONFIG_CCACHE=y'] + [f'CONFIG_PACKAGE_{name}=y' for name in packages]
+              'CONFIG_DEVEL=y', 'CONFIG_CCACHE=y', 'CONFIG_LUCI_LANG_zh_Hans=y'] + [f'CONFIG_PACKAGE_{name}=y' for name in packages]
     (tree / '.config').write_text('\n'.join(config) + '\n')
     shutil.copytree(overlay_path, tree / 'files', dirs_exist_ok=True)
     cache.mkdir(exist_ok=True, parents=True)
