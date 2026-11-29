@@ -117,6 +117,7 @@
     "7a27e00a99f7ec66b7d1fd2be964": {
       "attempted_at": "2026-11-29T20:07:08.236647+00:00",
       "base_key": "7a27e00a99f7ec66b7d1fd2be964",
+      "conclusion": "success",
       "created_at": "2026-11-29T20:06:56.203224+00:00",
       "event": "toolchain-updated",
       "identity": "15327278099@sha256:48fffb99f429c95922e896328d23525aa39682e2992ae7130889cd53b0d4c70e",
@@ -133,9 +134,10 @@
       "recipe": "54c7c5c1955ed1b03df6a918dcd2dae3ccd5912973b6b4b2614f165a378d544d",
       "request_run": "46304606659",
       "requested_commit": "17fe07325a99f9ad3226496c0eccf6c6f19d5e58",
+      "run_commit": "17fe07325a99f9ad3226496c0eccf6c6f19d5e58",
       "run_id": 46304675508,
       "slots": 1,
-      "status": "submitted",
+      "status": "completed",
       "url": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46304675508",
       "workflow": "toolchain-retest.yml"
     },
