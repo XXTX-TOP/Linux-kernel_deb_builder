@@ -114,9 +114,13 @@ class RunIndex:
                     and in_job(row, j)]
             if jobs:
                 attempts = {j["run_attempt"] for j in jobs}
-                if len(attempts) != 1:
-                    raise ValueError("Overlapping validation attempts")
-                matches.append((attempts.pop(), row, v, jobs, explicit))
+                if len(attempts) > 1:
+                    # GitHub copies a successful, untouched matrix job into the new attempt
+                    # with a new ID but the exact original execution timestamps.
+                    if len({(j["started_at"], j["completed_at"]) for j in jobs}) != 1:
+                        raise ValueError("Overlapping validation attempts")
+                    jobs = [j for j in jobs if j["run_attempt"] == min(attempts)]
+                matches.append((min(attempts), row, v, jobs, explicit))
         if not matches:
             raise NoArtifact(f"No successful, unexpired {version or 'kernel'} {arch}/{profile} upload")
         if len({item[2] for item in matches}) != 1:

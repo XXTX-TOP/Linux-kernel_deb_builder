@@ -46,6 +46,13 @@ class NativeSelectionTests(unittest.TestCase):
         self.assertEqual(idx.select("arm64","minimal")["id"], 2002)
         self.assertEqual(idx.select("amd64","minimal")["id"], 1001)
 
+    def test_github_reuses_job_times_with_a_new_id_for_the_unchanged_matrix_member(self):
+        original = data("amd64", 1)
+        idx = index(original, data("arm64", 2))
+        idx.jobs.append(dict(original[1], run_attempt=2, id=999))
+        self.assertEqual(idx.select("amd64", "minimal")["validation_job_id"], original[1]["id"])
+        self.assertEqual(idx.select("arm64", "minimal")["attempt"], 2)
+
     def test_legacy_overwritten_name_is_bound_to_actual_successful_upload_time(self):
         idx = index(data("arm64",2,old=True,receipt=False))
         self.assertEqual(idx.select("arm64","minimal")["attempt"], 2)
