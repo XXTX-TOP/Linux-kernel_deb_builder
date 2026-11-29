@@ -107,6 +107,7 @@
       "workflow": "actions-inventory.yml"
     },
     "ef72f3ee76853bf6f1cce1de5977": {
+      "attempted_at": "2026-11-29T16:27:27.664384+00:00",
       "created_at": "2026-11-29T15:50:25.277614+00:00",
       "event": "kernel-upstream-updated",
       "identity": "7.3.6",
@@ -122,7 +123,7 @@
       "recipe": "1e5a066eb884eed87bbd41ac448889ef3fabd258187989573a1863e18e42f4ce",
       "request_run": "46280525849",
       "slots": 2,
-      "status": "queued",
+      "status": "dispatching",
       "workflow": "build.yml"
     }
   },
