@@ -66,9 +66,12 @@ def recover(run_id, arch, version, out):
     meta, run = api(base, ""), api(base, f"/actions/runs/{run_id}")
     sha = run["head_sha"]
     if (run["id"] != run_id or run["run_attempt"] != 1 or run["path"] != ".github/workflows/xolt-source.yml" or
-            run["head_repository"]["id"] != meta["id"] or run["head_branch"] != meta["default_branch"] or
+            run["repository"]["id"] != meta["id"] or run["head_repository"]["id"] != meta["id"] or
+            run["head_branch"] != meta["default_branch"] or
             run["event"] != "workflow_dispatch" or not re.fullmatch("[0-9a-f]{40}", sha)):
         raise ValueError("untrusted training workflow")
+    if api(base, f"/compare/{sha}...{os.environ['GITHUB_SHA']}?per_page=1")["status"] not in ("ahead", "identical"):
+        raise ValueError("Training commit is not an ancestor of this candidate")
     jobs = api(base, f"/actions/runs/{run_id}/attempts/1/jobs?per_page=100")["jobs"]
     plan = [j for j in jobs if j["name"] == "plan" and j["conclusion"] == "success"]
     train = [j for j in jobs if j["name"] == "train" and j["conclusion"] == "success" and
@@ -82,6 +85,8 @@ def recover(run_id, arch, version, out):
             raise ValueError("training recipe or pinned sources have changed: " + source)
     entries = api(base, f"/actions/runs/{run_id}/artifacts?per_page=100")["artifacts"]
     matches = [a for a in entries if a["name"] == f"xolt-compiler-profile-{arch}" and not a["expired"]]
+    matches = [a for a in matches if a["workflow_run"]["id"] == run_id and
+               a["workflow_run"]["head_sha"] == sha and a["workflow_run"]["repository_id"] == meta["id"]]
     if len(matches) != 1 or not 0 < matches[0]["size_in_bytes"] <= 380_050_000:
         raise ValueError("expected a single bounded training profile artifact")
     item = matches[0]

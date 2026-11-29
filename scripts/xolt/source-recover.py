@@ -37,9 +37,12 @@ def recover(run_id, component, opt, arch, version):
     run = api(repo, f'/actions/runs/{run_id}')
     sha = run['head_sha']
     if (run['path'] != '.github/workflows/xolt-source.yml' or run['event'] != 'workflow_dispatch' or
+            run['id'] != run_id or run['repository']['id'] != meta['id'] or
             run['head_repository']['id'] != meta['id'] or run['head_branch'] != meta['default_branch'] or
             run['run_attempt'] != 1 or run['status'] != 'completed' or not re.fullmatch('[a-f0-9]{40}', sha)):
         raise ValueError('Expected a completed original default-branch XOLT run from this repository')
+    if api(repo, f"/compare/{sha}...{os.environ['GITHUB_SHA']}?per_page=1")['status'] not in ('ahead', 'identical'):
+        raise ValueError('Original candidate revision is not an ancestor of this validation')
     jobs = api(repo, f'/actions/runs/{run_id}/attempts/1/jobs?per_page=100')['jobs']
     candidate = [j for j in jobs if j['name'] == 'candidate' and j['conclusion'] == 'success']
     if len(candidate) != 1 or not any(s['name'] == 'Build signed upstream sources and test the candidate image'
@@ -47,7 +50,8 @@ def recover(run_id, component, opt, arch, version):
         raise ValueError('The trusted workflow did not build and self-test a candidate')
     name = f'lab-report-xolt-source-{component}-{arch}'
     matches = [a for a in api(repo, f'/actions/runs/{run_id}/artifacts?per_page=100')['artifacts']
-               if not a['expired'] and a['name'] == name]
+               if not a['expired'] and a['name'] == name and a['workflow_run']['id'] == run_id
+               and a['workflow_run']['head_sha'] == sha and a['workflow_run']['repository_id'] == meta['id']]
     if len(matches) != 1 or not 0 < matches[0]['size_in_bytes'] <= 100_000_000:
         raise ValueError('Expected one bounded source validation artifact')
     artifact = matches[0]
