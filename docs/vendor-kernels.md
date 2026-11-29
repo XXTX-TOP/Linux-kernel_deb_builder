@@ -1,0 +1,12 @@
+# 使用发行版原生内核
+
+在 Actions 选择 **Inspect or rebuild the distribution's native kernel**。可选目标为 `openkylin-2`、`openkylin-3`、`deepin-25` 和 `deepin-23`，架构可以是 `amd64`、`arm64` 或 `all`。`all` 根据项目已固定的官方镜像清单决定具体作业，每个作业运行在相同架构的 Linux runner 上。[工作流](../.github/workflows/vendor-kernel.yml) · [发行版镜像清单](../configs/distributions/targets.json)
+
+| 操作 | 输出与条件 |
+| --- | --- |
+| `inspect` | 验证厂商 APT 索引，提取官方二进制包的名称、版本、ABI、SHA-256 及 `/boot/config-<ABI>`。记录发行版原生源码包及其精确修订号。签名 Sources 索引包含相应源码时一并核对并保存原始 `.dsc`。若厂商仅提供二进制索引，保留可验证的信息，并在 `source_status` 中记录缺项。 |
+| `build` | 要求签名索引完整列出该修订号的 `.dsc` 和源文件。逐个核对大小和 SHA-256，按厂商声明安装构建依赖，在普通用户下使用 `dpkg-buildpackage -B` 执行厂商原生 `debian/rules`。输出的内核包必须与选定包名、架构和版本匹配，工件还包含 `.changes`、`.buildinfo` 以及重新构建的包摘要。 |
+
+openKylin 2 / 3 分别选择厂商签名仓库中的 6.6 / 7.0 Generic 系列；deepin 读取本架构 `linux-image-deepin-<架构>` 元包所指定的实际内核。源码必须匹配其二进制包记录中的 Source 和源版本，即使仓库中另外存在名为 `linux` 的源码包，也不会用它替代 `linux-upstream`。上报的 `userland_version` 来自固定 OCI 镜像的 `/etc/os-release`；`target_release` 是项目的适配目标，完整桌面安装与 SP 识别另有验证入口。[openKylin 原生源码档案](https://build.openkylin.top/openkylin/+source/linux) · [deepin 官方 APT 源](https://www.deepin.org/en/mirrors/packages/)
+
+结果工件名为 `vendor-<发行版>-<架构>-<操作>`。其中 `vendor.json` 描述实际来源与状态，`releases/` 保存验过签名的 InRelease，`archive-signers.log` 记录 GPG 签名身份。各厂商渠道独立运行；本工作流的令牌只有读取权限，生成的包留在 Actions 工件中。通用内核滚动 APT 与正式签名发布仍使用原项目的发布和引导门禁。

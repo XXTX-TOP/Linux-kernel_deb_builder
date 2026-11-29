@@ -1,0 +1,89 @@
+name: Inspect or rebuild the distribution's native kernel
+on:
+  workflow_dispatch:
+    inputs:
+      distribution:
+        type: choice
+        options: [openkylin-2, openkylin-3, deepin-25, deepin-23]
+        default: openkylin-2
+        description: Vendor archive and immutable build image
+      architecture: {type: choice, options: [all, amd64, arm64], default: all}
+      operation: {type: choice, options: [inspect, build], default: inspect}
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - id: plan
+        env:
+          TARGET: ${{ inputs.distribution }}
+          ARCH: ${{ inputs.architecture }}
+        run: |
+          set -euo pipefail
+          case "$ARCH" in all) arches=(amd64 arm64);; amd64|arm64) arches=("$ARCH");; *) exit 2;; esac
+          for arch in "${arches[@]}"; do
+            if image=$(python3 scripts/distro-target.py image "$TARGET" "$arch"); then
+              jq -cn --arg arch "$arch" --arg image "$image" '{arch:$arch,image:$image}'
+            elif [[ $ARCH == all ]]; then
+              echo "SKIP: no vendor image for $TARGET / $arch" >> "$GITHUB_STEP_SUMMARY"
+            else exit 1; fi
+          done > "$RUNNER_TEMP/architectures"
+          matrix=$(jq -ecs '{include:.}|select(.include|length>0)' "$RUNNER_TEMP/architectures")
+          printf 'matrix=%s\n' "$matrix" >> "$GITHUB_OUTPUT"
+
+  vendor:
+    needs: plan
+    name: ${{ inputs.operation }} · ${{ inputs.distribution }} · ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 350
+    env:
+      DISTRIBUTION: ${{ inputs.distribution }}
+      ARCH: ${{ matrix.arch }}
+      IMAGE: ${{ matrix.image }}
+      OPERATION: ${{ inputs.operation }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - name: Authenticate the archive, inspect the packaged configuration or build native packages
+        run: |
+          set -euo pipefail
+          [[ $(dpkg --print-architecture) == "$ARCH" ]]
+          mkdir vendor-output
+          if [[ $OPERATION == build && $RUNNER_ENVIRONMENT == github-hosted ]]; then
+            sudo rm -rf /usr/local/lib/android /usr/share/dotnet
+          fi
+          docker pull --platform "linux/$ARCH" "$IMAGE"
+          [[ $(docker image inspect --format '{{.Architecture}}' "$IMAGE") == "$ARCH" ]]
+          os=$(python3 scripts/distro-target.py field "$DISTRIBUTION" os_id)
+          major=$(python3 scripts/distro-target.py field "$DISTRIBUTION" major)
+          target=$(python3 scripts/distro-target.py field "$DISTRIBUTION" target_release)
+          docker run --rm --init --platform "linux/$ARCH" \
+            --mount "type=bind,src=$PWD/scripts/vendor,dst=/project/scripts/vendor,readonly" \
+            --mount "type=bind,src=$PWD/vendor-output,dst=/result" \
+            --mount "type=bind,src=/etc/ssl/certs/ca-certificates.crt,dst=/vendor-ca.crt,readonly" \
+            -e DISTRIBUTION -e ARCH -e IMAGE -e OPERATION -e "EXPECTED_OS=$os" -e "EXPECTED_MAJOR=$major" \
+            -e "TARGET_RELEASE=$target" -e "BUILD_SHA=$GITHUB_SHA" \
+            --entrypoint bash "$IMAGE" /project/scripts/vendor/container.sh 2>&1 | tee vendor-output/native.log
+      - name: Describe verified vendor evidence
+        if: always()
+        run: |
+          if [[ -s vendor-output/vendor.json ]]; then
+            jq -r '"Vendor: \(.distribution) / \(.architecture)\n\nSource: \(.source_package)=\(.source_version)\n\nABI: \(.kernelrelease)\n\nSigned source: \(.source_status)"' vendor-output/vendor.json >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: vendor-${{ inputs.distribution }}-${{ matrix.arch }}-${{ inputs.operation }}
+          path: vendor-output/
+          if-no-files-found: warn
+          retention-days: 14
+          compression-level: 0
