@@ -1,0 +1,106 @@
+name: Retest a producer's native toolchain images
+run-name: Toolchain retest · ${{ inputs.producer_run }} ${{ inputs.xao_key && format('XAO-{0}', inputs.xao_key) || '' }}
+on:
+  workflow_dispatch:
+    inputs:
+      xao_key: {description: Optional scheduler correlation ID, type: string}
+      producer_run: {description: Official native image producer workflow run, required: true, type: string}
+      producer_attempt: {description: Exact producer attempt (empty selects the current successful one), type: string}
+      version: {description: Exact upstream Linux version, required: true, type: string}
+      architecture: {type: choice, options: [all, amd64, arm64]}
+      component: {type: choice, options: [all, gcc, clang, binutils]}
+permissions: {}
+jobs:
+  plan:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {contents: read, actions: read}
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.producer_run }}
+          ATTEMPT: ${{ inputs.producer_attempt }}
+          ARCH: ${{ inputs.architecture }}
+          COMPONENT: ${{ inputs.component }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          python3 get-newest-version.py exact --version "$VERSION" > /dev/null
+          matrix=$(python3 scripts/xao/toolchain_event.py "$RUN" "$ARCH" "$COMPONENT" "$ATTEMPT")
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+  retest:
+    needs: plan
+    name: Retest · ${{ matrix.component }} · ${{ matrix.arch }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    permissions: {contents: read, actions: read, packages: read, attestations: read}
+    env:
+      ARCH: ${{ matrix.arch }}
+      FAMILY: ${{ matrix.family }}
+      COMPONENT: ${{ matrix.component }}
+      PRODUCER_RUN: ${{ inputs.producer_run }}
+      ATTEMPT: ${{ matrix.attempt }}
+      RECORD_ID: ${{ matrix.artifact_id }}
+      RECORD_DIGEST: ${{ matrix.artifact_digest }}
+      SOURCE_COMMIT: ${{ matrix.commit }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false, fetch-depth: 0}
+      - id: image
+        name: Verify original producer evidence and native manifest digest
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          work="$RUNNER_TEMP/toolchain-retest"
+          mkdir -p "$work/evidence"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          proof() {
+            python3 scripts/xao/toolchain_event.py "$PRODUCER_RUN" "$ARCH" "$COMPONENT" "$ATTEMPT" |
+              jq -e --argjson id "$RECORD_ID" --arg digest "$RECORD_DIGEST" --arg commit "$SOURCE_COMMIT" \
+                '.include | length==1 and .[0].artifact_id==$id and .[0].artifact_digest==$digest and .[0].commit==$commit'
+          }
+          proof
+          if [[ $FAMILY == standard ]]; then
+            ref=$(python3 scripts/trust/toolchain.py "$GITHUB_REPOSITORY" "$PRODUCER_RUN" "$ARCH" "$COMPONENT" "$work/producer")
+          else
+            ref=$(python3 scripts/xolt/qualified.py "$GITHUB_REPOSITORY" "$PRODUCER_RUN" "$work/producer" "$ARCH" "$COMPONENT")
+          fi
+          proof
+          echo "reference=$ref" >> "$GITHUB_OUTPUT"
+      - name: Install native validation tools
+        run: |
+          if [[ $ARCH == arm64 ]]; then qemu='qemu-system-arm'; else qemu='qemu-system-x86'; fi
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends "$qemu" fakeroot cpio python3-jsonschema
+      - name: Compile exact Linux with the producer image and validate its packages
+        env: {IMAGE: '${{ steps.image.outputs.reference }}'}
+        run: bash scripts/xao/toolchain-retest.sh
+      - name: Record producer resolution or runner setup errors
+        if: failure()
+        env: {IDENTITY: '${{ steps.image.outcome }}'}
+        run: |
+          dest="$RUNNER_TEMP/toolchain-retest/evidence"
+          mkdir -p "$dest"
+          if [[ ! -s $dest/report.json ]]; then
+            jq -n --arg arch "$ARCH" --arg version "$VERSION" --arg compiler "$COMPONENT" --arg run "$PRODUCER_RUN" \
+              --argjson attempt "$ATTEMPT" --arg identity "$IDENTITY" --arg commit "$SOURCE_COMMIT" \
+              '{schema_version:1,suite:"toolchain-retest",status:"ERROR",$arch,$version,$compiler,profile:"minimal",
+                producer_run:($run|tonumber),producer_attempt:$attempt,producer_commit:$commit,
+                tests:[{name:(if $identity=="success" then "Native validation setup" else "Producer evidence" end),status:"ERROR"}]}' > "$dest/report.json"
+          fi
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: lab-report-toolchain-retest-${{ matrix.component }}-${{ matrix.arch }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/toolchain-retest/evidence
+          if-no-files-found: error
+          retention-days: 14

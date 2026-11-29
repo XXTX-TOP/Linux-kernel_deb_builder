@@ -127,9 +127,16 @@ def task(event, payload, context):
         allow(payload)
         return 'immortalwrt.yml', dict(mode='all',device='generic'), 3, 2, 'configured-release'
     if event == 'toolchain-updated':
-        allow(payload,'run_id')
-        source = verified_run(payload['run_id'], context, ['xolt-source.yml','xolt-compare.yml','toolchains.yml'])
-        return 'xolt-compare.yml', dict(experiment='upstream', profile='minimal', version=upstream('stable'), order='ab', llvm_version='23.1.6', publish=False), 5, 2, str(source['id'])
+        from toolchain_event import resolve
+        allow(payload, 'run_id', 'architecture', 'component')
+        rid = str(number(payload['run_id']))
+        arch, component = payload.get('architecture', 'all'), payload.get('component', 'all')
+        rows = resolve(rid, arch, component)
+        version = upstream('stable')
+        inputs = dict(producer_run=rid, producer_attempt=str(rows[0]['attempt']), version=version,
+                      architecture=arch, component=component)
+        evidence = ','.join(f"{row['artifact_id']}@{row['artifact_digest']}" for row in rows)
+        return 'toolchain-retest.yml', inputs, 5, min(2, len(rows)), evidence
     if event == 'toolchain-benchmark':
         allow(payload)
         return 'xolt-environment.yml', dict(version=upstream('stable'),profile='minimal',architecture='all',suite='all',repetitions='3'), 6, 2, 'T09-T16'
@@ -164,6 +171,7 @@ def recipe_paths(workflow):
         'openwrt-build.yml': ['openwrt'],
         'immortalwrt.yml': ['immortalwrt', 'openwrt'],
         'xolt-compare.yml': ['toolchains'],
+        'toolchain-retest.yml': ['toolchains', 'build_action.sh'],
         'xolt-environment.yml': ['toolchains'],
         'distribution-packages.yml': [],
         'cross-kernel.yml': [],
