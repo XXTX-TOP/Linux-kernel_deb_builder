@@ -1,4 +1,5 @@
 name: Publish verified OpenWrt firmware
+cache-mode: none
 on:
   workflow_dispatch:
     inputs:

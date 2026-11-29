@@ -1,0 +1,74 @@
+name: Prewarm signed kernel sources and compiler objects
+on:
+  schedule:
+    - cron: '21 3 * * 1'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact stable version, empty for latest stable
+        type: string
+      objects:
+        description: Also build and validate both native Minimal object caches (manual)
+        type: boolean
+        default: false
+cache-mode: write-only
+permissions: {}
+jobs:
+  source:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions: {contents: read, actions: read}
+    outputs:
+      version: ${{ steps.select.outputs.version }}
+      source: ${{ steps.select.outputs.source }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - name: Resolve source and check the default branch cache index
+        id: select
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          args=(stable)
+          if [[ -n "$VERSION" ]]; then args=(exact --version "$VERSION"); fi
+          resolved=$(python3 get-newest-version.py "${args[@]}")
+          IFS=$'\t' read -r version source <<< "$resolved"
+          [[ "$source" == *.tar.xz ]]
+          key="kernel-source-v1-$version"
+          indexes=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/caches" -f key="$key" -f ref="$GITHUB_REF" -F per_page=100)
+          hit=$(jq -r --arg key "$key" 'any(.actions_caches[]; .key == $key)' <<< "$indexes")
+          printf 'version=%s\nsource=%s\npresent=%s\nkey=%s\n' "$version" "$source" "$hit" "$key" >> "$GITHUB_OUTPUT"
+          echo "Source cache index for $version already present: $hit" >> "$GITHUB_STEP_SUMMARY"
+      - name: Fetch and verify the upstream signature
+        if: steps.select.outputs.present != 'true'
+        env:
+          VERSION: ${{ steps.select.outputs.version }}
+          SOURCE: ${{ steps.select.outputs.source }}
+          SOURCE_CACHE: ${{ github.workspace }}/.kernel-cache/source
+        run: |
+          mkdir -p "$RUNNER_TEMP/warm/linux"
+          bash scripts/verified-source.sh "$VERSION" "$SOURCE" "$RUNNER_TEMP/warm"
+          cat "$RUNNER_TEMP/warm/upstream.fingerprint" >> "$GITHUB_STEP_SUMMARY"
+      - name: Save authenticated upstream archive
+        if: steps.select.outputs.present != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: .kernel-cache/source
+          key: ${{ steps.select.outputs.key }}
+  objects:
+    if: github.event_name == 'workflow_dispatch' && inputs.objects
+    needs: source
+    strategy:
+      fail-fast: false
+      matrix: {arch: [amd64, arm64]}
+    permissions: {contents: read, actions: read, packages: read}
+    uses: ./.github/workflows/kernel-native.yml
+    with:
+      version: ${{ needs.source.outputs.version }}
+      source: ${{ needs.source.outputs.source }}
+      arch: ${{ matrix.arch }}
+      profile: minimal
+      cache: true
+      boot_test: true

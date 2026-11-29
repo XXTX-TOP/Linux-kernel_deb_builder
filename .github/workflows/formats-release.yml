@@ -1,4 +1,5 @@
 name: Publish verified distribution formats
+cache-mode: none
 on:
   workflow_dispatch:
     inputs:

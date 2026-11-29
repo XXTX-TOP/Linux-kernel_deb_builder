@@ -30,6 +30,10 @@ env:
   CACHE_PREFIX: ${{ (inputs.distribution != 'upstream' || inputs.hardware != 'generic') && format('variant-v1-{0}-{1}', inputs.distribution, inputs.hardware) || 'obj-v2' }}
 jobs:
   compile:
+    outputs:
+      raw_id: ${{ steps.raw.outputs.artifact-id }}
+      raw_digest: ${{ steps.raw.outputs.artifact-digest }}
+      compile_job: ${{ steps.raw_job.outputs.id }}
     permissions:
       actions: read
       contents: read
@@ -58,21 +62,27 @@ jobs:
           repository: ${{ fromJSON(toJSON(job)).workflow_repository }}
           ref: ${{ fromJSON(toJSON(job)).workflow_sha }}
           persist-credentials: false
-      - name: Prepare native toolchain
-        if: inputs.reuse == ''
-        uses: ./.github/actions/setup-kernel
-        with:
-          compiler: ${{ inputs.compiler }}
-          producer-repository: ${{ fromJSON(toJSON(job)).workflow_repository }}
-          image-digest: ${{ inputs.compiler != 'kernel-clang' && vars[fromJSON('{"gcc":"KERNEL_TOOLCHAIN_GCC_DIGEST","clang":"KERNEL_TOOLCHAIN_CLANG_DIGEST"}')[inputs.compiler]] || '' }}
-          registry-token: ${{ github.token }}
-      - name: Restore upstream archive
-        if: inputs.cache && inputs.reuse == '' && endsWith(env.SOURCE, '.xz')
+      - name: Sample native runner resources
+        id: resources
+        background: true
         continue-on-error: true
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: .kernel-cache/source
-          key: kernel-source-v1-${{ env.VERSION }}
+        run: python3 scripts/xao/resources.py "$RUNNER_TEMP/xao-resources"
+      - parallel:
+          - name: Prepare native toolchain
+            if: inputs.reuse == ''
+            uses: ./.github/actions/setup-kernel
+            with:
+              compiler: ${{ inputs.compiler }}
+              producer-repository: ${{ fromJSON(toJSON(job)).workflow_repository }}
+              image-digest: ${{ inputs.compiler != 'kernel-clang' && vars[fromJSON('{"gcc":"KERNEL_TOOLCHAIN_GCC_DIGEST","clang":"KERNEL_TOOLCHAIN_CLANG_DIGEST"}')[inputs.compiler]] || '' }}
+              registry-token: ${{ github.token }}
+          - name: Restore upstream archive
+            if: inputs.cache && inputs.reuse == '' && endsWith(env.SOURCE, '.xz')
+            continue-on-error: true
+            uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+            with:
+              path: .kernel-cache/source
+              key: kernel-source-v1-${{ env.VERSION }}
       - name: Identify native compiler for cache restore
         if: inputs.cache && inputs.reuse == ''
         id: toolchain
@@ -98,6 +108,8 @@ jobs:
             ${{ env.CACHE_PREFIX }}-${{ inputs.arch }}-${{ inputs.compiler }}-${{ steps.toolchain.outputs.id }}-${{ inputs.profile }}-${{ steps.toolchain.outputs.series }}-${{ inputs.version }}-
             ${{ env.CACHE_PREFIX }}-${{ inputs.arch }}-${{ inputs.compiler }}-${{ steps.toolchain.outputs.id }}-${{ inputs.profile }}-${{ steps.toolchain.outputs.series }}-
             ${{ env.CACHE_PREFIX }}-${{ inputs.arch }}-${{ inputs.compiler }}-${{ steps.toolchain.outputs.id }}-${{ inputs.profile }}-
+      - name: Register build diagnostics
+        run: echo "::add-matcher::$GITHUB_WORKSPACE/.github/matchers/kernel.json"
       - name: Build Debian packages
         if: inputs.reuse == ''
         id: packages
@@ -114,7 +126,7 @@ jobs:
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: .kernel-cache/objects
-          key: ${{ steps.objects.outputs.cache-primary-key }}
+          key: ${{ env.CACHE_PREFIX }}-${{ inputs.arch }}-${{ inputs.compiler }}-${{ steps.toolchain.outputs.id }}-${{ inputs.profile }}-${{ steps.toolchain.outputs.series }}-${{ inputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Recover unchanged architecture from signed release
         if: inputs.reuse != ''
         env:
@@ -123,14 +135,37 @@ jobs:
         run: |
           [[ -z "$VARIANT_SUFFIX" ]]
           bash scripts/reuse-release.sh "$TAG" "$EXPECTED_ARCH" recovered
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      - id: raw_job
+        env: {CHECK_ID: '${{ fromJSON(toJSON(job)).check_run_id }}'}
+        run: |
+          [[ $CHECK_ID =~ ^[1-9][0-9]*$ ]]
+          echo "id=$CHECK_ID" >> "$GITHUB_OUTPUT"
+      - id: raw
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: raw-linux-${{ env.VERSION }}-${{ inputs.arch }}-${{ inputs.profile }}${{ env.VARIANT_SUFFIX }}
+          name: raw-linux-${{ env.VERSION }}-${{ inputs.arch }}-${{ inputs.profile }}${{ env.VARIANT_SUFFIX }}${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
           path: ${{ steps.packages.outputs.directory || 'recovered' }}
           compression-level: 0
           retention-days: 7
           if-no-files-found: error
-          overwrite: true
+          overwrite: false
+      - name: Finish resource sampling
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/xao-resources"
+          touch "$RUNNER_TEMP/xao-resources/stop"
+      - wait: resources
+      - name: Upload build resource chart and measurements
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: lab-report-resources-${{ inputs.arch }}-${{ inputs.profile }}${{ env.VARIANT_SUFFIX }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/xao-resources/resources.csv
+            ${{ runner.temp }}/xao-resources/resources.svg
+            ${{ runner.temp }}/xao-resources/report.json
+          if-no-files-found: warn
+          retention-days: 30
       - name: Preserve packaging diagnostics
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -157,28 +192,48 @@ jobs:
           repository: ${{ fromJSON(toJSON(job)).workflow_repository }}
           ref: ${{ fromJSON(toJSON(job)).workflow_sha }}
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: raw-linux-${{ env.VERSION }}-${{ inputs.arch }}-${{ inputs.profile }}${{ env.VARIANT_SUFFIX }}
-          path: bundle
-      - name: Install validation dependencies
-        env:
-          ARCH: ${{ inputs.arch }}
-          TEST_BOOT: ${{ inputs.boot_test }}
-        run: |
-          case "$ARCH" in amd64) qemu='qemu-system-x86' ;; arm64) qemu='qemu-system-arm' ;; esac
-          packages=(python3-jsonschema)
-          if [[ "$TEST_BOOT" == true ]]; then packages+=("$qemu" fakeroot cpio); fi
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends "${packages[@]}"
+      - parallel:
+          - name: Verify and unpack the compiler job's exact artifact
+            env:
+              GH_TOKEN: ${{ github.token }}
+              ARTIFACT_ID: ${{ needs.compile.outputs.raw_id }}
+              DIGEST: ${{ needs.compile.outputs.raw_digest }}
+            run: bash scripts/trusted-artifact.sh unzip "$ARTIFACT_ID" "sha256:${DIGEST#sha256:}" bundle
+          - name: Install validation dependencies
+            env:
+              ARCH: ${{ inputs.arch }}
+              TEST_BOOT: ${{ inputs.boot_test }}
+            run: |
+              case "$ARCH" in amd64) qemu='qemu-system-x86' ;; arm64) qemu='qemu-system-arm' ;; esac
+              packages=(python3-jsonschema)
+              if [[ "$TEST_BOOT" == true ]]; then packages+=("$qemu" fakeroot cpio); fi
+              sudo apt-get update && sudo apt-get install -y --no-install-recommends "${packages[@]}"
       - name: Verify packages, boot and install in both distributions
         run: bash scripts/validate-kernel.sh bundle
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      - id: validated
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: linux-${{ env.VERSION }}-${{ inputs.arch }}${{ inputs.profile != 'generic' && format('-{0}', inputs.profile) || '' }}${{ env.VARIANT_SUFFIX }}
           path: bundle/
           if-no-files-found: error
           compression-level: 0
           overwrite: true
+      - name: Bind the exact source, jobs and tested artifact identities
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMPILE_JOB: ${{ needs.compile.outputs.compile_job }}
+          VALIDATE_JOB: ${{ fromJSON(toJSON(job)).check_run_id }}
+          WORKFLOW_COMMIT: ${{ fromJSON(toJSON(job)).workflow_sha }}
+          RAW_ID: ${{ needs.compile.outputs.raw_id }}
+          RAW_DIGEST: ${{ needs.compile.outputs.raw_digest }}
+          VALIDATED_ID: ${{ steps.validated.outputs.artifact-id }}
+          VALIDATED_DIGEST: ${{ steps.validated.outputs.artifact-digest }}
+        run: python3 scripts/xao/provenance.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: provenance-${{ inputs.arch }}-${{ inputs.profile }}${{ env.VARIANT_SUFFIX }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build-provenance.json
+          retention-days: 90
       - name: Upload lightweight test evidence for Kernel Center
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

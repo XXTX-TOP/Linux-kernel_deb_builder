@@ -1,5 +1,6 @@
 name: Approved kernel build request
 
+cache-mode: read
 on:
   issues:
     types: [labeled]

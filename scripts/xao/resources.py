@@ -68,7 +68,7 @@ def chart(rows, dest):
             points = " ".join(f"{72 + t/duration*799:.1f},{y + 72 - v/largest*66:.1f}" for t, v in line)
             svg += [f'<polyline fill="none" stroke="{colors[i]}" stroke-width="1.3" points="{points}"/>',
                     f'<text fill="{colors[i]}" x="{360+i*155}" y="{y}">{key}</text>']
-    svg+= [f'<text x="72" y="573">0 s</text><text x="810" y="573">{duration:.0f} s</text></g></svg>']
+    svg += [f'<text x="72" y="573">0 s</text><text x="810" y="573">{duration:.0f} s</text></g></svg>']
     dest.write_text("\n".join(svg) + "\n")
 
 
@@ -113,6 +113,10 @@ def main():
                   tests=[dict(name="resource-sampling", status="PASS", seconds=seconds,
                               detail=f"{len(rows)} samples, {args.interval}s interval; resources.svg and resources.csv")],
                   sample_count=len(rows), peak={key:max((float(r[key]) for r in rows if r[key] != ""), default=None) for key in FIELDS[1:]})
+    count = min(len(rows), 120)
+    indexes = [i * (len(rows) - 1) // max(1, count - 1) for i in range(count)]
+    report["resource_series"] = {"fields": list(FIELDS), "samples": [
+        [float(rows[i][k]) if rows[i][k] != "" else None for k in FIELDS] for i in indexes]}
     (args.directory / "report.json").write_text(json.dumps(report, indent=2) + "\n")
 
 

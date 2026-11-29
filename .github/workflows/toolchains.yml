@@ -1,5 +1,6 @@
 name: Publish native kernel toolchains
 
+cache-mode: write
 on:
   workflow_dispatch:
   push:

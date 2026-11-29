@@ -1,6 +1,7 @@
 name: Lab build performance
 run-name: Lab ${{ inputs.stage }} · ${{ inputs.workload }} · ${{ inputs.architecture }} / ${{ inputs.profile }} / ${{ inputs.compiler }}
 
+cache-mode: none
 on:
   workflow_dispatch:
     inputs:

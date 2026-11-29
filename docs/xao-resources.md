@@ -1,0 +1,16 @@
+# 原生 Actions 并行、资源测量与缓存权限
+
+内核编译作业在同一台原生 Runner 上并行执行工具链准备和源码归档恢复。编译器身份计算依赖工具链，就绪后才开始恢复对象缓存。验证作业并行下载指定制品和安装 QEMU 依赖，两项完成后再检查软件包与实际启动。CI 中工作流安全审计、Python 检查、Actions 和 Shell 检查也分别记录日志。[GitHub 工作流语法](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepsparallel)
+
+编译开始时后台采样器每 5 秒采集主机 CPU 忙碌比例、内存使用量、工作区剩余容量、磁盘和网络吞吐、Linux CPU/内存/I/O 压力。样本为 Runner 整机观测，网络吞吐包含源码与制品传输。编译结束或出错时，工作流向本作业的采样器发送结束信号并等待文件落盘。每次尝试保留包含原始 CSV、SVG 曲线和 JSON 数据的独立附件，默认 30 天。resource-benchmark.yml 使用两个真实项目测试套件，在相互等待进入运行状态后才继续，时间戳记录实际重叠区间。[后台步骤与等待](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepsbackground)
+
+| 场景 | 缓存模式 | 执行方式 |
+| --- | --- | --- |
+| 默认分支的正式内核、工具链 | `write` | 原生构建额外核验编译器身份、源码签名及可信事件后保存对象 |
+| CI、外部 Issue 构建 | `read` | 可复用工作流受调用者的缓存权限约束 |
+| 独立冷缓存性能实验、签名及发布 | `none` | 实验中的进程本地缓存仍由该次实验控制 |
+| 默认分支缓存预热 | `write-only` | 服务端拒绝恢复旧缓存，预热保存前核验 kernel.org 签名 |
+
+仓库每周检查最新稳定版源码缓存。手动运行 `cache-prewarm.yml` 可指定准确版本，勾选 `objects` 会在两种原生架构分别编译和验证 Minimal 配置。若默认分支已有同一源码索引，则跳过重复下载。后续正常构建仍逐次核验上游签名。可信预热与待签软件包沿用不同的工作流权限。[GitHub 依赖缓存访问规则](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)
+
+`cache-maintenance.yml` 每周生成按 ref 汇总的数量、容量、最近访问时间与候选 ID。默认和定时执行均只读取。维护者手动选择 `apply` 后，工作流仅处理本项目命名前缀下、7 天未访问、关联 PR 已关闭且该提交无活动作业的 PR 合并引用缓存。操作前复读缓存记录和 PR 状态，执行后保存实际删除 ID。默认分支、发布引用及其他工具的缓存始终排除。

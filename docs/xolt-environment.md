@@ -16,3 +16,7 @@
 普通 Kbuild 样本沿用仓库原性能实验的 `init/main.o` 和 `kernel/time/`，每次先准备独立输出目录。中位数只代表所测样本。主机工具与目标编译器使用发行版签名软件仓库；两套基础镜像锁定到摘要，保存本次镜像 ID、工具包版本与 CPU 信息。T15 的编译器版本变化与原有 Lab 的不同 Linux 版本缓存复用试验可独立执行。
 
 `diagnostic` 分别运行 `perf stat` 和 `strace -f -c`。硬件计数器被虚拟机或平台内核限制时，报告保存拒绝原因。两项的跟踪耗时均不进入正式时间表。每个变体保留 `build.log`、原始统计和生成物摘要，汇总见工作流附件中的 `report.json`。
+
+## 已测数据
+
+2026-11-29 的 Linux 7.3.6 Minimal 实验在两种原生架构上都完成了 T09–T16，每种设置在同一台 Runner 重复三次。CSV 含每次观测和中位数，计量单位为秒。独立 perf 和 strace 两项分别通过，未计入 CSV。两架构的工作量与 CPU 实例见原始报告。[下载原始计时 CSV](benchmarks/xolt-environment-7.3.6-minimal.csv) · [GitHub Actions 原始观测记录](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46275854263)

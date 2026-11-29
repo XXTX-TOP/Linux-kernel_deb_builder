@@ -1,4 +1,5 @@
 name: Dispatch approved OpenWrt request
+cache-mode: read
 on:
   # Only the base branch supplies code. A current writer approves immutable input.
   issue_comment: # zizmor: ignore[dangerous-triggers]

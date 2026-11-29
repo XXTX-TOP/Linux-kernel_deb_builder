@@ -1,6 +1,7 @@
 name: Compare verified kernels in QEMU
 run-name: Compare verified kernels in QEMU ${{ inputs.xao_key && format('XAO-{0}', inputs.xao_key) || '' }}
 
+cache-mode: none
 on:
   workflow_dispatch:
     inputs:

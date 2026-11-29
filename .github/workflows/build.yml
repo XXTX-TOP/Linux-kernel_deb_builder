@@ -123,6 +123,7 @@ jobs:
           bash packaging/reserve-candidate.sh "$version" "$DEFAULT_BRANCH"
 
   kernel:
+    cache-mode: write
     permissions:
       actions: read
       contents: read
@@ -161,6 +162,7 @@ jobs:
       level: L3
 
   sign:
+    cache-mode: none
     needs: [kernel, release-tests, candidate]
     if: needs.candidate.outputs.reserved == 'true'
     runs-on: ubuntu-24.04
@@ -197,6 +199,7 @@ jobs:
           compression-level: 0
 
   apt:
+    cache-mode: none
     needs: [kernel, sign]
     timeout-minutes: 35
     strategy:
@@ -218,6 +221,7 @@ jobs:
         run: bash packaging/test-apt.sh assets "$VERSION-$GITHUB_RUN_NUMBER"
 
   publish:
+    cache-mode: none
     needs: [kernel, apt]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
