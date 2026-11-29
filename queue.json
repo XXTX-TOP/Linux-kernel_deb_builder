@@ -165,6 +165,7 @@
       "workflow": "toolchain-retest.yml"
     },
     "a59e7bbf501eac532fc121b72bb1": {
+      "attempted_at": "2026-11-29T18:40:00.479067+00:00",
       "created_at": "2026-11-29T15:50:56.428194+00:00",
       "duplicate_count": 1,
       "event": "artifact-expiring",
@@ -177,7 +178,7 @@
       "recipe": "9da4e523308babe7a584b645cc37abb2b18e7966037b9da5eaec171d84596ad7",
       "request_run": "46280529879",
       "slots": 1,
-      "status": "queued",
+      "status": "dispatching",
       "workflow": "actions-inventory.yml"
     },
     "e4f9d772b5d2f0ca7a57c627588e": {
