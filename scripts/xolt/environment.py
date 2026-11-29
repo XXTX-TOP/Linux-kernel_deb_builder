@@ -78,9 +78,14 @@ def cell(args, suite, variant, rep, temp, jobs):
             volume = subprocess.check_output(["docker", "volume", "create"], text=True).strip()
             cmd += ["-v", f"{volume}:/work"]
         elif variant == "tmpfs":
-            cmd += ["--tmpfs", "/work:rw,nosuid,nodev,mode=1777,size=1024m"]
-    if suite == "diagnostic" and variant == "strace":
-        cmd += ["--cap-add", "SYS_PTRACE"]
+            cmd += ["--tmpfs", "/work:rw,exec,nosuid,nodev,mode=1777,size=1024m"]
+    if suite == "diagnostic":
+        if variant == "strace":
+            cmd += ["--cap-add", "SYS_PTRACE"]
+        else:
+            # Only the counter collector needs this capability. The measured
+            # builds and the tracing comparison continue as the unprivileged UID.
+            cmd += ["--user", "0:0", "--cap-add", "PERFMON"]
     cmd += [args.image, "python3", "/repo/scripts/xolt/environment-cell.py", suite, variant]
     try:
         with (dest / "build.log").open("w") as log:

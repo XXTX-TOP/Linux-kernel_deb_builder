@@ -116,8 +116,10 @@ def main():
         if ".BTF" not in output(["readelf", "-SW", str(obj / "init/main.o")]):
             raise ValueError("Pahole did not produce a BTF section")
     if case == "T13":
+        link_start = time.monotonic()
         run([linker, "-r", "-o", str(obj / "linked.o"), str(obj / "init/main.o"),
              str(obj / "kernel/time/time.o")])
+        extra["link_seconds"] = time.monotonic() - link_start
         extra["linked_sha256"] = sha(obj / "linked.o")
     sample = obj / "init/main.o"
     extra["object_sha256"] = sha(sample)
