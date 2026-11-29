@@ -1,0 +1,48 @@
+name: Run kernel diagnostics and coverage
+on:
+  workflow_dispatch:
+    inputs:
+      version: {description: 'Exact upstream stable release, empty for latest', type: string}
+      suite: {type: choice, default: all, options: [all, kasan-ubsan, kcsan-lockdep, kcov, gcov, static]}
+permissions: {contents: read}
+jobs:
+  examine:
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        suite: ${{ fromJSON(inputs.suite == 'all' && '["kasan-ubsan","kcsan-lockdep","gcov","kcov","static"]' || format('["{0}"]', inputs.suite)) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      SUITE: ${{ matrix.suite }}
+      EXACT: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - name: Verify upstream diagnostic source
+        run: |
+          args=(stable)
+          if [[ -n $EXACT ]]; then args=(exact --version "$EXACT"); fi
+          entry=$(python3 get-newest-version.py "${args[@]}")
+          IFS=$'\t' read -r version source <<< "$entry"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          mkdir -p lab-source/linux lab-output
+          bash scripts/verified-source.sh "$version" "$source" "$PWD/lab-source"
+          cp lab-source/upstream.fingerprint lab-output/
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential flex bison bc libelf-dev libssl-dev libsqlite3-dev libxml2-dev libglib2.0-dev qemu-system-x86 sparse lcov
+      - id: check
+        run: |
+          date +%s > lab-output/start
+          bash scripts/diagnostics/run.sh "$SUITE"
+      - if: always()
+        env: {RESULT: '${{ steps.check.outcome }}'}
+        run: |
+          export ELAPSED=0
+          if [[ -f lab-output/start ]]; then ELAPSED=$(( $(date +%s) - $(<lab-output/start) )); fi
+          python3 scripts/diagnostics/report.py "$SUITE" "$RESULT"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: {name: 'lab-report-kernel-diagnostics-${{ matrix.suite }}', path: lab-output/, retention-days: 30}
