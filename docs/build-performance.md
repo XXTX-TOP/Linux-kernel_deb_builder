@@ -18,3 +18,24 @@
 每一组输出 `lab-report-build-<arch>-<profile>-<compiler>-<cache>` 工件，其中 `report.json` 含运行器、编译器、时间、设置、逐次测量与建议，压缩日志可独立下载。实验只在同台运行器、同一负载内产生建议，至少两轮都胜过第二名且中位耗时差达到 5% 才报告候选。从未触及最小容量的缓存测量会保留读数并跳过容量建议。最终确认在正式入口支持的建议中选取观测用时改善最大的单项，支持并行数、ccache 开关或容量以及 DEB 压缩档。实验产物与测量设置不自动发布或覆盖生产参数。
 
 正式构建记录中，`compile_seconds` 对应 `headers all`，`package_seconds` 对应后续的 `bindeb-pkg`，`compression` 记录所选配置及软件包成员核验过的算法。缺少 `package_seconds` 的历史构建曾把 `bindeb-pkg` 整体计入 `compile_seconds`，比较跨修订数据时应采用相同口径。`ccache.json` 和 `build-info.json` 的精简缓存统计均来自该次构建的私有统计日志。
+
+## Linux 7.3.6 双架构实验
+
+2026 年 11 月 29 日，GitHub 原生 amd64 和 arm64 运行器各分配 4 个逻辑 CPU，使用 GCC 13.3.0、ccache 4.9.1 和 dpkg-deb 1.22.6。每项设置在同一运行器按相反顺序各测两次。表中时间为两次观测的中位数，单位为秒。124 次逐项观测包含运行器 CPU 型号、镜像版本、命中率、实际字节数、每轮日志名和 Actions 工件的 SHA-256。[原始测量 CSV](benchmarks/7.3.6-minimal-gcc.csv)
+
+| Minimal 编译目标 | amd64 | arm64 |
+| --- | ---: | ---: |
+| 2 / 4 / 5 / 6 / 8 个并行任务 | 4.647 / 3.648 / 3.696 / 3.684 / 3.735 | 5.644 / 3.308 / 3.285 / 3.299 / 3.321 |
+| 关闭 ccache | 3.197 | 3.464 |
+| 空 ccache，命中率 0% | 4.439 | 5.035 |
+| 已预热 ccache，命中率 100% | 0.687 | 0.706 |
+
+编译目标为 `init/main.o` 和 `kernel/time/`。在这组目标上，4 个任务显著快于 2 个任务，两种架构在 4 至 8 之间的差异均未满足实验的推荐阈值。相同输入重复编译时，预热缓存缩短了用时；首次填充空缓存需要额外时间。[双架构初测](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46221445227) · [并行数原始日志](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46222281443) · [冷热缓存原始日志](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46221882855)
+
+| Minimal 镜像 DEB 重新打包 | amd64 时间 / 字节 | arm64 时间 / 字节 |
+| --- | ---: | ---: |
+| XZ | 2.641 / 6,631,416 | 1.999 / 4,714,496 |
+| Zstandard | 0.065 / 6,888,478 | 0.056 / 4,851,730 |
+| Gzip | 0.215 / 6,913,652 | 0.153 / 4,871,226 |
+
+此轮先生成实际内核镜像包，再对同一份解包目录使用 6 级压缩、单线程重新打包。Zstandard 比 XZ 分别多占 257,062 和 137,234 字节，两个架构上打包耗时最短。选择通用内核参数时还需比较完整编译、打包及验证的总时间。[三种压缩格式、等级与线程原始日志](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46222728810) · [Generic 完整构建对照](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46230307157)
