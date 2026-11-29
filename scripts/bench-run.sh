@@ -15,9 +15,9 @@ if cmp -s "$baseline/kernel" "$candidate/kernel"; then
 fi
 mkdir "$out"
 cd "$out"
-opts=()
-if [[ ${5:-} == release-revisions ]]; then opts+=(--release-revisions); fi
-python3 "$scripts/bench-input.py" pair "${opts[@]}" "$baseline/input.json" "$candidate/input.json" > provenance.md
+pair_args=(pair)
+if [[ ${5:-} == release-revisions ]]; then pair_args+=(--release-revisions); fi
+python3 "$scripts/bench-input.py" "${pair_args[@]}" "$baseline/input.json" "$candidate/input.json" > provenance.md
 mkdir -p root/dev
 cc -O2 -static -Wall -Wextra -Werror "$scripts/bench-init.c" -o root/init
 (cd root && fakeroot sh -ec '
