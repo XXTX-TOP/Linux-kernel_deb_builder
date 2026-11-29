@@ -176,7 +176,7 @@ def source_build(opts, work, packages, overlay_path, cache):
               'CONFIG_TARGET_' + opts.target.replace('/', '_') + '=y',
               'CONFIG_TARGET_' + opts.target.replace('/', '_') + '_DEVICE_' + opts.device + '=y',
               'CONFIG_DEVEL=y', 'CONFIG_CCACHE=y', 'CONFIG_LUCI_LANG_zh_Hans=y'] + [f'CONFIG_PACKAGE_{name}=y' for name in packages]
-    config += ['CONFIG_VERSIONOPT=y', 'CONFIG_VERSION_FILENAMES=y',
+    config += ['CONFIG_IMAGEOPT=y', 'CONFIG_VERSIONOPT=y', 'CONFIG_VERSION_FILENAMES=y',
                f'CONFIG_VERSION_NUMBER="{opts.version}"', 'CONFIG_JSON_OVERVIEW_IMAGE_INFO=y']
     if opts.target in ('x86/64', 'armsr/armv8'):
         config += ['CONFIG_TARGET_ROOTFS_EXT4FS=y', 'CONFIG_TARGET_IMAGES_GZIP=y', 'CONFIG_GRUB_EFI_IMAGES=y']
