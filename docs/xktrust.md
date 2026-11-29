@@ -25,3 +25,16 @@ done
 **Attest native toolchain package inventories** 接收一次已成功的正式构建运行、原生架构和编译器。标准渠道核对构建、OCI 索引和原生测量作业，下载并校验原生镜像摘要工件。XOLT 渠道复用正式资格审查，要求完整编译、引导、安装和发布证明通过。两种渠道均以实际单架构 manifest digest 拉取镜像，用固定 SHA-256 的 Syft 分析镜像文件系统，再把两份物料清单签给该 digest。镜像索引和单架构 manifest 的 digest 可各自独立验证。正式发布中的引导/兼容性日志及固件网络/升级测试，另用 release-audit/v1 证词记录本次匿名下载复核。
 
 **Discover missing release attestations** 每天检查当前 DEB、多格式、固件目标和 APK/IPK 渠道。对于已有双格式证明的发布，只匿名下载小型 SHA256SUMS，以生产工作流身份分别复验证词。缺失的证明每轮最多补四条，并跳过正在运行的同标签审计。这也覆盖使用 GITHUB_TOKEN 发布且没有收到 GitHub release 事件的情况。
+
+## 可复验记录
+
+| 对象 | 已核对内容 | GitHub Actions |
+| --- | --- | --- |
+| Linux 7.3.6 r1093 | 25 个公开附件、7 个可安装 DEB。双格式证明绑定签名清单与每个包 | [DEB 审计](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46278906903) |
+| Linux 7.3.6 多格式 | 17 个公开附件，含 4 个 RPM、2 个 Pacman 包、2 个内核归档 | [RPM/Pacman/TAR 审计](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46278907022) |
+| OpenWrt 25.12.6 | x86 签名清单列出 9 个固件，软件物料清单共 212 个组件；ARM 列出 7 个固件，共 210 个组件 | [x86 固件](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46279457874) · [ARM 固件](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46278906954) |
+| OpenWrt 发布源 | 验证 25.12.6 的两个 APK、24.10.8 的两个 IPK 并签发双格式证明 | [APK](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46279457109) · [IPK](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46278907934) |
+| GHCR 标准工具链 | GCC amd64 的 SPDX 包条目数为 255，Clang arm64 为 273。Syft 对两个实际镜像输出 SPDX 2.3 和 CycloneDX 1.7 | [GCC amd64](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46279214466) · [Clang arm64](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46280849197) |
+| 依赖与静态检查 | GitHub 成功处理两份 SARIF 并保留对应类别的结果，依赖图比较完成 | [依赖复查与 SARIF](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46278907131) |
+
+签名前使用官方、固定 SHA-256 的 JSON Schema 校验两个文件。外部引用通过已固定的同版 SPDX 许可证、JSF 及密码学定义在本地解析。[SPDX 2.3 Schema](https://github.com/spdx/spdx-spec/tree/v2.3/schemas) · [CycloneDX 1.6 Schema](https://github.com/CycloneDX/specification/tree/1.6/schema) · [CycloneDX 1.7 Schema](https://github.com/CycloneDX/specification/tree/1.7/schema)

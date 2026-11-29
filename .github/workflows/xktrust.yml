@@ -38,8 +38,9 @@ jobs:
           TAG: ${{ inputs.tag || github.event.release.tag_name }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends rpm libarchive-tools
+          sudo apt-get install -y --no-install-recommends rpm libarchive-tools python3-jsonschema python3-referencing
           python3 scripts/trust/release.py "$GITHUB_REPOSITORY" "$TAG" "$RUNNER_TEMP/xktrust" --catalog "$RUNNER_TEMP/release-catalog.json"
+          /usr/bin/python3 scripts/trust/validate.py "$RUNNER_TEMP/xktrust/reports/release.spdx.json" "$RUNNER_TEMP/xktrust/reports/release.cdx.json"
           jq '{release, github_assets, signers, inventory_components}' "$RUNNER_TEMP/xktrust/reports/release-audit.json" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

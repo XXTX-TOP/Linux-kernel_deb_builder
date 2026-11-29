@@ -54,6 +54,9 @@ jobs:
           (cd "$RUNNER_TEMP" && echo 'ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b  syft.tgz' | sha256sum -c - && tar xzf syft.tgz syft)
           mkdir reports
           "$RUNNER_TEMP/syft" scan "docker:$IMAGE@$DIGEST" -o spdx-json=reports/image.spdx.json -o cyclonedx-json=reports/image.cdx.json
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-jsonschema python3-referencing
+          /usr/bin/python3 scripts/trust/validate.py reports/image.spdx.json reports/image.cdx.json
           jq -e '.spdxVersion=="SPDX-2.3" and (.packages|length>0)' reports/image.spdx.json
           jq -e '.bomFormat=="CycloneDX" and (.components|length>0)' reports/image.cdx.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
