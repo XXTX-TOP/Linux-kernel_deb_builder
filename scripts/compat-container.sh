@@ -42,6 +42,7 @@ static void __exit fixture_exit(void) {}
 module_init(fixture_init);
 module_exit(fixture_exit);
 MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("XXTX external module compatibility check");
 C
 toolchain=()
 if grep -Fxq 'CONFIG_CC_IS_CLANG=y' "/boot/config-$release"; then
@@ -58,6 +59,8 @@ fi
 printf 'External module make options: %s\n' "${toolchain[*]:-distribution defaults}"
 make -C "/lib/modules/$release/build" "${toolchain[@]}" M="$PWD" modules
 vermagic=$(modinfo -F vermagic ./compat_fixture.ko)
+printf 'Module vermagic from distribution kmod: <%s>, expected release <%s>\n' "$vermagic" "$release"
+if [[ ${vermagic%% *} != "$release" ]]; then readelf -p .modinfo ./compat_fixture.ko; fi
 [[ "${vermagic%% *}" == "$release" ]]
 
 if [[ ${CHECK_DKMS:-false} == true ]]; then
