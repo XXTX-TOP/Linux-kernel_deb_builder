@@ -50,7 +50,7 @@ jobs:
           sha256sum -c SHA256SUMS
           [[ $INPUT_RUN =~ ^[1-9][0-9]*$ && $(jq -r .run_id upgrade.json) == "$INPUT_RUN" ]]
           tag="openwrt-v$(jq -er .version upgrade.json)-r$INPUT_RUN"
-          title="OpenWrt $(jq -er '[.version,.target,.device,.edition]|join(\" · \")' upgrade.json)"
+          title="OpenWrt $(jq -er '[.version,.target,.device,.edition]|join(" · ")' upgrade.json)"
           url=$(jq -er .evidence upgrade.json)
           if gh release view "$tag" --json isDraft --jq .isDraft > "$RUNNER_TEMP/prior"; then
             [[ $(<"$RUNNER_TEMP/prior") == true ]] || { echo "Immutable release already published"; exit 0; }

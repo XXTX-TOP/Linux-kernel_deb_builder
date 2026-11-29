@@ -39,3 +39,24 @@ class LocalSerialProtocol(unittest.TestCase):
             command = ": '" + ("chunked; $quoted " * 65) + "'; printf '\\033[1;94mfeature unavailable\\033[0m'; exit 77"
             self.assertEqual(console.run(path, command, 3), (77, 'feature unavailable'))
             worker.join()
+
+
+    def test_reboot_ignores_first_session_and_bootloader(self):
+        import runpy
+        import sys
+        from unittest.mock import patch
+
+        root = Path(__file__).resolve().parents[1] / 'openwrt'
+        with patch.object(sys, 'path', [str(root), *sys.path]):
+            ready = runpy.run_path(str(root / 'upgrade-lab.py'))['userspace_ready']
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / 'serial'
+            marker = b'Please press Enter to activate this console.'
+            log.write_bytes(marker)
+            offset = log.stat().st_size
+            with log.open('ab') as stream:
+                stream.write(b'GNU GRUB 2.12')
+            self.assertFalse(ready(log, offset))
+            with log.open('ab') as stream:
+                stream.write(marker)
+            self.assertTrue(ready(log, offset))

@@ -2,6 +2,7 @@
 import argparse
 import gzip
 import json
+import re
 import runpy
 import secrets
 import shutil
@@ -15,15 +16,27 @@ from build import ROOT, asset, digest, metadata, run
 serial = runpy.run_path(str(ROOT/'network-console.py'))['run']
 
 
-def ready(sock, process, previous=None):
+def userspace_ready(log, offset):
+    if not log.exists():
+        return False
+    with log.open('rb') as stream:
+        stream.seek(offset)
+        return b'Please press Enter to activate this console' in stream.read()
+
+
+def ready(sock, process, log, offset=0, previous=None):
     deadline = time.monotonic()+240
     while time.monotonic() < deadline:
         if process.poll() is not None:
             raise RuntimeError('QEMU stopped before OpenWrt became ready')
+        # Any serial input can interrupt GRUB or UEFI and prevent automatic boot.
+        if not userspace_ready(log, offset):
+            time.sleep(1)
+            continue
         try:
             rc, text = serial(sock, 'test -s /etc/openwrt_release && cat /proc/sys/kernel/random/boot_id', 5)
             val=text.strip()
-            if rc == 0 and len(val)==36 and val != previous:
+            if rc == 0 and re.fullmatch(r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}', val) and val != previous:
                 return val
         except (OSError, RuntimeError, TimeoutError):
             pass
@@ -64,7 +77,8 @@ def verify(firmware, report):
         started=time.monotonic()
         with subprocess.Popen(cmd) as vm:
             try:
-                first=ready(sock,vm)
+                log = report / 'upgrade-console.log'
+                first=ready(sock,vm,log)
                 witness = None
                 if 'diagnostics' in manifest['features']:
                     original_status, _ = serial(sock, 'command -v iperf3')
@@ -78,9 +92,10 @@ def verify(firmware, report):
                 status, evidence=serial(sock,setup,120)
                 (report/'upgrade-preflight.log').write_text(evidence)
                 if status: raise RuntimeError('Guest sysupgrade test or backup failed')
+                offset = log.stat().st_size
                 status,_=serial(sock,"(sleep 3; sysupgrade /tmp/trial.img.gz) </dev/null >/dev/console 2>&1 &",12)
                 if status: raise RuntimeError('Guest refused to start sysupgrade')
-                second=ready(sock,vm,first)
+                second=ready(sock,vm,log,offset,first)
                 status, evidence=serial(sock,". /etc/openwrt_release; printf '%s %s %s %s' \"$DISTRIB_RELEASE\" \"$DISTRIB_TARGET\" \"$(uname -r)\" \"$(cat /etc/xxtx-upgrade-trial)\"")
                 if status or evidence.strip()!=f"{version} {arch} {manifest['kernel']['version']} {stamp}":
                     raise RuntimeError(f'Upgraded guest identity or retained configuration mismatch: {evidence}')
