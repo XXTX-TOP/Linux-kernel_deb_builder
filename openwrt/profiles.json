@@ -14,7 +14,7 @@
     "offload": ["kmod-nft-offload"],
     "sqm": ["luci-app-sqm", "kmod-sched-cake"],
     "multiwan": ["luci-app-mwan3"],
-    "routing": ["frr", "frr-zebra"],
+    "routing": ["frr", "frr-zebra", "frr-bgpd"],
     "snmp": ["snmpd"],
     "wireguard": ["luci-proto-wireguard", "wireguard-tools"],
     "openvpn": ["openvpn-openssl"],
