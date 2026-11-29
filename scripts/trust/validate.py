@@ -6,8 +6,7 @@ import json
 from pathlib import Path
 from urllib.request import urlopen
 
-from jsonschema import Draft7Validator
-from referencing import Registry, Resource
+from jsonschema import Draft7Validator, RefResolver
 
 SPDX = "https://raw.githubusercontent.com/spdx/spdx-spec/v2.3/schemas/"
 CDX = "https://raw.githubusercontent.com/CycloneDX/specification/{version}/schema/"
@@ -35,6 +34,17 @@ def verified_schema(base, name, digest):
     return json.loads(raw)
 
 
+def validate_offline(schema, value, store):
+    def unknown_reference(uri):
+        raise ValueError(f"Unregistered schema reference: {uri}")
+
+    # Ubuntu 24.04 ships jsonschema 4.10, whose offline resolver API is RefResolver.
+    resolver = RefResolver.from_schema(
+        schema, store=store, handlers={"http": unknown_reference, "https": unknown_reference}
+    )
+    Draft7Validator(schema, resolver=resolver).validate(value)
+
+
 def validate(spdx, cyclonedx):
     sp = json.loads(spdx.read_text())
     cd = json.loads(cyclonedx.read_text())
@@ -44,15 +54,13 @@ def validate(spdx, cyclonedx):
     schema = verified_schema(
         SPDX, "spdx-schema.json", "239208b7ac287b3cf5d9a9af23f9d69863971102a5e1587a27a398b43490b89b"
     )
-    Draft7Validator(schema, registry=Registry()).validate(sp)
+    validate_offline(schema, sp, {})
     schemas = {
         n: verified_schema(CDX.format(version=version), n, expected)
         for n, expected in VERSIONS[version].items()
     }
-    registry = Registry().with_resources(
-        ("http://cyclonedx.org/schema/" + n, Resource.from_contents(s)) for n, s in schemas.items()
-    )
-    Draft7Validator(schemas[f"bom-{version}.schema.json"], registry=registry).validate(cd)
+    store = {"http://cyclonedx.org/schema/" + name: spec for name, spec in schemas.items()}
+    validate_offline(schemas[f"bom-{version}.schema.json"], cd, store)
     print(f"Validated {spdx.name} (SPDX 2.3) and {cyclonedx.name} (CycloneDX {version})")
 
 

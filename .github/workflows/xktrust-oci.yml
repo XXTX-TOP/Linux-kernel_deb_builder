@@ -55,7 +55,7 @@ jobs:
           mkdir reports
           "$RUNNER_TEMP/syft" scan "docker:$IMAGE@$DIGEST" -o spdx-json=reports/image.spdx.json -o cyclonedx-json=reports/image.cdx.json
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends python3-jsonschema python3-referencing
+          sudo apt-get install -y --no-install-recommends python3-jsonschema
           /usr/bin/python3 scripts/trust/validate.py reports/image.spdx.json reports/image.cdx.json
           jq -e '.spdxVersion=="SPDX-2.3" and (.packages|length>0)' reports/image.spdx.json
           jq -e '.bomFormat=="CycloneDX" and (.components|length>0)' reports/image.cdx.json
