@@ -33,7 +33,8 @@ case "$(jq -er .format "$feed/feed.json")" in
         client /usr/bin/apk info -e luci-app-xxtx-upgrade xxtx-platform
         ;;
     ipk)
-        key=$(client /usr/bin/usign -F -p /dev/stdin < "$feed/xxtx-feed.pub")
+        sudo cp "$feed/xxtx-feed.pub" "$root/tmp/xxtx-feed.pub"
+        key=$(client /usr/bin/usign -F -p /tmp/xxtx-feed.pub)
         [[ $key =~ ^[0-9a-f]{16}$ ]]
         sudo cp "$feed/xxtx-feed.pub" "$root/etc/opkg/keys/$key"
         printf 'src/gz xxtx %s\n' "$remote" | sudo tee -a "$root/etc/opkg/customfeeds.conf" >/dev/null
