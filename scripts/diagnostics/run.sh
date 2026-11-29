@@ -19,7 +19,8 @@ if [[ $mode == static ]]; then
     git -C "$RUNNER_TEMP/smatch" checkout -q --detach FETCH_HEAD
     [[ $(git -C "$RUNNER_TEMP/smatch" rev-parse HEAD) == "$pinned" ]]
     make -C "$RUNNER_TEMP/smatch" -j4
-    for tool in sparse "$RUNNER_TEMP/smatch/smatch"; do
+    for tool in "$RUNNER_TEMP/smatch/sparse" "$RUNNER_TEMP/smatch/smatch"; do
+        [[ $(scripts/checker-valid.sh "$tool") == 1 ]]
         make ARCH=x86_64 O="$tree" C=2 CHECK="$tool" lib/string_helpers.o 2>&1 | tee "$out/${tool##*/}.log"
         grep -E 'CHECK[[:space:]]+lib/string_helpers.c' "$out/${tool##*/}.log"
     done
