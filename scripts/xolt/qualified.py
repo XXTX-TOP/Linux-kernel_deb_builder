@@ -23,6 +23,11 @@ def identity(info, repository, commit, arch, component):
     return image
 
 
+def signing_run(verified, expected):
+    return any(record.get('verificationResult', {}).get('statement', {}).get('predicate', {})
+               .get('runDetails', {}).get('metadata', {}).get('invocationId') == expected for record in verified)
+
+
 def get(*args):
     return json.loads(subprocess.check_output(['gh','api',*args]))
 
@@ -43,6 +48,9 @@ def qualify(repository, run, dest, arch, component):
     if not re.fullmatch(r'[a-f0-9]{40}', sha):
         raise ValueError('Invalid source SHA')
     subprocess.run(['git','merge-base','--is-ancestor',sha,'HEAD'], check=True)
+    jobs = get(f"{api}/actions/runs/{run}/attempts/{meta['run_attempt']}/jobs?per_page=100")['jobs']
+    if not any(j['name'] == 'promote' and j['conclusion'] == 'success' for j in jobs):
+        raise ValueError('No successful promotion in this workflow attempt')
     pages = get('--paginate','--slurp',f'{api}/actions/runs/{run}/artifacts?per_page=100')
     artifacts = [a for page in pages for a in page['artifacts'] if a['name']==f'lab-report-xolt-source-{component}-{arch}'
                  and not a['expired'] and a['workflow_run']['id']==run and a['workflow_run']['head_sha']==sha
@@ -53,10 +61,17 @@ def qualify(repository, run, dest, arch, component):
     subprocess.run(['bash','scripts/trusted-artifact.sh','unzip',str(a['id']),a['digest'],dest],check=True)
     info = json.loads((dest/'report.json').read_text())
     image = identity(info, repository, sha, arch, component)
+    source_sha = info.get('source_commit', sha)
+    if not isinstance(source_sha, str) or not re.fullmatch('[a-f0-9]{40}', source_sha):
+        raise ValueError('Invalid source build commit')
+    subprocess.run(['git', 'merge-base', '--is-ancestor', source_sha, sha], check=True)
     with (dest/'attestation.json').open('w') as evidence:
         subprocess.run(['gh','attestation','verify','oci://'+image,'--repo',repository,'--signer-workflow',repository+'/'+WORKFLOW,
                         '--source-ref','refs/heads/'+branch,'--source-digest',sha,'--deny-self-hosted-runners','--format','json'],
                        stdout=evidence,check=True)
+    expected = f"{meta['html_url']}/attempts/{meta['run_attempt']}"
+    if not signing_run(json.loads((dest/'attestation.json').read_text()), expected):
+        raise ValueError('Verified OCI attestation belongs to a different workflow run or attempt')
     return image
 
 

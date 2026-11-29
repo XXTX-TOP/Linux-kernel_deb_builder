@@ -34,7 +34,10 @@ jobs:
             [[ $run =~ ^[1-9][0-9]*$ ]]
             python3 scripts/xolt/qualified.py "$GITHUB_REPOSITORY" "$run" "results/source-$run" "$ARCH" "$COMPONENT"
             image=$(jq -er .image "results/source-$run/report.json")
+            source_commit=$(jq -er '.source_commit // .commit' "results/source-$run/report.json")
             docker pull "$image"
+            [[ $(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}') == "$source_commit" ]]
+            [[ $(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.source"}}') == "https://github.com/$GITHUB_REPOSITORY" ]]
             [[ $(docker image inspect "$image" --format '{{.Architecture}}') == "$ARCH" ]]
           done
           [[ $(jq -r .image "results/source-$FIRST/report.json") != "$(jq -r .image "results/source-$SECOND/report.json")" ]]

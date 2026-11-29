@@ -4,8 +4,11 @@ set -euo pipefail
 version=$1 source=$2 work=$3
 policy=$(cd "$(dirname "$0")/.." && pwd)/src/kernel_builder/upstream.py
 kind=$(python3 "$policy" source-kind "$version" "$source")
-export GNUPGHOME="$work/upstream-keys"
-mkdir -m 700 "$GNUPGHOME"
+# GnuPG opens UNIX sockets even in no-autostart mode. A checkout path can exceed
+# Linux's sockaddr_un length before the agent socket suffix is appended.
+GNUPGHOME=$(mktemp -d /tmp/xxtx-kernel-keys.XXXXXXXX)
+export GNUPGHOME
+trap 'rm -rf -- "$GNUPGHOME"' EXIT
 download() { curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 --connect-timeout 20 "$1" -o "$2"; }
 
 signature_error() {

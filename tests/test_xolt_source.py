@@ -36,6 +36,15 @@ class SourceToolchainTests(unittest.TestCase):
             else:
                 self.assertRegex(item['signer'], r'^[A-F0-9]{40}$')
 
+    def test_signed_oci_subject_must_be_attested_by_this_exact_run_attempt(self):
+        signing_run = runpy.run_path(str(ROOT / 'scripts/xolt/qualified.py'))['signing_run']
+        expected = 'https://github.com/test/repo/actions/runs/12/attempts/1'
+        statement = dict(predicate=dict(runDetails=dict(metadata=dict(invocationId=expected))))
+        verified = [dict(verificationResult=dict(statement=statement))]
+        self.assertTrue(signing_run(verified, expected))
+        self.assertFalse(signing_run(verified, expected[:-1] + '2'))
+        self.assertFalse(signing_run([{}], expected))
+
     def test_candidate_recovery_rejects_unrelated_digest_commit_and_config(self):
         identity = runpy.run_path(str(ROOT / 'scripts/xolt/source-recover.py'))['identity']
         repo, sha = 'owner/repo', 'a' * 40
