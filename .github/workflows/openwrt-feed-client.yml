@@ -24,6 +24,7 @@ jobs:
           cd feed
           for attempt in {1..36}; do
             if curl -fsSL --max-time 12 "$base/SHA256SUMS.sig" -o SHA256SUMS.sig; then break; fi
+            echo "Waiting for the signed Pages snapshot ($attempt/36)"
             sleep 15
           done
           gpg --batch --dearmor -o "$RUNNER_TEMP/project.gpg" ../keys/release.asc
