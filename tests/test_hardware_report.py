@@ -50,7 +50,7 @@ class HardwareReportTests(unittest.TestCase):
     @unittest.skipUnless(platform.system() == 'Linux', 'requires a running Linux kernel')
     def test_observe_actual_linux_without_hardware_attestation(self):
         report = HW['collect'](Path('/'), platform.machine(), platform.release(), HW['detect_systemd'](), False)
-        self.assertEqual(report['kernel_release'], platform.release())
+        self.assertEqual(report['kernel_release'], HW['description'](platform.release()))
         self.assertNotEqual(report['environment'], 'physical_self_reported')
         self.assertTrue(report['boot']['running_kernel_observed'])
         self.assertIsInstance(report['cpu']['online'], int)

@@ -86,9 +86,9 @@ def collect(root, machine, release, virtualization, attest, expected=None):
     drivers = {}
     for bus in BUSES:
         bound = set()
-        for driver in (root / 'sys/bus' / bus / 'devices').glob('*/driver'):
+        for device in (root / 'sys/bus' / bus / 'devices').glob('*'):
             try:
-                name = driver.readlink().name
+                name = (device / 'driver').readlink().name
             except OSError:
                 continue
             if re.fullmatch(r'[a-zA-Z0-9_.-]{1,80}', name) and description(name):
