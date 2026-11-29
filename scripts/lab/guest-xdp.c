@@ -9,4 +9,4 @@ int pass_packet(struct xdp_md *context)
 }
 
 __attribute__((section("license"), used))
-char license[] = "GPL";
+char lab_program_license[] = "GPL";
