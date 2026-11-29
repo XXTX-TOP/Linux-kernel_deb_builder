@@ -53,3 +53,13 @@ bash scripts/compat-test.sh /path/to/kernel-build-bundle
 正式发布成功后，**Verify public APT delivery** 在原生 amd64 和 arm64 运行器上测试公开的固定版本地址和 `releases/latest/download/` 滚动地址。每个地址分别在全新的 Debian 13 和 Ubuntu 24.04 容器运行一次。也可手动指定已公开的 `kernel-vVERSION-rREVISION` 标签对历史版本复测，滚动地址仍按当前公开的 latest 独立验证。手动运行且尚无首个公开发行时，摘要会记录这一状态并跳过安装。
 
 测试匿名获取签名清单、`InRelease` 和架构构建记录，使用仓库公钥验证。APT 配置 `signed-by` 后从真实 HTTPS 地址更新索引，并从该源下载指定版本的元包、镜像、头文件及 `xkernel`。四个 DEB 均逐个核对经签名清单的 SHA-256，再运行同一套依赖求解、安装及卸载检查。测试结果由相应工作流的各架构、各地址作业保留。[公开 APT 验证工作流](../.github/workflows/verify-public.yml)
+
+### APT 滚动源跨修订下载
+
+若两次 apt 操作之间正好发布了新修订，GitHub 的 `latest/download` 会转向新的资产集合。下载中心还提供 APT 原生镜像列表。优先项用于索引和软件包，较早的已验签发布仅作为 DEB 下载后备。使用客户端已验证的同一项目公钥，在 sources.list 中配置以下来源。
+
+```text
+deb [signed-by=/etc/apt/keyrings/xxtx-linux-kernel.gpg] mirror+https://xxtx-top.github.io/Linux-kernel_deb_builder/apt/mirrors.txt ./
+```
+
+清单随 Pages 更新，最多列出最近十个经导出器验签的版本。历史固定发布地址仍可直接安装。[原生镜像列表格式](https://manpages.debian.org/trixie/apt/apt-transport-mirror.1.en.html)

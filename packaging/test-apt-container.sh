@@ -11,12 +11,18 @@ headers=linux-headers-$release
 request="$meta:$arch=$version"
 
 if [[ "$source_uri" != file:/srv/xxtx ]]; then
-    [[ "$source_uri" =~ ^https://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+/releases/(latest/download|download/kernel-v[0-9.]+-r[0-9]+)$ ]]
+    if [[ $source_uri == mirror+https://* ]]; then
+        [[ $source_uri =~ ^mirror\+https://[a-z0-9-]+\.github\.io/[a-zA-Z0-9_.-]+/apt/mirrors\.txt$ ]]
+    else
+        [[ "$source_uri" =~ ^https://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+/releases/(latest/download|download/kernel-v[0-9.]+-r[0-9]+)$ ]]
+    fi
     # The slim base image can lack a CA store. Bootstrap it from the distribution's signed archive.
     apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=3 update
     apt-get -y --no-install-recommends install ca-certificates
 fi
-printf 'deb [arch=%s signed-by=/etc/apt/keyrings/xxtx.gpg] %s/ ./\n' "$arch" "$source_uri" \
+apt_uri="${source_uri%/}/"
+if [[ $source_uri == mirror+https://* ]]; then apt_uri=$source_uri; fi
+printf 'deb [arch=%s signed-by=/etc/apt/keyrings/xxtx.gpg] %s ./\n' "$arch" "$apt_uri" \
     > /etc/apt/sources.list.d/xxtx.list
 apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=3 update
 # Ensure a real initramfs generator is available when the image postinst runs.

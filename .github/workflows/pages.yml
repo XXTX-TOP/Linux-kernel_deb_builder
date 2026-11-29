@@ -8,6 +8,7 @@ on:
       - web/**
       - scripts/formats/public-index.py
       - openwrt/public-index.py
+      - scripts/apt_mirrors.py
       - scripts/center-data.py
       - scripts/center_records.py
       - scripts/lab_records.py

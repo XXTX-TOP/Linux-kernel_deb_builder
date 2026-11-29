@@ -1,0 +1,24 @@
+name: Verify signed APT mirror delivery
+on:
+  workflow_dispatch:
+permissions: {contents: read}
+jobs:
+  client:
+    strategy:
+      fail-fast: false
+      matrix: {arch: [amd64, arm64]}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - name: Install and remove via the live APT mirror list on Debian and Ubuntu
+        run: |
+          owner=${GITHUB_REPOSITORY%%/*}
+          site="https://${owner,,}.github.io/${GITHUB_REPOSITORY#*/}"
+          curl -fsS --retry 3 "$site/apt/mirrors.txt" -o "$RUNNER_TEMP/mirrors.txt"
+          IFS=$'\t' read -r base priority < "$RUNNER_TEMP/mirrors.txt"
+          tag=${base%/}
+          tag=${tag##*/}
+          [[ $priority == 'priority:1' && $base == "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/" ]]
+          bash packaging/test-apt-public.sh "$GITHUB_REPOSITORY" "$tag" mirror

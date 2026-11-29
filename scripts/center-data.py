@@ -14,6 +14,7 @@ from urllib.error import HTTPError
 from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener, urlopen
 
+from apt_mirrors import mirror_list
 from lab_records import WORKFLOWS as LAB_WORKFLOWS, historical_rows, report_rows
 
 from center_records import (
@@ -308,6 +309,8 @@ def main():
 
     if args.output.parts[-2:] == ("api", "v1"):
         site = args.output.resolve().parent.parent
+        (site / "apt").mkdir(exist_ok=True)
+        (site / "apt/mirrors.txt").write_text(mirror_list(args.repository, result["releases"]))
         subprocess.run([sys.executable, ROOT / "scripts/formats/public-index.py", args.repository, site], cwd=ROOT, check=True)
         subprocess.run([sys.executable, ROOT / "openwrt/public-index.py", args.repository,
                         site / "api/v1/openwrt-releases.json"], cwd=ROOT, check=True)
