@@ -11,6 +11,6 @@
 
 每个任务将实际下载的 ISO 与仓库锁定的发布者摘要对照，并额外记录本次文件的 SHA256。openKylin 官网公开的 MD5 用于核对传输完整性。openKylin 还会核对从独立 Runner 多次下载比对的固定 SHA256，该摘要的来源记录在仓库的 distro-observed.sha256。
 
-QEMU 通过 OVMF 加载临时 UKI 中的内核，挂载原始只读 ISO，使用发行版自己的 initramfs 和 Live 根文件系统。诊断脚本与厂商 initramfs 的主体合并为单一压缩流，保留前部 CPU 微码。脚本在 Live 系统进入 systemd 后向串口输出 `/etc/os-release`、`uname -r`、根文件系统类型及活动用户会话。项目内核模式会从已验证 DEB 中带入启动所需的匹配模块，并核对运行内核的完整发行标识。
+QEMU 通过 OVMF 加载临时 UKI 中的内核，挂载原始只读 ISO，使用发行版自己的 initramfs 和 Live 根文件系统。诊断脚本与厂商 initramfs 的主体合并为单一压缩流，保留前部 CPU 微码。脚本在 Live 系统进入 systemd 后向串口输出 `/etc/os-release`、`uname -r`、根文件系统类型及活动用户会话。项目内核模式会从已验证 DEB 中带入启动所需的匹配模块，切换根目录后再提供该内核完整的运行时模块目录，供 udev 与桌面加载；同时核对运行内核的完整发行标识。
 
-通过启动测试需要串口中的发行版 ID、主版本、从客体确认的 EFI 运行标记和完整结束标记一致。图形用户会话另行依据 loginctl 判断；只有登录界面时会保留为 greeter 记录。已安装系统启动、不可变系统更新与快照回滚、物理硬件各自单列为此次 Live 实验未覆盖。报告与串口日志在该次运行的 `lab-report-distro-vm-*` 产物中。
+通过启动测试需要串口中的发行版 ID、主版本、从客体确认的 EFI 运行标记和完整结束标记一致。图形用户会话另行依据 loginctl 判断；只有登录界面时会保留为 greeter 记录。deepin 最多等待 180 秒，未出现桌面会一并保存 LightDM 与 logind 诊断。已安装系统启动、不可变系统更新与快照回滚、物理硬件各自单列为此次 Live 实验未覆盖。报告与串口日志在该次运行的 `lab-report-distro-vm-*` 产物中。

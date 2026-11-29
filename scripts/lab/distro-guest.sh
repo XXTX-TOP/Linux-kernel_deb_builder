@@ -14,7 +14,8 @@ cat /etc/os-release
 findmnt / /boot /usr || true
 # The Live display manager may be absent or stalled; keep this optional
 # measurement bounded even if logind's D-Bus calls block under emulation.
-timeout 45 sh -c '
+case "$id" in deepin) desktop_wait=180;; *) desktop_wait=45;; esac
+timeout "$desktop_wait" sh -c '
     while :; do
         for item in $(timeout 2 loginctl list-sessions --no-legend 2>/dev/null | awk "{print \$1}"); do
             values=$(timeout 2 loginctl show-session "$item" -p Active -p Type -p Class 2>/dev/null) || continue
@@ -22,7 +23,8 @@ timeout 45 sh -c '
             type=$(printf "%s\n" "$values" | sed -n "s/^Type=//p")
             case "$type" in x11|wayland) ;; *) continue;; esac
             if printf "%s\n" "$values" | grep -Fxq Class=user; then
-                printf "\nXXTX_DESKTOP %s user\n" "$type"; exit
+                printf "\nXXTX_DESKTOP %s user\n" "$type"
+                touch /run/xxtx-desktop-observed; exit
             fi
             if printf "%s\n" "$values" | grep -Fxq Class=greeter; then
                 printf "\nXXTX_GREETER %s\n" "$type"
@@ -30,6 +32,13 @@ timeout 45 sh -c '
         done
         sleep 2
     done' || true
-printf 'XXTX_LIVE_END %s\n' "$(uname -r)"
+if [ ! -e /run/xxtx-desktop-observed ]; then
+    echo XXTX_DISPLAY_DIAGNOSTIC
+    timeout 5 systemctl show display-manager.service -p ActiveState -p SubState -p Result || true
+    timeout 5 loginctl list-sessions --no-legend || true
+    timeout 5 journalctl -b --no-pager -n 18 -u lightdm.service || true
+    if [ -r /var/log/lightdm/lightdm.log ]; then tail -18 /var/log/lightdm/lightdm.log; fi
+fi
+printf '\nXXTX_LIVE_END %s\n' "$(uname -r)"
 sync
 systemctl --no-block poweroff

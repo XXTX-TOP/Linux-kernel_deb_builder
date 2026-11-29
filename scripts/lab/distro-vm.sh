@@ -50,6 +50,11 @@ case "$1" in prereqs) exit 0;; esac
 base=${rootmnt:-/root}
 test -d "$base/etc" || exit 1
 mkdir -p "$base/etc/xxtx-lab" "$base/etc/systemd/system/multi-user.target.wants"
+if test -s /xxtx/runtime-modules.tar.gz; then
+    release=$(cat /xxtx/project-release)
+    mkdir -p "$base/lib/modules/$release"
+    gzip -dc /xxtx/runtime-modules.tar.gz | tar -xf - -C "$base/lib/modules/$release" || exit 1
+fi
 cp /xxtx/observe "$base/etc/xxtx-lab/observe"
 chmod 755 "$base/etc/xxtx-lab/observe"
 cat > "$base/etc/systemd/system/xxtx-live-probe.service" <<'UNIT'
@@ -86,6 +91,10 @@ if [[ $mode == project ]]; then
             install -Dm644 "$path" "$destination/${path#"$srcroot/"}"
         done <<< "$modules"
     done
+    # After pivot_root, udev and the desktop need the complete matching module
+    # tree. The smaller set above is only for locating the live filesystem.
+    tar -C "$srcroot" --exclude=./build --exclude=./source -cf - . | gzip -1n > extra/xxtx/runtime-modules.tar.gz
+    printf '%s\n' "$release" > extra/xxtx/project-release
     cp "pkg/boot/vmlinuz-$release" selected-kernel
 else
     xorriso -osirrox on -indev media.iso -extract "$kernel" selected-kernel
