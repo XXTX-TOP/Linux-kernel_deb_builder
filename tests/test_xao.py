@@ -15,8 +15,15 @@ class SchedulerTests(unittest.TestCase):
                 self.assertIsNone(scheduler.task('kernel-upstream-updated', {}, {}))
             with patch.object(scheduler.subprocess, 'check_output', return_value='{"include":[{"arch":"arm64"}]}'):
                 _, inputs, priority, slots, version = scheduler.task('kernel-upstream-updated', {}, {})
-        self.assertEqual((inputs['version'], priority, slots, version), ('7.3.6', 1, 2, '7.3.6'))
+        self.assertEqual((inputs['version'], priority, slots, version), ('7.3.6', 1, 4, '7.3.6'))
         self.assertTrue(inputs['publish'])
+
+    def test_reservations_do_not_count_a_running_scheduled_job_twice(self):
+        listing = dict(total_count=1, workflow_runs=[dict(id=2)])
+        jobs = dict(total_count=2, jobs=[dict(status='in_progress'),dict(status='in_progress')])
+        with patch.object(scheduler, 'repo', side_effect=[listing, jobs]):
+            free = scheduler.capacity([dict(run_id=2, slots=3), dict(slots=1)])
+        self.assertEqual(free, 10)
 
     def test_retention_is_independent_of_unrelated_new_compilers(self):
         self.assertEqual(scheduler.recipe_paths('actions-inventory.yml'), ['.github/workflows/actions-inventory.yml'])
