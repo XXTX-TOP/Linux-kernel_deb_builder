@@ -1,0 +1,50 @@
+name: Validate proposed kernel patches
+on:
+  pull_request:
+    paths: ['patch.d/*.patch']
+  workflow_dispatch:
+    inputs:
+      fixture: {description: Exercise a documented test fixture, type: boolean, default: false}
+      version: {description: Stable source version, type: string}
+permissions: {contents: read, pull-requests: read}
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          persist-credentials: false
+      - id: stage
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          FIXTURE: ${{ inputs.fixture }}
+        run: |
+          args=()
+          if [[ -n $PR ]]; then args+=(--pr "$PR"); elif [[ $FIXTURE == true ]]; then args+=(--fixture); fi
+          python3 scripts/xao/patch-inputs.py "$GITHUB_REPOSITORY" patches "${args[@]}"
+          if compgen -G 'patches/*.patch' >/dev/null; then echo 'patches=true' >> "$GITHUB_OUTPUT"; fi
+      - if: steps.stage.outputs.patches == 'true'
+        env: {VERSION: '${{ inputs.version }}'}
+        run: |
+          args=(stable)
+          if [[ -n $VERSION ]]; then args=(exact --version "$VERSION"); fi
+          IFS=$'\t' read -r version source <<< "$(python3 get-newest-version.py "${args[@]}")"
+          mkdir -p "$RUNNER_TEMP/tree/linux" patch-report
+          bash scripts/verified-source.sh "$version" "$source" "$RUNNER_TEMP/tree"
+          cp "$RUNNER_TEMP/tree/upstream-source.json" patch-report/
+          sha256sum patches/*.patch > patch-report/input-sha256.txt
+      - if: steps.stage.outputs.patches == 'true'
+        name: Check, apply and compile in an offline native build environment
+        run: |
+          docker run --rm --network none --cap-drop ALL --security-opt=no-new-privileges --read-only \
+            --user "$(id -u):$(id -g)" --pids-limit=512 --memory=5g --cpus=3 --tmpfs /tmp:exec,size=256m \
+            -v "$RUNNER_TEMP/tree/linux:/source" -v "$PWD/patches:/inputs:ro" -w /source \
+            ghcr.io/xxtx-top/linux-kernel_deb_builder-toolchain-cross@sha256:7fcd779b0dff19e7e74108ac733b2d0acba2cda0618d7e313b3a6d6604733fb0 \
+            bash -euc 'for p in /inputs/*.patch; do scripts/checkpatch.pl --no-tree --no-signoff --show-types "$p"; git apply --check --whitespace=error-all "$p"; git apply "$p"; done
+              make defconfig && make -j3 init/main.o && test -s init/main.o && sha256sum init/main.o' > patch-report/build.log 2>&1
+      - if: always() && steps.stage.outputs.patches == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: {name: 'patch-validation-${{ github.run_id }}-${{ github.run_attempt }}', path: patch-report/, retention-days: 14}

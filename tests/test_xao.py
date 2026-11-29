@@ -88,3 +88,17 @@ class PerformanceBracket(unittest.TestCase):
         result=module['bracket'](tags,lambda tag: tag in tags[2:])
         self.assertEqual((result['last_below'],result['first_above']),tuple(tags[1:3]))
         self.assertEqual(module['bracket'](tags,lambda _:False)['outcome'],'no-threshold-crossing')
+
+
+class PatchInputs(unittest.TestCase):
+    def test_traversal_and_duplicate_names_rejected(self):
+        import runpy
+        import tempfile
+        write=runpy.run_path(str(Path(__file__).resolve().parents[1]/'scripts/xao/patch-inputs.py'))['write']
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            write(root,'patch.d/demo.patch',b'diff')
+            with self.assertRaises(ValueError):
+                write(root,'patch.d/demo.patch',b'more')
+            with self.assertRaises(ValueError):
+                write(root,'patch.d/../other.patch',b'diff')

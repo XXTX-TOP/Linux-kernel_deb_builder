@@ -1,0 +1,10 @@
+diff --git a/Documentation/admin-guide/xxtx-ci-example.rst b/Documentation/admin-guide/xxtx-ci-example.rst
+new file mode 100644
+--- /dev/null
++++ b/Documentation/admin-guide/xxtx-ci-example.rst
+@@ -0,0 +1,5 @@
++====================
++Kernel CI test patch
++====================
++
++This temporary document exercises patch application in the XXTX build lab.
