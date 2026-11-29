@@ -3,7 +3,7 @@ import json
 import math
 
 STATUS = {"PASS", "FAIL", "SKIP", "ERROR"}
-WORKFLOWS = {"resource-benchmark.yml", "xolt-pair.yml", "xolt-compare.yml", "xolt-source.yml", "xolt-environment.yml", "ecosystems.yml", "immortalwrt.yml", "formats-public.yml", "boot-images.yml", "openwrt-build.yml", "build-benchmark.yml", "kernel-selftest.yml", "kernel-kunit.yml", "kernel-reproducibility.yml",
+WORKFLOWS = {"resource-benchmark.yml", "cache-prewarm.yml", "xolt-pair.yml", "xolt-compare.yml", "xolt-source.yml", "xolt-environment.yml", "ecosystems.yml", "immortalwrt.yml", "formats-public.yml", "boot-images.yml", "openwrt-build.yml", "build-benchmark.yml", "kernel-selftest.yml", "kernel-kunit.yml", "kernel-reproducibility.yml",
              "kernel-stress.yml", "kernel-security.yml", "fault-injection.yml", "distribution-packages.yml", "vendor-kernel.yml", "cross-kernel.yml", "formats.yml", "distro-vm.yml", "grub-trial.yml", "reproducibility.yml", "toolchains.yml"}
 
 
@@ -15,6 +15,34 @@ def short(value, limit=500):
     if isinstance(value, (list, dict)):
         value = json.dumps(value, ensure_ascii=False, sort_keys=True)
     return str(value if value is not None else "")[:limit]
+
+
+RESOURCE_FIELDS = ("seconds", "cpu_pct", "memory_gib", "free_disk_gib", "disk_read_mib_s",
+                   "disk_write_mib_s", "net_rx_mib_s", "net_tx_mib_s", "cpu_psi_pct",
+                   "memory_psi_pct", "io_psi_pct")
+
+
+def resource_series(value, peak=None):
+    """Accept only bounded elapsed-time series from the native sampler for public charts."""
+    if not isinstance(value, dict) or value.get("fields") != list(RESOURCE_FIELDS):
+        return None
+    rows = value.get("samples")
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 120:
+        return None
+    previous = -1
+    for row in rows:
+        if not isinstance(row, list) or len(row) != len(RESOURCE_FIELDS):
+            return None
+        if any(cell is not None and duration(cell) is None for cell in row):
+            return None
+        if row[0] is None or row[0] < previous:
+            return None
+        previous = row[0]
+    result = {"fields": list(RESOURCE_FIELDS), "samples": rows}
+    if isinstance(peak, dict) and all(k in peak and (peak[k] is None or duration(peak[k]) is not None)
+                                      for k in RESOURCE_FIELDS[1:]):
+        result["peak"] = {k: peak[k] for k in RESOURCE_FIELDS[1:]}
+    return result
 
 
 def report_rows(files, run, artifact):
@@ -32,6 +60,7 @@ def report_rows(files, run, artifact):
                   baseline=short(report.get("baseline", report.get("baseline_version"))),
                   environment=short(report.get("environment"), 1200), run_id=run["id"], url=run["url"],
                   artifact_url=artifact["url"], sha=run["sha"], started_at=run["started_at"])
+    series = resource_series(report.get("resource_series"), report.get("peak")) if report["suite"] == "resources" else None
     rows = []
     for item in records:
         if not isinstance(item, dict) or item.get("status") not in STATUS:
@@ -43,6 +72,8 @@ def report_rows(files, run, artifact):
                          seconds=duration(item.get("seconds", item.get("elapsed_seconds"))),
                          detail=short(item.get("detail") or item.get("evidence") or item.get("reason")),
                          repeat=short(item.get("repeat")), regression=item.get("regression") is True))
+        if series is not None and title == "resource-sampling":
+            rows[-1]["resource_series"] = series
     return rows
 
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed,ref,watch} from 'vue'
+import ResourceChart from '../components/ResourceChart.vue'
 import {ArrowUpRight,ChevronLeft,ChevronRight} from '@lucide/vue'
 import {assetUrl,center,repoUrl,t} from '../state'
 const suite=ref(''), state=ref(''), arch=ref(''), page=ref(0)
@@ -29,7 +30,7 @@ watch(pages,n=>{page.value=Math.min(n-1,page.value)})
     <article v-for="(r,i) in selected.slice(page*25,(page+1)*25)" :key="page*25+i" class="lab-entry">
       <div><span class="lab-status" :data-outcome="r.status">{{r.status}}</span> <strong>{{r.name}}</strong></div>
       <p>{{[r.suite,r.arch,r.baseline ? r.baseline+' → '+r.version:r.version,r.profile,r.compiler,r.seconds!=null?r.seconds+' s':''].filter(Boolean).join(' · ')}}</p>
-      <details><summary>{{t('环境与证据','Environment and evidence')}}</summary><p v-if="r.environment">{{r.environment}}</p><p v-if="r.detail">{{r.detail}}</p><p v-if="r.sha">{{r.sha}}</p>
+      <details><summary>{{t('环境与证据','Environment and evidence')}}</summary><p v-if="r.environment">{{r.environment}}</p><p v-if="r.detail">{{r.detail}}</p><ResourceChart v-if="r.resource_series" :series="r.resource_series"/><p v-if="r.sha">{{r.sha}}</p>
         <a :href="assetUrl(r.url)">{{t('来源记录','Source record')}} ↗</a> <a v-if="r.artifact_url" :href="assetUrl(r.artifact_url)">{{t('报告与日志','Report and logs')}} ↗</a></details>
     </article>
     <div v-if="pages>1" class="lab-pages"><button :disabled="page===0" :aria-label="t('上一页','Previous page')" @click="page--"><ChevronLeft :size="16"/></button><span>{{page+1}} / {{pages}}</span><button :disabled="page+1>=pages" :aria-label="t('下一页','Next page')" @click="page++"><ChevronRight :size="16"/></button></div>

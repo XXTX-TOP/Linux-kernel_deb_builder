@@ -68,6 +68,9 @@ def chart(rows, dest):
             points = " ".join(f"{72 + t/duration*799:.1f},{y + 72 - v/largest*66:.1f}" for t, v in line)
             svg += [f'<polyline fill="none" stroke="{colors[i]}" stroke-width="1.3" points="{points}"/>',
                     f'<text fill="{colors[i]}" x="{360+i*155}" y="{y}">{key}</text>']
+            if len(line) == 1:
+                x, y_point = points.split(",")
+                svg.append(f'<circle cx="{x}" cy="{y_point}" r="2.5" fill="{colors[i]}"/>')
     svg += [f'<text x="72" y="573">0 s</text><text x="810" y="573">{duration:.0f} s</text></g></svg>']
     dest.write_text("\n".join(svg) + "\n")
 

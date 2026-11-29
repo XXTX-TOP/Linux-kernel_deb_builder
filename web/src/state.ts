@@ -19,7 +19,8 @@ export interface Config {id:string;name:string;arch:string;profile:string;versio
 export interface Compatibility {version:string;arch:string;profile:string;distribution:string;status:string;source_kind:string;url:string}
 export interface Benchmark {arch:string;run_id:number;url:string;metrics:{name:string;baseline_ms:number;candidate_ms:number;change_pct:number}[];baseline:string;candidate:string}
 export interface Security {id:string;title:string;status:string;url:string;date:string;description:string}
-export interface LabRecord {suite:string;name:string;arch:string;profile:string;version:string;status:'PASS'|'FAIL'|'ERROR'|'SKIP';url:string;artifact_url?:string;run_id?:number;sha?:string;environment?:string;baseline?:string;compiler?:string;seconds?:number|null;repeat?:string;regression?:boolean;detail?:string}
+export interface ResourceSeries {fields:string[];samples:(number|null)[][];peak?:Record<string,number|null>}
+export interface LabRecord {resource_series?:ResourceSeries;suite:string;name:string;arch:string;profile:string;version:string;status:'PASS'|'FAIL'|'ERROR'|'SKIP';url:string;artifact_url?:string;run_id?:number;sha?:string;environment?:string;baseline?:string;compiler?:string;seconds?:number|null;repeat?:string;regression?:boolean;detail?:string}
 export interface ActionsAnalytics {
   runs:number;completed:number;success:number;runner_seconds:number;generated_at:string;window_start:string;source:string
   average_first_runner_wait_seconds:number|null;average_execution_seconds:number|null;wait_samples:number;duration_samples:number

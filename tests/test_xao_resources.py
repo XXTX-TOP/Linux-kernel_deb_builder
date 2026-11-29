@@ -22,6 +22,16 @@ class ResourceTests(unittest.TestCase):
         self.assertEqual((row["cpu_pct"], row["net_rx_mib_s"], row["memory_psi_pct"], row["io_psi_pct"]),
                          (80, 2, "", 50))
 
+    def test_public_chart_rejects_unsorted_or_unbounded_data(self):
+        lab = runpy.run_path(str(SCRIPTS.parent / "lab_records.py"))
+        fields = list(lab["RESOURCE_FIELDS"])
+        row = [1.0] * len(fields)
+        series = {"fields": fields, "samples": [row]}
+        self.assertEqual(lab["resource_series"](series), series)
+        self.assertIsNone(lab["resource_series"](dict(series, samples=[row] * 121)))
+        self.assertIsNone(lab["resource_series"](dict(series, samples=[row, [0.0] * len(fields)])))
+        self.assertIsNone(lab["resource_series"](dict(series, samples=[[float("nan")] * len(fields)])))
+
     def test_only_owned_stale_pr_caches_are_eligible(self):
         now = datetime(2026, 11, 29, tzinfo=timezone.utc)
         row = dict(key="obj-v2-abc", ref="refs/pull/42/merge", last_accessed_at="2026-11-01T00:00:00Z")
