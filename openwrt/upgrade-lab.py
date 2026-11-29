@@ -13,6 +13,7 @@ from pathlib import Path
 
 from build import ROOT, asset, digest, metadata, run
 from full_abi import versions
+from upgrade_diagnostics import collect as collect_failure
 
 serial = runpy.run_path(str(ROOT/'network-console.py'))['run']
 
@@ -89,7 +90,8 @@ def verify(firmware, report):
         run('truncate','-s',str((media/'upgrade.img.gz').stat().st_size*2+16*1024**2),payload)
         run('mkfs.ext4','-q','-d',media,payload)
         sock=path/'serial.sock'
-        cmd=[qemu,*flags,'-smp','2','-m','768','-display','none','-monitor','none','-nic','none',
+        qmp=path/'qmp.sock'
+        cmd=[qemu,*flags,'-smp','2','-m','768','-display','none','-monitor','none','-qmp',f'unix:{qmp},server=on,wait=off','-nic','none',
              '-chardev',f'socket,id=s,path={sock},server=on,wait=off,logfile={report / "upgrade-console.log"}',
              '-serial','chardev:s','-drive',f'file={path / "guest.raw"},format=raw,if=virtio',
              '-drive',f'file={payload},format=raw,if=virtio,readonly=on']
@@ -133,6 +135,9 @@ def verify(firmware, report):
                 return dict(name='sysupgrade with retained configuration',status='PASS',seconds=round(time.monotonic()-started,2),
                     detail=dict(target=arch,original='official same-release image',candidate=candidates[0]['sha256'],
                                 before=first,after=second,version=version,retained=True,feature_witness=witness,kernel_packages=kernel_packages))
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+                collect_failure(report, qmp, path/'guest.raw', arch, path)
+                raise
             finally:
                 vm.terminate()
                 try: vm.wait(timeout=8)
