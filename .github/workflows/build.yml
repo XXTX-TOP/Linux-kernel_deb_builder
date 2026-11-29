@@ -137,7 +137,7 @@ jobs:
       packages: read
     needs: [quality, candidate]
     if: >-
-      !cancelled() && needs.quality.result == 'success' && needs.candidate.outputs.superseded != 'true'
+      !cancelled() && needs.quality.result == 'success' && needs.candidate.result != 'failure' && needs.candidate.outputs.superseded != 'true'
     uses: ./.github/workflows/kernel.yml
     with:
       channel: ${{ needs.candidate.outputs.version && 'exact' || inputs.channel || 'stable' }}
@@ -173,6 +173,9 @@ jobs:
     needs: [kernel, release-tests, candidate]
     if: needs.candidate.outputs.reserved == 'true'
     runs-on: ubuntu-24.04
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      digest: ${{ steps.upload.outputs.artifact-digest }}
     timeout-minutes: 25
     environment: kernel-release
     permissions:
@@ -197,12 +200,12 @@ jobs:
           RELEASE_SIGNING_SUBKEY: ${{ secrets.RELEASE_SIGNING_SUBKEY }}
           RELEASE_SIGNING_PASSPHRASE: ${{ secrets.RELEASE_SIGNING_PASSPHRASE }}
         run: bash packaging/sign-release.sh assets keys/release.asc
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: signed-release
+          name: signed-release${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
           path: assets/
           if-no-files-found: error
-          overwrite: true
           compression-level: 0
 
   apt:
@@ -220,16 +223,18 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: signed-release
-          path: assets
+      - name: Verify and extract the exact signed release archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNED_ID: ${{ needs.sign.outputs.artifact_id }}
+          SIGNED_DIGEST: ${{ needs.sign.outputs.digest }}
+        run: bash scripts/trusted-artifact.sh unzip "$SIGNED_ID" "sha256:${SIGNED_DIGEST#sha256:}" assets
       - name: Install from signed APT repository
         run: bash packaging/test-apt.sh assets "$VERSION-$GITHUB_RUN_NUMBER"
 
   publish:
     cache-mode: none
-    needs: [kernel, apt]
+    needs: [kernel, sign, apt]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     concurrency:
@@ -246,10 +251,12 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: signed-release
-          path: assets
+      - name: Verify and extract the exact signed release archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNED_ID: ${{ needs.sign.outputs.artifact_id }}
+          SIGNED_DIGEST: ${{ needs.sign.outputs.digest }}
+        run: bash scripts/trusted-artifact.sh unzip "$SIGNED_ID" "sha256:${SIGNED_DIGEST#sha256:}" assets
       - name: Verify signed delivery against the project key
         run: |
           keyring="$RUNNER_TEMP/release.gpg"
