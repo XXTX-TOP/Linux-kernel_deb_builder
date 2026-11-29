@@ -20,18 +20,26 @@ done
 
 export DEBIAN_FRONTEND=noninteractive
 if [[ ${VENDOR_TARGET:-} == openkylin-* ]]; then
-    case "$VENDOR_TARGET" in openkylin-2) suite=nile ;; openkylin-3) suite=huanghe ;; *) exit 2 ;; esac
-    # The immutable rootfs includes a development mirror that changes during
-    # publication. Use the vendor release archive with the image's trusted keys.
+    case "$VENDOR_TARGET" in
+      openkylin-2) pockets=(nile nile-security nile-updates nile-proposed nile.bedrock nile.bedrock-proposed); components='main cross pty' ;;
+      openkylin-3) pockets=(huanghe huanghe-proposed); components=main ;;
+      *) exit 2 ;;
+    esac
+    # Use all pockets selected for this generation of the vendor OCI image.
     vendor_list=$(mktemp --suffix=.list)
     chmod 644 "$vendor_list"
-    for pocket in "$suite" "$suite-updates" "$suite-security"; do
-        printf 'deb https://archive.openkylin.top/openkylin %s main cross pty\n' "$pocket" >> "$vendor_list"
-    done
     export APT_CONFIG=/tmp/xxtx-vendor-apt.conf
     printf 'Dir::Etc::sourcelist "%s";\nDir::Etc::sourceparts "-";\nAcquire::https::CAInfo "/vendor-ca.crt";\nAcquire::Retries "3";\nAPT::Update::Error-Mode "any";\n' "$vendor_list" > "$APT_CONFIG"
+    available=false
+    for mirror in https://archive.build.openkylin.top/openkylin https://mirrors.dotsrc.org/openkylin https://mirrors.aliyun.com/openkylin; do
+        : > "$vendor_list"
+        for pocket in "${pockets[@]}"; do printf 'deb %s %s %s\n' "$mirror" "$pocket" "$components" >> "$vendor_list"; done
+        if apt-get update -qq && apt-get -s install build-essential initramfs-tools dkms >/dev/null; then available=true; break; fi
+    done
+    [[ $available == true ]]
+else
+    apt-get update -qq
 fi
-apt-get update -qq
 apt-get install -y --no-install-recommends build-essential busybox initramfs-tools kmod \
     libelf-dev libssl-dev libxxhash0 zstd
 apt-get install -y --no-install-recommends "${images[0]}" "${headers[0]}"
