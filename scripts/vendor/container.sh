@@ -92,7 +92,15 @@ signed=("$work"/lists/*_InRelease)
 (( ${#signed[@]} == ${#suites[@]} ))
 for metadata in "${signed[@]}"; do
     grep -Fxq "Origin: $origin" "$metadata"
-    gpgv "${verification_keys[@]}" --status-fd 1 "$metadata" >> "$out/archive-signers.log"
+    # Older vendor images can lack a newer co-signer during a key rotation. Like
+    # APT, require a valid signature from an image-trusted key on this exact file.
+    if ! gpgv "${verification_keys[@]}" --status-fd 1 "$metadata" > "$work/signature"; then
+        grep -q '^\[GNUPG:\] NO_PUBKEY ' "$work/signature"
+        ! grep -Eq '^\[GNUPG:\] (BADSIG|EXPSIG|EXPKEYSIG|REVKEYSIG|FAILURE|NODATA|ERROR) ' "$work/signature" || exit 1
+        awk '$2=="ERRSIG" && $8!=9 {exit 1}' "$work/signature"
+    fi
+    grep -q '^\[GNUPG:\] VALIDSIG ' "$work/signature"
+    cat "$work/signature" >> "$out/archive-signers.log"
     cp "$metadata" "$out/releases/"
 done
 cd "$work/bin"
@@ -129,11 +137,45 @@ fi
 cd "$work/source"
 args=(--only-source --download-only)
 if [[ "$operation" == inspect ]]; then args+=(--dsc-only); fi
-apt-get source "${args[@]}" "$src=$rev"
+if ! apt-get source "${args[@]}" "$src=$rev"; then
+    [[ $target == openkylin-* ]] || exit 1
+    # Some vendor mirrors publish signed Sources listings without the source files.
+    # Fetch the same bytes from the official build service, using the indexed digests.
+    while IFS=$'\t' read -r file hash; do
+        if [[ "$operation" == inspect && $file != *.dsc ]]; then continue; fi
+        rm -f -- "$file"
+        /usr/lib/apt/apt-helper download-file \
+            "https://build.openkylin.top/openkylin/+archive/primary/+sourcefiles/$src/$rev/$file" "$file" "SHA256:$hash"
+    done < <(jq -r '.source_files|to_entries[]|[.key,.value.sha256]|@tsv' "$record")
+fi
 python3 /project/scripts/vendor/records.py verify "$record" "$operation" "$PWD"
 dsc=(*.dsc); [[ ${#dsc[@]} == 1 ]]; cp "${dsc[0]}" "$out/"
 if [[ "$operation" == inspect ]]; then exit 0; fi
-apt-get build-dep --arch-only --only-source -y "$src=$rev"
+if [[ $target == openkylin-* ]]; then
+    # These signed archives and their exact suites are recorded in the original
+    # native build logs of 7.0.0-4.0ok1 and 6.6.0-27.0ok3, respectively.
+    official=https://archive.build.openkylin.top/OTHER/Internal-mirror
+    if [[ $target == openkylin-3 ]]; then
+        suites=(huanghe); buildroots=("$official/repack7/baseok0")
+    else
+        suites=(nile); buildroots=("$official/repack6/baseok0")
+        if [[ $arch == amd64 ]]; then buildroots+=("$official/amd64-stage0"); fi
+    fi
+    builder_key=09FFC10EA273DD29A986B1108B313CEAFF592D96
+    for uri in "${buildroots[@]}"; do
+        printf 'deb [signed-by=%s,%s] %s %s main\n' "$keylist" "$builder_key" "$uri" "${suites[0]}" >> "$work/vendor.list"
+    done
+    apt-get update
+    cp "$work/vendor.list" "$out/build-sources.list"
+    for metadata in "$work"/lists/*Internal-mirror*_InRelease; do
+        grep -Fxq 'Origin: apt-archive' "$metadata"
+        gpgv "${verification_keys[@]}" --status-fd 1 "$metadata" > "$work/build-signature"
+        grep -Fq "[GNUPG:] VALIDSIG $builder_key " "$work/build-signature"
+        cat "$work/build-signature" >> "$out/archive-signers.log"
+        cp "$metadata" "$out/releases/"
+    done
+fi
+apt-get build-dep --arch-only --only-source -y "$src=$rev" 2>&1 | tee "$out/build-dependencies.log"
 apt-get install -y --no-install-recommends build-essential fakeroot dpkg-dev
 useradd -m vendorbuilder
 chown vendorbuilder "$work/source"

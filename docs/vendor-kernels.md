@@ -10,3 +10,5 @@
 openKylin 2 / 3 分别选择厂商签名仓库中的 6.6 / 7.0 Generic 系列；deepin 读取本架构 `linux-image-deepin-<架构>` 元包所指定的实际内核。源码必须匹配其二进制包记录中的 Source 和源版本，即使仓库中另外存在名为 `linux` 的源码包，也不会用它替代 `linux-upstream`。上报的 `userland_version` 来自固定 OCI 镜像的 `/etc/os-release`；`target_release` 是项目的适配目标，完整桌面安装与 SP 识别另有验证入口。[openKylin 原生源码档案](https://build.openkylin.top/openkylin/+source/linux) · [deepin 官方 APT 源](https://www.deepin.org/en/mirrors/packages/)
 
 结果工件名为 `vendor-<发行版>-<架构>-<操作>`。其中 `vendor.json` 描述实际来源与状态，`releases/` 保存验过签名的 InRelease，`archive-signers.log` 记录 GPG 签名身份。各厂商渠道独立运行；本工作流的令牌只有读取权限，生成的包留在 Actions 工件中。通用内核滚动 APT 与正式签名发布仍使用原项目的发布和引导门禁。
+
+openKylin 的编译依赖额外使用厂商构建服务在同版官方内核构建日志中列出的原生仓库。Huanghe 使用 repack7，Nile 使用 repack6，Nile amd64 另有 stage0。这些仓库仅在原生源码通过认证之后加入，单独检查签名者 `09FFC10EA273DD29A986B1108B313CEAFF592D96`、发行版归档标识及安装依赖。普通镜像缺少已建索引的源文件时，程序从厂商构建服务下载同一修订，用已验签 Sources 的 SHA-256 逐件验证字节。[openKylin 3 官方原生构建及日志](https://build.openkylin.top/openkylin/+source/linux/7.0.0-4.0ok1/+build/486462) · [openKylin 2 官方源文件](https://build.openkylin.top/openkylin/+source/linux/6.6.0-27.0ok3)
