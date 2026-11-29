@@ -45,6 +45,6 @@ Actions Doctor 从失败任务的日志生成分类报告，用 Checks API 附�
 
 ## 运行数据和账户设置
 
-Kernel Center 展示采样窗口、运行器时间、排队时间、工件存储和请求去重等指标。样本数量随报告显示。一次运行重新尝试成功会反映在重试统计中，Doctor 是否发起过自动重试需查对应诊断报告。[在线运行分析](https://xxtx-top.github.io/Linux-kernel_deb_builder/#/analytics) · [逐项时间及证据](acceptance-2026-11-29.md)
+Kernel Center 展示采样窗口、运行器时间、排队时间、工件存储和请求去重等指标。样本数量随报告显示。自动恢复统计只读取近 30 天最多 50 份实际发出重试请求后的 Doctor 回执，核对原始提交、下一次尝试和 GitHub Actions 触发身份。页面单列成功、失败和待确认数量。普通重试同时保留自己的样本数。[在线运行分析](https://xxtx-top.github.io/Linux-kernel_deb_builder/#/analytics) · [逐项时间及证据](acceptance-2026-11-29.md)
 
 本仓库启用了 GitHub Secret Scanning、推送保护和新 Release 的不可变设置。默认分支的活动规则集保护删除与强推，`xkdev/**` 的活动规则集要求 GitHub Actions 的 `check`。个人仓库现用 Required Status Checks 验证开发集成。组织 Merge Queue、付费自定义 Runner 镜像、ARC 集群和需许可证的 Agentic 引擎各有账户或基础设施前提，本项目当前在标准托管运行器上运行。[仓库规则集](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/rules) · [GitHub Merge Queue 条件](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue)

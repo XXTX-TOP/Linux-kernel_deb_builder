@@ -10,6 +10,7 @@ from statistics import mean
 
 from github_api import repo
 from store import Queue
+from recovery_metrics import summarize
 
 
 def when(stamp):
@@ -88,17 +89,21 @@ def main():
     # Use GitHub's live artifact inventory, including older runs outside the timing window.
     page=1
     bytes_live, count, expiring=0, 0, 0
+    retry_receipts=[]
     now=datetime.now(timezone.utc)
     while True:
         batch=repo(f'/actions/artifacts?per_page=100&page={page}')['artifacts']
         for a in batch:
             if not a['expired']:
+                if a['name'].startswith('xao-auto-retry-'):
+                    retry_receipts.append(a)
                 count+=1
                 bytes_live+=a['size_in_bytes']
                 expiring+=(when(a['expires_at'])-now).total_seconds()<7*86400
         if len(batch)<100:
             break
         page+=1
+    report['automatic_recovery']=summarize(retry_receipts,context)
     state=Queue().rows
     report.update(schema_version=1,generated_at=now.isoformat(),repository=context['full_name'],
                   source='https://github.com/'+context['full_name']+'/actions/runs/'+os.environ['GITHUB_RUN_ID'],

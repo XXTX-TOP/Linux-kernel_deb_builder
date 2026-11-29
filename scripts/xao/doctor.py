@@ -243,6 +243,10 @@ def apply_retry(report):
     if job["run_id"] != run_id or job["status"] != "completed" or job["conclusion"] != "failure":
         return "Job no longer eligible"
     gh(f"{base}/actions/jobs/{target}/rerun", method="POST")
+    if os.environ.get("GITHUB_EVENT_NAME") == "workflow_run":
+        receipt = dict(source_run_id=run_id, failed_attempt=run["run_attempt"], commit=run["head_sha"],
+                       job_id=target, workflow=run["path"], doctor_run_id=int(os.environ["GITHUB_RUN_ID"]))
+        Path("automatic-retry.json").write_text(json.dumps(receipt, indent=2)+"\n")
     return f"Requested one retry of job {target}"
 
 

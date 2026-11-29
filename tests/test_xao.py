@@ -142,3 +142,18 @@ class EvidenceRetention(unittest.TestCase):
                         dict(head_repository={'id':2}), dict(head_branch='other'), dict(conclusion='failure')]:
             with self.assertRaises(ValueError):
                 origin(row, dict(run, **changed), project)
+
+
+class AutomaticRecoveryMetrics(unittest.TestCase):
+    def test_manually_restarted_or_incomplete_attempt_does_not_count_as_automatic_success(self):
+        folder = Path(__file__).resolve().parents[1]/'scripts/xao'
+        with patch.object(sys, 'path', [str(folder), *sys.path]):
+            from recovery_metrics import outcome
+        report = dict(source_run_id=42, commit='a'*40, workflow='.github/workflows/ci.yml', failed_attempt=1)
+        source = dict(id=42, head_sha=report['commit'], path=report['workflow'])
+        attempt = dict(source, status='completed', conclusion='success', run_attempt=2,
+                       triggering_actor=dict(login='github-actions[bot]'))
+        self.assertEqual(outcome(report,source,attempt),'recovered')
+        self.assertEqual(outcome(report,source,dict(attempt,conclusion='failure')),'failed')
+        self.assertEqual(outcome(report,source,dict(attempt,triggering_actor={'login':'maintainer'})),'unresolved')
+        self.assertEqual(outcome(report,source,None),'unresolved')

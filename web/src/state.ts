@@ -24,6 +24,7 @@ export interface LabRecord {resource_series?:ResourceSeries;suite:string;name:st
 export interface ActionsAnalytics {
   runs:number;completed:number;success:number;runner_seconds:number;generated_at:string;window_start:string;source:string
   average_first_runner_wait_seconds:number|null;average_execution_seconds:number|null;wait_samples:number;duration_samples:number
+  automatic_recovery?:{recovered:number;failed:number;unresolved:number}
   retry_success:number;retry_samples:number;requests:number;duplicate_requests:number;live_artifacts:number;artifact_bytes:number;expiring_7days:number
   workflows:{path:string;family:string;runs:number;failed:number;runner_seconds:number}[]
   queue:{key:string;event:string;status:string;conclusion:string|null;priority:number;url:string|null}[]
