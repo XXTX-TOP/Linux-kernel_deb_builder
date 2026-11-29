@@ -7,7 +7,7 @@ bundle=$(realpath -m "${4:-bundle}")
 mkdir -p "$out"
 IFS=$'\t' read -r id edition family _major algorithm release_hash media source kernel initrd < <(
     awk -F '\t' -v id="$distro" '$1 == id {print}' "$scripts/distro-media.tsv")
-[[ $id == "$distro" && $algorithm =~ ^(sha256|md5)$ && $mode =~ ^(vendor|project)$ ]]
+[[ $id == "$distro" && $algorithm =~ ^(sha256|md5)$ && $mode =~ ^(vendor|project|installed)$ ]]
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 cd "$work"
@@ -33,6 +33,11 @@ if [[ $algorithm == md5 ]]; then
     [[ $observed =~ ^[a-f0-9]{64}$ ]]
     printf '%s  media.iso\n' "$observed" | sha256sum -c --strict
 fi
+if [[ $mode == installed ]]; then
+    [[ $id == deepin-25 || $id == openkylin-2 ]]
+    bash "$scripts/installed-media.sh" "$family"
+    mv install.iso media.iso
+fi
 mkdir -p extra/scripts/init-bottom extra/xxtx
 xorriso -osirrox on -indev media.iso -extract "$initrd" vendor-initrd
 unmkinitramfs vendor-initrd native-initrd
@@ -43,7 +48,11 @@ if (( ${#orders[@]} == 1 )); then
 elif (( ${#orders[@]} > 1 )); then
     echo "Ambiguous init-bottom ordering in the vendor initramfs" >&2; exit 1
 fi
-cp "$scripts/distro-guest.sh" extra/xxtx/observe
+if [[ $mode == installed ]]; then
+    cp "$scripts/installed-live-guest.sh" extra/xxtx/observe
+else
+    cp "$scripts/distro-guest.sh" extra/xxtx/observe
+fi
 cat > extra/scripts/init-bottom/zz-xxtx-lab <<'HOOK'
 #!/bin/sh
 case "$1" in prereqs) exit 0;; esac
@@ -108,6 +117,10 @@ head -c "$prefix" vendor-initrd > instrumented-initrd
 { tail -c "+$((prefix + 1))" vendor-initrd | "$decoder" -dc; cat extra.cpio; } |
     gzip -1n >> instrumented-initrd
 if [[ $family == deepin ]]; then options='boot=live union=overlay locales=C.UTF-8'; else options='boot=casper locale=C.UTF-8 live ignore_uuid'; fi
+if [[ $mode == installed ]]; then
+    if [[ $family == deepin ]]; then options="boot=live union=overlay livecd-installer locales=zh_CN.UTF-8";
+    else options="boot=casper only-ubiquity automatic-ubiquity automatic locale=zh_CN ignore_uuid"; fi
+fi
 cmdline="$options console=tty0 console=ttyS0,115200 systemd.mask=serial-getty@ttyS0.service panic=10"
 printf '%s\n' "$cmdline" > "$out/cmdline.txt"
 # Embed both initrds in the boot image. The firmware and stub only need to
@@ -132,6 +145,10 @@ cp /usr/share/OVMF/OVMF_VARS_4M.fd vars.fd
 accel=tcg cpu=max
 if [[ -r /dev/kvm && -w /dev/kvm ]]; then accel=kvm; cpu=host; fi
 echo "QEMU accelerator: $accel" >> "$out/media.txt"
+if [[ $mode == installed ]]; then
+    bash "$scripts/installed-machine.sh" "$family" "$out" "$accel" "$cpu"
+    exit
+fi
 status=0
 timeout -k 10s 14m qemu-system-x86_64 -machine q35 -accel "$accel" -cpu "$cpu" -smp 2 -m 4096 \
     -display none -vga virtio -serial stdio -monitor none -no-reboot -nic none -boot strict=on \

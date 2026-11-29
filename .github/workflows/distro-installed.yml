@@ -1,0 +1,47 @@
+name: Boot and roll back installed immutable desktop systems
+on:
+  workflow_dispatch:
+    inputs:
+      distribution:
+        description: Official desktop installer to run
+        type: choice
+        options: [all, deepin-25, openkylin-2]
+        default: all
+permissions: {contents: read}
+cache-mode: none
+jobs:
+  installed:
+    timeout-minutes: 80
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: ${{ fromJSON(inputs.distribution == 'all' && '["deepin-25","openkylin-2"]' || format('["{0}"]', inputs.distribution)) }}
+    env:
+      DISTRO: ${{ matrix.distro }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - name: Install UEFI and disk inspection tools on the hosted runner
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y aria2 qemu-system-x86 qemu-utils ovmf systemd-ukify systemd-boot-efi \
+            acl xorriso cpio initramfs-tools-core mtools dosfstools gdisk kmod lz4 zstd python3-guestfs supermin linux-image-virtual
+          if [[ -c /dev/kvm ]]; then sudo setfacl -m "u:$(id -u):rw" /dev/kvm; fi
+          if compgen -G '/boot/vmlinuz-*' >/dev/null; then sudo chmod a+r /boot/vmlinuz-*; fi
+      - id: trial
+        name: Run the publisher installer and boot its independent persistent disk
+        run: bash scripts/lab/distro-vm.sh "$DISTRO" installed results
+      - if: always()
+        name: Report installed boot, update, rollback and physical hardware separately
+        run: |
+          mkdir -p results
+          python3 scripts/lab/installed-report.py "$DISTRO" results
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: lab-report-installed-${{ matrix.distro }}-${{ github.run_attempt }}
+          path: results/
+          retention-days: 14
+          if-no-files-found: error
