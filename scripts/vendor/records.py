@@ -2,12 +2,15 @@
 """Select an archive-backed kernel and compare downloaded objects with signed APT indexes."""
 import argparse
 import hashlib
+import http.client
 import json
 import re
 import subprocess
 import sys
+import ssl
 from email.parser import Parser
 from pathlib import Path
+from urllib.parse import quote, urlsplit
 
 PACKAGE = re.compile(r"[a-z0-9][a-z0-9+.-]+")
 VERSION = re.compile(r"[0-9][a-zA-Z0-9.+~:-]*")
@@ -97,9 +100,37 @@ def sha256(path):
     return digest.hexdigest()
 
 
+def file_service_url(location, name):
+    # The build service advertises HTTP download redirects. The same official
+    # file service supports HTTPS. Never follow a cleartext or third-party URL.
+    dest = urlsplit(location)
+    if (dest.scheme not in ("http", "https") or dest.netloc != "files.build.openkylin.top" or dest.query or dest.fragment
+            or not re.fullmatch(r"/[0-9]+/" + re.escape(name), dest.path)):
+        raise ValueError("Unexpected build service redirect")
+    return "https://files.build.openkylin.top" + dest.path
+
+
+def source_url(data, name):
+    if name not in data["source_files"]:
+        raise ValueError("Unindexed source filename")
+    prefix = "/openkylin/+archive/primary/+sourcefiles/"
+    endpoint = prefix + "/".join(quote(part, safe="~.+-") for part in (data["source_package"], data["source_version"], name))
+    connection = http.client.HTTPSConnection("build.openkylin.top", timeout=20, context=ssl.create_default_context(cafile="/vendor-ca.crt"))
+    try:
+        connection.request("HEAD", endpoint)
+        response = connection.getresponse()
+        if response.status == 200:
+            return "https://build.openkylin.top" + endpoint
+        if response.status not in (301, 302, 303, 307, 308):
+            raise ValueError(f"Vendor source endpoint returned HTTP {response.status}")
+        return file_service_url(response.getheader("Location", ""), name)
+    finally:
+        connection.close()
+
+
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("op", choices=("select", "source", "verify"))
+    p.add_argument("op", choices=("select", "source", "source-url", "verify"))
     p.add_argument("record", type=Path)
     p.add_argument("args", nargs="*")
     cmd = p.parse_args()
@@ -107,6 +138,9 @@ def main():
         data = binary(*cmd.args)
     else:
         data = json.loads(cmd.record.read_text())
+        if cmd.op == "source-url":
+            print(source_url(data, cmd.args[0]))
+            return
         if cmd.op == "source":
             query = subprocess.run(["apt-cache", "showsrc", "--only-source", data["source_package"]], capture_output=True, text=True)
             entries = source_files(query.stdout, data["source_package"], data["source_version"])

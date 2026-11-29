@@ -15,6 +15,14 @@ class VendorRecords(unittest.TestCase):
         self.assertEqual(vendor.candidates("openkylin-3", "amd64", names), names[:1])
         self.assertEqual(vendor.candidates("openkylin-2", "arm64", names), names[1:2])
 
+    def test_file_service_redirect_keeps_official_host_and_signed_filename(self):
+        name = 'linux_6.6.0-27.0ok3.dsc'
+        link = 'http://files.build.openkylin.top/8739745/' + name
+        self.assertEqual(vendor.file_service_url(link, name), link.replace('http:', 'https:'))
+        for invalid in (link + '?download=other', link.replace('files.', 'untrusted.'), link + '.other', link.replace('/8739745/', '/../../')):
+            with self.assertRaises(ValueError):
+                vendor.file_service_url(invalid, name)
+
     def test_exact_source_revision_sha_and_safe_file_names(self):
         stanza = ("Package: linux\nVersion: 7.0.0-2.0ok7\nChecksums-Sha256:\n" +
                   " " + "1" * 64 + " 200 linux_7.0.0.dsc\n " + "2" * 64 + " 500 linux_7.0.0.tar.xz\n")
