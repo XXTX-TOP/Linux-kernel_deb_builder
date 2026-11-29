@@ -13,7 +13,7 @@ from build import ROOT, VERSIONS, digest, metadata, selections
 
 def recipe(revision):
     files = subprocess.check_output(['git', 'ls-tree', '-rz', revision, '--', 'openwrt',
-        '.github/workflows/openwrt-build.yml', '.github/workflows/openwrt-release.yml', 'keys/release.asc'])
+        '.github/workflows/openwrt-build.yml', '.github/workflows/openwrt-release.yml', 'scripts/xolt/support-deps.sh', 'keys/release.asc'])
     if not files:
         raise ValueError('Firmware build inputs are missing')
     return hashlib.sha256(files).hexdigest()

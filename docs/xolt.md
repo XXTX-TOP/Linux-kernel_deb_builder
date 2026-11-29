@@ -13,3 +13,5 @@
 每个 `lab-report-xolt-架构` 包含 CPU、编译器、链接器、最终配置、包摘要、串口日志和逐次链接时间。`report.json` 报告总墙钟时间、编译和 DEB 打包阶段时间、两次配置的逐项差异。模块链接时间为所有成功链接的累计值，其中多个任务可以并行。对比 PGO 时先查看真实编译器版本；即使使用相同版本，Ubuntu 的下游补丁及编译选项也可能影响结果。跨版本对比只能说明两套工具链在当前样本上的差异。
 
 专用工具链先对照仓库中锁定的 SHA-256 校验压缩包，再用 kernel.org 维护者 Nathan Chancellor 的签名子钥及其主钥指纹验证未压缩的归档。发布选项需要两个架构分别完成基线及候选内核的编译和启动。镜像在 GHCR 使用版本及运行编号命名，发布日志包含 OCI 摘要。`/opt/kernel-llvm/provenance.json` 包含发布版本、上游提交和宿主架构。常规发行内核维持原有工具链选择。[官方工具链](https://kernel.org/pub/tools/llvm/) · [Kbuild 的 LLVM 参数](https://docs.kernel.org/kbuild/llvm.html)
+
+**Validate and publish firmware and cross toolchains** 提供两个 amd64 宿主镜像。`openwrt` 用 OpenWrt 自己的目标 SDK 生成 CLI 与 LuCI 软件包，宿主编译器和固件中的 musl、目标 ABI 各自独立。`cross` 用 Debian 的 RISC-V 与 LoongArch 交叉工具链编译、检查 DEB 并启动两个目标内核。镜像均包含完整的已安装软件包版本表，只有对应测试通过后才会发布运行编号标签及摘要。[宿主工具链工作流](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/workflows/xolt-support.yml)

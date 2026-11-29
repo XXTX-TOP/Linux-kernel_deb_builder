@@ -180,12 +180,16 @@ def source_build(opts, work, packages, overlay_path, cache):
     shutil.copytree(overlay_path, tree / 'files', dirs_exist_ok=True)
     cache.mkdir(exist_ok=True, parents=True)
     (tree / 'dl').symlink_to(cache)
+    objects = cache.parent / 'ccache'
+    objects.mkdir(exist_ok=True)
+    (tree / '.ccache').symlink_to(objects)
+    build_env = dict(os.environ, CCACHE_COMPILERCHECK='content', CCACHE_MAXSIZE='1G')
     run('make', 'defconfig', cwd=tree)
     config_lines = set((tree / '.config').read_text().splitlines())
     if set(config) - config_lines:
         raise ValueError(f'Unavailable source configuration: {sorted(set(config) - config_lines)}')
     run('make', '-j4', 'download', cwd=tree)
-    run('make', '-j4', cwd=tree)
+    run('make', '-j4', cwd=tree, env=build_env)
     return tree
 
 

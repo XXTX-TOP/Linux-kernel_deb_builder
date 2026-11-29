@@ -1,0 +1,64 @@
+name: Validate and publish firmware and cross toolchains
+on:
+  workflow_dispatch:
+    inputs:
+      kind: {type: choice, options: [openwrt, cross]}
+      version: {description: Exact Linux source for the cross toolchain, type: string, default: '7.3.6'}
+permissions: {contents: read}
+jobs:
+  validate:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    permissions: {contents: read, packages: write}
+    env:
+      KIND: ${{ inputs.kind }}
+      REQUESTED: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - name: Build the native amd64 host environment
+        run: |
+          case "$KIND" in
+            openwrt) base=ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b ;;
+            cross) base=debian:trixie-slim@sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d ;;
+            *) exit 2 ;;
+          esac
+          docker build -t xolt-support -f scripts/xolt/support.Dockerfile --build-arg BASE="$base" --build-arg KIND \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" scripts/xolt
+          mkdir reports
+          docker run --rm xolt-support cat /usr/local/share/xolt/packages.tsv > reports/packages.tsv
+      - name: Compile both OpenWrt packages with the signed native SDK
+        if: inputs.kind == 'openwrt'
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src --user "$(id -u):$(id -g)" -e HOME=/tmp xolt-support \
+            python3 openwrt/build.py sdk --target x86/64 --device generic --version 25.12.6 \
+              --work /tmp/openwrt --cache /tmp/tool-cache --output reports/sdk
+      - name: Cross-build Debian packages and boot both target kernels
+        if: inputs.kind == 'cross'
+        run: |
+          row=$(python3 get-newest-version.py exact --version "$REQUESTED")
+          IFS=$'\t' read -r VERSION SOURCE <<< "$row"
+          export VERSION SOURCE
+          for arch in riscv64 loong64; do
+            docker run --rm -v "$PWD:/src" -w /src --user "$(id -u):$(id -g)" -e HOME=/tmp -e VERSION -e SOURCE \
+              -e TARGET_ARCH="$arch" -e HARDWARE=generic -e GITHUB_SHA -e GITHUB_RUN_NUMBER \
+              xolt-support bash scripts/cross-kernel.sh
+            mv cross-report "reports/$arch"
+            mv cross-packages/cross-info.json "reports/$arch/"
+            rm -rf cross-packages
+          done
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: {name: 'xolt-${{ inputs.kind }}-validation', path: reports, retention-days: 14}
+      - name: Publish exactly the tested OCI image and record its digest
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}-toolchain-$KIND"
+          if [[ $KIND == openwrt ]]; then image+="-host"; fi
+          tag="$image:run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-amd64"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag xolt-support "$tag"
+          docker push "$tag"
+          docker buildx imagetools inspect "$tag" | tee -a "$GITHUB_STEP_SUMMARY"
