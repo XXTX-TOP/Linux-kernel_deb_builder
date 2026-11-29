@@ -105,3 +105,21 @@ test('links measured runner usage to its source and filters workflows',async({pa
   await expect(page.locator('tbody tr')).toHaveCount(1)
   await expect(page.getByRole('link',{name:'build.yml'})).toHaveAttribute('href',/actions\/workflows\/build\.yml$/)
 })
+
+test('shows signed OpenWrt feeds and firmware for the selected release and device', async ({page})=>{
+  const releases=['25.12.6','24.10.8'].map(version=>({
+    tag:'openwrt-v'+version+'-r10',version,target:'x86/64',device:'generic',edition:'standard',
+    evidence:'https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/10',
+  }))
+  const feeds=releases.map(r=>({...r,tag:'openwrt-feed-v'+r.version+'-r11',format:r.version==='25.12.6'?'apk':'ipk'}))
+  await page.route('**/api/v1/openwrt-releases.json',route=>route.fulfill({json:{items:releases}}))
+  await page.route('**/api/v1/openwrt-feeds.json',route=>route.fulfill({json:{items:feeds}}))
+  await page.goto('/#/openwrt')
+  await expect(page.getByRole('link',{name:/APK ·/})).toHaveAttribute('href',/25\.12\.6-r11\/packages\.adb$/)
+  await expect(page.getByRole('link',{name:/openwrt-v25\.12/})).toBeVisible()
+  await page.getByRole('combobox',{name:'OpenWrt',exact:true}).selectOption('24.10.8')
+  await expect(page.getByRole('link',{name:/IPK ·/})).toHaveAttribute('href',/24\.10\.8-r11\/Packages\.gz$/)
+  await expect(page.getByRole('link',{name:/openwrt-v25\.12/})).toHaveCount(0)
+  await page.getByLabel('Target / Subtarget').selectOption('mediatek/filogic')
+  await expect(page.getByRole('link',{name:/IPK ·/})).toHaveCount(0)
+})

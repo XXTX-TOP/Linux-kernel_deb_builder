@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed,onMounted,ref,watch} from 'vue'
-import {repoUrl,t} from '../state'
+import {repoUrl,t,assetUrl} from '../state'
 type Device={id:string;label:string;stock_bytes:number|null}
 type Target={url:string;kernel:{version:string;vermagic:string};devices:Device[]}
 type Catalog={versions:Record<string,Record<string,Target>>;editions:Record<string,string[]>;features:Record<string,string[]>}
@@ -18,15 +18,38 @@ const isFirmware=computed(()=>['imagebuilder','full'].includes(mode.value))
 const effectiveEdition=computed(()=>isFirmware.value?edition.value:'standard')
 const effectiveFeatures=computed(()=>isFirmware.value?features.value:[])
 const issue=computed(()=>repoUrl+'/issues/new?'+new URLSearchParams({template:'openwrt.yml',version:version.value,target:target.value,device:device.value,edition:effectiveEdition.value,mode:mode.value,features:effectiveFeatures.value.join(',')}).toString())
-const releases=ref<{tag:string;target:string;edition:string;evidence:string}[]>([])
-async function loadReleases(){try{const response=await fetch(import.meta.env.BASE_URL+'api/v1/openwrt-releases.json');if(response.ok)releases.value=(await response.json()).items}catch{/* catalog and existing builds stay usable */}}
+type Firmware={tag:string;version:string;target:string;device:string;edition:string;evidence:string}
+type Feed={tag:string;version:string;target:string;format:'apk'|'ipk'}
+const releases=ref<Firmware[]>([])
+const feeds=ref<Feed[]>([])
+const releaseError=ref(false),feedError=ref(false)
+const selectedReleases=computed(()=>releases.value.filter(row=>row.version===version.value && row.target===target.value && row.device===device.value))
+const selectedFeeds=computed(()=>feeds.value.filter(row=>row.version===version.value && row.target===target.value))
+async function loadIndex<T>(name:string):Promise<T[]>{
+  const response=await fetch(import.meta.env.BASE_URL+'api/v1/'+name+'.json')
+  if(!response.ok)throw Error('Index unavailable')
+  const data=await response.json()
+  if(!Array.isArray(data.items))throw Error('Invalid index')
+  return data.items
+}
+async function loadReleases(){
+  releaseError.value=false
+  try{releases.value=await loadIndex<Firmware>('openwrt-releases')}catch{releaseError.value=true}
+}
+async function loadFeeds(){
+  feedError.value=false
+  try{feeds.value=await loadIndex<Feed>('openwrt-feeds')}catch{feedError.value=true}
+}
+function feedIndex(feed:Feed){
+  return import.meta.env.BASE_URL+'openwrt/feeds/'+encodeURIComponent(feed.tag)+'/'+(feed.format==='apk'?'packages.adb':'Packages.gz')
+}
 const command=computed(()=>selected.value && (!isFirmware.value || !conflict.value) ? 'gh workflow run openwrt-build.yml -R '+repoUrl.replace('https://github.com/','')+' --ref triple'+
   [['version',version.value],['target',target.value],['device',device.value],['edition',effectiveEdition.value],['mode',mode.value],...(effectiveFeatures.value.length?[['features',effectiveFeatures.value.join(',')]]:[])].map(([k,v])=>' -f '+k+'='+v).join('') : '')
 watch(devices, rows=>{if(!rows.some(row=>row.id===device.value)) device.value=rows[0]?.id||''})
 watch(command,()=>{copied.value=false})
 async function load(){try{error.value=false;const r=await fetch(import.meta.env.BASE_URL+'openwrt-catalog.json');if(!r.ok)throw Error();catalog.value=await r.json()}catch{error.value=true}}
 async function copy(){try{await navigator.clipboard.writeText(command.value); copied.value=true}catch{document.querySelector('textarea')?.select()}}
-onMounted(()=>{void load();void loadReleases()})
+onMounted(()=>{void load();void loadReleases();void loadFeeds()})
 </script>
 <template>
 <div class="heading"><div><h1>OpenWrt Builder</h1><p>{{t('为指定设备生成固件或 SDK 软件包，查看该设备的上游内核和实际构建记录。','Build firmware or an SDK package for a specific device and inspect its upstream kernel and build records.')}}</p></div>
@@ -49,7 +72,15 @@ onMounted(()=>{void load();void loadReleases()})
 <p v-if="isFirmware && conflict" role="alert">{{conflict}}</p>
 <label v-if="command">{{t('在有此仓库 Actions 权限的终端运行','Run in a terminal with Actions access')}}<textarea readonly rows="3" :value="command"></textarea></label>
 <button :disabled="!command" @click="copy">{{copied?t('已复制','Copied'):t('复制构建命令','Copy build command')}}</button> <a v-if="command" class="button" :href="issue">{{t('提交 GitHub 构建申请','Submit GitHub build request')}}</a></section>
-<section class="panel firmware"><h2>{{t('已签名固件','Signed firmware')}}</h2><p v-if="!releases.some(r=>r.target===target)">{{t('所选目标暂无已签名公开固件。','No signed public release for this target yet.')}}</p><p v-for="r in releases.filter(row=>row.target===target)" :key="r.tag"><a :href="repoUrl+'/releases/tag/'+r.tag">{{r.tag}} · {{r.edition}}</a> · <a :href="r.evidence">{{t('实测记录','Validation')}}</a></p></section>
+<section class="panel firmware"><h2>{{t('已签名固件','Signed firmware')}}</h2>
+<p v-if="releaseError" role="alert">{{t('固件索引读取失败。','Firmware index unavailable.')}} <button @click="loadReleases">{{t('重试','Retry')}}</button></p>
+<p v-else-if="!selectedReleases.length">{{t('所选版本和设备暂无已签名公开固件。','No signed firmware listed for this version and device.')}}</p>
+<p v-for="r in selectedReleases" :key="r.tag"><a :href="repoUrl+'/releases/tag/'+encodeURIComponent(r.tag)">{{r.tag}} · {{r.edition}}</a> · <a :href="assetUrl(r.evidence)">{{t('实测记录','Validation')}}</a></p></section>
+<section class="panel firmware"><h2>{{t('软件源','Package feeds')}}</h2>
+<p v-if="feedError" role="alert">{{t('软件源索引读取失败。','Package feed index unavailable.')}} <button @click="loadFeeds">{{t('重试','Retry')}}</button></p>
+<p v-else-if="!selectedFeeds.length">{{t('所选版本和平台暂无已签名软件源。','No signed feed listed for this version and target.')}}</p>
+<p v-for="f in selectedFeeds" :key="f.tag"><a :href="feedIndex(f)">{{f.format.toUpperCase()}} · {{t('已签名索引','Signed index')}}</a> · <a :href="repoUrl+'/releases/tag/'+encodeURIComponent(f.tag)">{{f.tag}}</a></p>
+<a v-if="selectedFeeds.length" :href="repoUrl+'/blob/triple/docs/openwrt.md#原生软件源'">{{t('公钥验证与安装方法','Key verification and installation')}}</a></section>
 </template></template>
 <style scoped>
 .firmware{padding:1.3rem;margin-bottom:1.25rem}.firmware h2{margin-top:0}.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:1rem}.choices label,textarea{display:block}.choices select,.choices input,textarea{width:100%;margin-top:.35rem}fieldset{margin-top:1rem;border:1px solid var(--line);display:flex;gap:.7rem;flex-wrap:wrap}fieldset label{white-space:nowrap}.firmware p{overflow-wrap:anywhere}textarea{font:inherit;padding:.5rem;margin-bottom:.6rem}

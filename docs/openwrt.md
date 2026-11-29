@@ -31,4 +31,11 @@ SDK 产出的 `xxtx-platform` 提供板卡身份和升级工具，`luci-app-xxtx
 
 **Publish verified OpenWrt package feed** 接受默认分支上成功的 x86/64 SDK 运行编号。工作流重新验证 SDK 工件和上游签名，在对应发行版的官方根文件系统内用原生包管理器安装 CLI 及 LuCI，成功后签发版本独立的 Release。25.12 使用 APK 的签名索引 `packages.adb`，24.10 使用 opkg 的 `Packages.gz` 和 `Packages.sig`。Release 的 `feed.json` 保留 SDK 运行链接、目标、内核 ABI 和两个输入包的摘要。公开发布后，独立客户端从实际下载地址再安装一次。[软件源工作流](../.github/workflows/openwrt-feed.yml)
 
-每个固定版本的软件源有自己的原生公钥。先通过项目发布公钥验证 Release 的 `SHA256SUMS.sig`，再用该清单核对原生公钥。APK 客户端把核验后的 `xxtx-feed.pem` 放入 `/etc/apk/keys/`，在 `/etc/apk/repositories.d/99-xxtx.list` 写入 Release 下载目录下 `packages.adb` 的完整 URL。opkg 客户端用 `usign -F -p xxtx-feed.pub` 获取核验后公钥的标识，以该标识为文件名放入 `/etc/opkg/keys/`，在 `/etc/opkg/customfeeds.conf` 增加 `src/gz xxtx <Release 下载目录 URL>`。更新索引后安装 `luci-app-xxtx-upgrade`，包管理器会同时安装 `xxtx-platform` 及其依赖。
+[软件源目录索引](https://xxtx-top.github.io/Linux-kernel_deb_builder/api/v1/openwrt-feeds.json) 的 `url` 相对于 Kernel Center 根目录。x86/64 的两个公开地址均已在对应版本的官方根文件系统中用匿名客户端完成安装。
+
+| 发行版 | 软件源目录 | 原生客户端实测 |
+| --- | --- | --- |
+| OpenWrt 25.12.6 | [APK 目录及签名索引](https://xxtx-top.github.io/Linux-kernel_deb_builder/openwrt/feeds/openwrt-feed-v25.12.6-r46230553925/packages.adb) | [APK 更新及安装](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46278334947) |
+| OpenWrt 24.10.8 | [opkg 目录及索引](https://xxtx-top.github.io/Linux-kernel_deb_builder/openwrt/feeds/openwrt-feed-v24.10.8-r46232448788/Packages.gz) | [opkg 更新及安装](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46278338067) |
+
+每个固定版本的软件源有自己的原生公钥。先通过项目发布公钥验证 Release 的 `SHA256SUMS.sig`，再用该清单核对原生公钥。APK 客户端把核验后的 `xxtx-feed.pem` 放入 `/etc/apk/keys/`，在 `/etc/apk/repositories.d/99-xxtx.list` 写入对应 Pages 软件源目录下 `packages.adb` 的完整 URL。opkg 客户端用 `usign -F -p xxtx-feed.pub` 获取核验后公钥的标识，以该标识为文件名放入 `/etc/opkg/keys/`，在 `/etc/opkg/customfeeds.conf` 增加 `src/gz xxtx <Pages 软件源目录 URL>`。更新索引后安装 `luci-app-xxtx-upgrade`，包管理器会同时安装 `xxtx-platform` 及其依赖。

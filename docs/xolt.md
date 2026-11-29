@@ -29,6 +29,20 @@ make -C "/lib/modules/$(uname -r)/build" M="$PWD" LLVM="$prefix/bin/" modules
 
 **Compare two qualified XOLT source builds** 按实际晋级的两次运行编号比较 GCC Standard / PGO / PGO+LTO 或同系列 Clang。比较前验证发布工作流身份、GitHub 工件 SHA-256、原生启动与安装记录，以及相同源提交为 OCI 镜像摘要签发的 GitHub provenance attestation。随后在同一运行器用两个已验证镜像编译同一内核，各自启动，在报告中绑定原始镜像摘要、运行链接、配置和耗时。调换两个运行编号可以复测运行顺序的影响。[晋级后对照工作流](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/workflows/xolt-pair.yml)
 
+## 已发布的工具链镜像
+
+GitHub Container Registry 支持匿名拉取。下表列出已核对的不可变摘要，用于复现实验。LLVM 索引包含原生 linux/amd64 和 linux/arm64，Docker 按宿主架构选择镜像。
+
+| GHCR 仓库（前缀 `ghcr.io/xxtx-top/`） | 清单 SHA-256 | 实测 |
+| --- | --- | --- |
+| `linux-kernel_deb_builder-toolchain-clang-kernel` | `0419978351674af34596cc83ee0e37abdf909cd965f22056a76a42806ccd5673` | [LLVM 23.1.6 双架构构建和发布](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46275667029) |
+| `linux-kernel_deb_builder-toolchain-openwrt-host` | `0622e1e3b4ad52a72064ca41a0f0ef673593eaf7d5320bbf5af2709ae86a72b6` | [OpenWrt SDK 包验证](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46232727115) |
+| `linux-kernel_deb_builder-toolchain-cross` | `7fcd779b0dff19e7e74108ac733b2d0acba2cda0618d7e313b3a6d6604733fb0` | [RISC-V、LoongArch 编译与启动](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46275039211) |
+
+```bash
+docker pull ghcr.io/xxtx-top/linux-kernel_deb_builder-toolchain-clang-kernel@sha256:0419978351674af34596cc83ee0e37abdf909cd965f22056a76a42806ccd5673
+```
+
 ## 2026-11-29 双架构实测
 
 下表为 Linux 7.3.6 Minimal 的原生单轮配对，关闭编译缓存，每个成品均通过独立 QEMU 启动检查。时间为 Kbuild 编译阶段的墙钟秒数。每行取自同一运行器。不同日期、配置和宿主的收益需要重新测量。
