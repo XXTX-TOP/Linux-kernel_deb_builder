@@ -32,7 +32,7 @@ jobs:
           cp lab-source/upstream.fingerprint lab-output/
       - run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential flex bison bc libelf-dev libssl-dev libsqlite3-dev libxml2-dev libglib2.0-dev qemu-system-x86 sparse lcov
+          sudo apt-get install -y --no-install-recommends build-essential flex bison bc libelf-dev libssl-dev libsqlite3-dev libxml2-dev libglib2.0-dev qemu-system-x86 sparse lcov clang lld llvm libclang-rt-dev
       - id: check
         run: |
           date +%s > lab-output/start

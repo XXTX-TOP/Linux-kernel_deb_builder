@@ -12,7 +12,7 @@ tests = [dict(name=mode + (' source checks' if mode=='static' else ' diagnostic 
               status='PASS' if outcome=='success' else 'ERROR', seconds=elapsed,
               detail={'kcov':'KCOV compiled into tested kernel; this job does not measure syscall coverage.',
                       'static':'Sparse and Smatch checker invocations; diagnostics are retained in the logs.',
-                      'gcov':'UML counter files and LCOV report'}.get(mode,'Instrumented KUnit run'))]
+                      'gcov':'LLVM coverage counters from UML and exported LCOV lines'}.get(mode,'Instrumented KUnit run'))]
 if (out/'kunit.json').exists():
     cases = runpy.run_path('scripts/lab/kunit-report.py')['cases']
     tests.extend(cases(json.loads((out/'kunit.json').read_text()), []))

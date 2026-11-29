@@ -26,12 +26,18 @@ if [[ $mode == static ]]; then
     printf '%s\n' "$pinned" > "$out/smatch-commit"
 else
     arch=um
+    options=()
     fragment="$repo/scripts/diagnostics/$mode.config"
     case "$mode" in
       kasan-ubsan|kcsan-lockdep) arch=x86_64 ;;
-      gcov) fragment="$src/tools/testing/kunit/configs/coverage_uml.config" ;;
+      gcov)
+          fragment="$src/tools/testing/kunit/configs/coverage_uml.config"
+          # The upstream UML coverage guide documents missing GCC counter files.
+          options=(--make_options LLVM=1)
+          export LLVM_PROFILE_FILE="$out/counters-%p.profraw"
+          ;;
     esac
-    python3 tools/testing/kunit/kunit.py run --arch "$arch" --jobs 4 --timeout 360 \
+    python3 tools/testing/kunit/kunit.py run "${options[@]}" --arch "$arch" --jobs 4 --timeout 360 \
         --kunitconfig "$repo/scripts/lab/kunit.config" --kunitconfig "$fragment" \
         --build_dir "$tree" --json="$out/kunit.json" 2>&1 | tee "$out/kunit.log"
     grep -Fqx 'CONFIG_KUNIT=y' "$tree/.config"
@@ -40,9 +46,12 @@ else
     done < "$fragment"
     cp "$tree/test.log" "$out/guest.log"
     if [[ $mode == gcov ]]; then
-        find "$tree" -type f -name '*.gcda' > "$out/gcov-objects.txt"
-        [[ -s "$out/gcov-objects.txt" ]]
-        lcov --capture --directory "$tree" --output-file "$out/coverage.info" --ignore-errors mismatch,negative
+        shopt -s nullglob
+        counters=("$out"/counters-*.profraw)
+        (( ${#counters[@]} > 0 ))
+        llvm-profdata merge -sparse "${counters[@]}" -o "$out/coverage.profdata"
+        llvm-cov export --format=lcov "$tree/vmlinux" -instr-profile "$out/coverage.profdata" > "$out/coverage.info"
+        grep -q '^DA:[0-9]*,[1-9]' "$out/coverage.info"
         lcov --summary "$out/coverage.info" | tee "$out/coverage-summary.txt"
     fi
 fi
