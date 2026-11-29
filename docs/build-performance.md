@@ -39,3 +39,16 @@
 | Gzip | 0.215 / 6,913,652 | 0.153 / 4,871,226 |
 
 此轮先生成实际内核镜像包，再对同一份解包目录使用 6 级压缩、单线程重新打包。Zstandard 比 XZ 分别多占 257,062 和 137,234 字节，两个架构上打包耗时最短。选择通用内核参数时还需比较完整编译、打包及验证的总时间。[三种压缩格式、等级与线程原始日志](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46222728810) · [Generic 完整构建对照](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46230307157)
+
+### Generic 完整构建确认
+
+同一台原生运行器中，每对试验都使用相同配置和空的私有 ccache，将生产档 XZ 6 与候选 Zstandard 6 对照。第二对调换执行顺序。下表的构建用时截至生成 DEB，随后单独执行包校验、QEMU 启动和发行版安装验证。[8 条逐次测量及原始日志名](benchmarks/7.3.6-generic-gcc-confirm.csv)
+
+| arm64 轮次 | XZ 6 构建 / 打包（秒） | Zstandard 6 构建 / 打包（秒） |
+| --- | ---: | ---: |
+| 第一对 | 2,120.25 / 54 | 2,086.01 / 23 |
+| 第二对 | 2,217.45 / 49 | 2,122.32 / 29 |
+
+四个 arm64 包组均通过 QEMU 和安装检查。每次的 DEB 合计大小分别为 XZ 44,670,092 字节、Zstandard 54,797,426 字节。两对的总构建用时分别缩短约 1.6% 和 4.3%，包总体积增加约 22.7%。以此数据选择压缩档时，可以根据构建时间或分发体积取舍。[arm64 第一对](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46230307157/job/141244471425) · [arm64 第二对](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46230307157/job/141244471483)
+
+amd64 首轮两个独立配对各有一次 Ubuntu 基础仓库索引下载失败，未完成配对。通过的单项和失败日志均保存在原始记录中；本轮只能比较 arm64 两组配对结果。[amd64 第一对](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46230307157/job/141244471471) · [amd64 第二对](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46230307157/job/141244471477)

@@ -12,5 +12,6 @@ for distribution in debian:trixie-slim ubuntu:24.04; do
     docker run --rm --platform "linux/$arch" \
         --mount "type=bind,src=$bundle,dst=/packages,readonly" \
         --mount "type=bind,src=$script,dst=/compat.sh,readonly" \
+        --mount "type=bind,src=/etc/ssl/certs/ca-certificates.crt,dst=/vendor-ca.crt,readonly" \
         "$image_id" bash /compat.sh "$arch"
 done

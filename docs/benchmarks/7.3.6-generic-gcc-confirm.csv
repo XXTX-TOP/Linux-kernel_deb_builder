@@ -1,0 +1,9 @@
+run,arch,pair,setting,status,runner,cpu,wall_seconds,compile_seconds,package_seconds,deb_bytes,log
+46230307157,amd64,1,production,PASS,GitHub Actions 1000000570,Intel(R) Xeon(R) 6975P-C,5295.0841,5139,123,94830820,confirm-production-1.log.gz
+46230307157,amd64,1,candidate,FAIL,GitHub Actions 1000000570,Intel(R) Xeon(R) 6975P-C,,,,,confirm-candidate-1.log.gz
+46230307157,amd64,2,candidate,PASS,GitHub Actions 1000000568,AMD EPYC 9V74 80-Core Processor,6092.7014,5963,75,116042874,confirm-candidate-2.log.gz
+46230307157,amd64,2,production,FAIL,GitHub Actions 1000000568,AMD EPYC 9V74 80-Core Processor,,,,,confirm-production-2.log.gz
+46230307157,arm64,1,production,PASS,GitHub Actions 1000000884,Neoverse-N2,2120.25,2030,54,44670092,confirm-production-1.log.gz
+46230307157,arm64,1,candidate,PASS,GitHub Actions 1000000884,Neoverse-N2,2086.0147,2029,23,54797426,confirm-candidate-1.log.gz
+46230307157,arm64,2,candidate,PASS,GitHub Actions 1000000885,Neoverse-N2,2122.3172,2033,29,54797426,confirm-candidate-2.log.gz
+46230307157,arm64,2,production,PASS,GitHub Actions 1000000885,Neoverse-N2,2217.4495,2107,49,44670092,confirm-production-2.log.gz

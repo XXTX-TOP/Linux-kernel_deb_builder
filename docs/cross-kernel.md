@@ -36,3 +36,12 @@ LoongArch 内核启用 128 位 LSX，满足 Debian loong64 用户态的 LA64 v1.
 发行版选项会额外拉取该架构的固定镜像，核实 `/etc/os-release` 后实际安装内核、生成 initramfs、编译外部模块并卸载。安装证据随构建保存为 `distro-install.log`、`distro-os-release.txt` 和构建记录中的镜像摘要。用户空间镜像的 major 版本和具体发行版 SP/桌面 ISO 分别记录。
 
 实体机操作者可以提交带准确运行内核、板卡和驱动的只读 JSON，供其他用户按机型核对。[社区硬件测试记录](hardware-report.md)
+
+## Linux 7.3.6 实测
+
+| 目标 | 核验范围与客户机版本 |
+| --- | --- |
+| RISC-V Generic | 镜像与 headers 内目标 ELF、OpenSBI 与 QEMU virt 启动，客户机报告 `7.3.6-xxtx-riscv64-generic riscv64`。[原始作业](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46222640355/job/141220849662) |
+| 龙芯 LoongArch | 启用 LSX 和 Loongson-3 CPU 调频的配置、两个 DEB 的目标 ELF、QEMU LA464 / EDKII 启动，客户机报告 `7.3.6-xxtx-loong64-loongson loongarch64`。[原始作业](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46230228090/job/141244203768) |
+| amd64 海光 / deepin 25 用户态 | 原生编译、配置与包名一致、QEMU 启动、deepin 25 原生容器安装验证；客户机报告 `7.3.6-amd64-xxtxtop-minimal-deepin-25-hygon x86_64`。[原始作业](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46230847415) |
+| arm64 飞腾 / openKylin 3 用户态 | 原生编译、配置与包名一致、QEMU 启动、openKylin 3 原生容器安装验证；客户机报告 `7.3.6-arm64-xxtxtop-minimal-openkylin-3-phytium aarch64`。[原始作业](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46230846638) |

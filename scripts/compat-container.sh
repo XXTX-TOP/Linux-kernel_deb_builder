@@ -42,7 +42,22 @@ if [[ ${VENDOR_TARGET:-} == openkylin-* ]]; then
     done
     [[ $available == true ]]
 else
-    apt-get update -qq
+    # Minimal base images may ship without public CA certificates. The supplied runner trust bundle
+    # enables HTTPS from the first package-index request while apt still verifies the archive signature.
+    if [[ -r /vendor-ca.crt ]] && grep -Eq '^ID="?ubuntu"?$' /etc/os-release; then
+        for list in /etc/apt/sources.list /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list; do
+            if [[ -f $list ]]; then
+                sed -Ei 's#http://(([a-z0-9-]+\.)?(archive|security|ports)\.ubuntu\.com)/#https://\1/#g' "$list"
+            fi
+        done
+        printf '%s\n' 'Acquire::https::CAInfo "/vendor-ca.crt";' > /etc/apt/apt.conf.d/99xxtx-ca
+    fi
+    printf '%s\n' 'Acquire::Retries "3";' 'Acquire::https::Timeout "30";' > /etc/apt/apt.conf.d/99xxtx-retries
+    for attempt in 1 2 3; do
+        if apt-get -o APT::Update::Error-Mode=any update -qq; then break; fi
+        ((attempt < 3)) || exit 1
+        sleep "$((attempt * 3))"
+    done
 fi
 apt-get install -y --no-install-recommends build-essential busybox initramfs-tools kmod \
     libelf-dev libssl-dev libxxhash0 zstd
