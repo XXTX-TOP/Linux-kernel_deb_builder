@@ -176,6 +176,12 @@ def source_build(opts, work, packages, overlay_path, cache):
               'CONFIG_TARGET_' + opts.target.replace('/', '_') + '=y',
               'CONFIG_TARGET_' + opts.target.replace('/', '_') + '_DEVICE_' + opts.device + '=y',
               'CONFIG_DEVEL=y', 'CONFIG_CCACHE=y', 'CONFIG_LUCI_LANG_zh_Hans=y'] + [f'CONFIG_PACKAGE_{name}=y' for name in packages]
+    config += ['CONFIG_VERSIONOPT=y', 'CONFIG_VERSION_FILENAMES=y',
+               f'CONFIG_VERSION_NUMBER="{opts.version}"', 'CONFIG_JSON_OVERVIEW_IMAGE_INFO=y']
+    if opts.target in ('x86/64', 'armsr/armv8'):
+        config += ['CONFIG_TARGET_ROOTFS_EXT4FS=y', 'CONFIG_TARGET_IMAGES_GZIP=y', 'CONFIG_GRUB_EFI_IMAGES=y']
+        if opts.target == 'x86/64':
+            config += ['CONFIG_GRUB_IMAGES=y']
     (tree / '.config').write_text('\n'.join(config) + '\n')
     shutil.copytree(overlay_path, tree / 'files', dirs_exist_ok=True)
     cache.mkdir(exist_ok=True, parents=True)
@@ -243,7 +249,19 @@ def main():
         found += ui
     firmware = [p for p in found if p.is_file() and (opts.mode == 'sdk' or p.name.startswith(info['profiles'][opts.device]['image_prefix'] + '-'))]
     if not firmware or (opts.mode != 'sdk' and not any(p.name.endswith(('.img.gz', '.itb', '.bin', '.ubi', '.trx')) for p in firmware)):
-        raise ValueError('No matching device firmware or SDK package was produced')
+        names = sorted(path.name for path in result.iterdir()) if result.is_dir() else []
+        raise ValueError(f"No matching device firmware or SDK package in {result}. Produced files: {names}")
+    if opts.mode == 'full':
+        built = json.loads((result / 'profiles.json').read_text())
+        if (built['target'], built['version_number'], built['profiles'][opts.device]['image_prefix']) != (
+            opts.target, opts.version, info['profiles'][opts.device]['image_prefix']
+        ) or built['linux_kernel']['version'] != info['linux_kernel']['version']:
+            raise ValueError('Compiled release, device or kernel differs from the signed source request')
+        info = built
+        digests = {item['name']: item['sha256'] for item in built['profiles'][opts.device]['images']}
+        if not digests or any(not (result / name).is_file() or expected_digest != digest(result / name)
+                              for name, expected_digest in digests.items()):
+            raise ValueError('Compiled images differ from the source build profile manifest')
     records = []
     for path in firmware:
         shutil.copyfile(path, out / path.name)
