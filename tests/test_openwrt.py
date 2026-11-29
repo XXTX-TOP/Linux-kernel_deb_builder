@@ -2,6 +2,8 @@ import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
+from subprocess import CalledProcessError, CompletedProcess
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location("openwrt_build", Path(__file__).resolve().parents[1] / "openwrt/build.py")
 build = importlib.util.module_from_spec(spec)
@@ -21,6 +23,20 @@ class FirmwareTests(unittest.TestCase):
         features, packages = build.selections("x86/64", "generic", "engineer", "sqm")
         self.assertIn("luci-app-sqm", packages)
         self.assertNotIn("offload", features)
+
+    def test_retry_only_transport_errors_and_preserve_manifest(self):
+        fail = CompletedProcess([], 1, b'', b'unexpected end of file')
+        success = CompletedProcess([], 0, b'package=version', b'')
+        bad_signature = CompletedProcess([], 1, b'', b'untrusted package signer')
+        with tempfile.TemporaryDirectory() as temp:
+            out = Path(temp) / 'manifest'
+            with patch.object(build.subprocess, 'run', side_effect=[fail, success, success]) as run, patch.object(build.time, 'sleep'):
+                build.imagebuilder(Path(temp), ['make'], out)
+                self.assertEqual(run.call_count, 3)
+                self.assertEqual(out.read_bytes(), success.stdout)
+            with patch.object(build.subprocess, 'run', return_value=bad_signature) as run, self.assertRaises(CalledProcessError):
+                build.imagebuilder(Path(temp), ['make'], out)
+            self.assertEqual(run.call_count, 1)
 
     def test_verification_rejects_other_signer_and_ambiguous_archive(self):
         with self.assertRaises(ValueError):

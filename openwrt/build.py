@@ -122,6 +122,28 @@ def tool_archive(base, files, mode, work, cache, family='openwrt'):
     return tool
 
 
+def imagebuilder(tool, args, output):
+    # The package downloader inside upstream's ImageBuilder can receive truncated
+    # responses even when the signed target catalog itself was fetched correctly.
+    for target in (['manifest'], ['image', 'JSON_OVERVIEW_IMAGE_INFO=1']):
+        for attempt in range(3):
+            result = subprocess.run([*args, *target], cwd=tool, capture_output=True)
+            sys.stderr.buffer.write(result.stderr)
+            if target[0] == 'image' or result.returncode:
+                sys.stdout.buffer.write(result.stdout)
+            if result.returncode == 0:
+                if target[0] == 'manifest':
+                    output.write_bytes(result.stdout)
+                break
+            if attempt == 2 or not re.search(
+                rb'unexpected end of file|connection (?:reset|timed out)|wget: exited with error [458]',
+                result.stderr + result.stdout, re.I
+            ):
+                result.check_returncode()
+            print('Retrying ImageBuilder package retrieval', file=sys.stderr, flush=True)
+            time.sleep(5 * (attempt + 1))
+
+
 def source_build(opts, work, packages, overlay_path, cache):
     tree = work / 'source'
     home = work / 'gnupg'
@@ -200,8 +222,7 @@ def main():
         tool = tool_archive(base, files, opts.mode, work, cache)
     if opts.mode == 'imagebuilder':
         args = ['make', 'PROFILE=' + opts.device, 'PACKAGES=' + ' '.join(packages), 'FILES=' + str(filesdir)]
-        run(*args, 'manifest', cwd=tool, stdout=(out / 'resolved-packages.txt').open('w'))
-        run(*args, 'image', 'JSON_OVERVIEW_IMAGE_INFO=1', cwd=tool)
+        imagebuilder(tool, args, out / 'resolved-packages.txt')
     elif opts.mode == 'sdk':
         shutil.copytree(ROOT / 'packages/xxtx-platform', tool / 'package/xxtx-platform')
         run('gpg', '--batch', '--dearmor', '-o', tool / 'package/xxtx-platform/files/release.gpg', ROOT.parent / 'keys/release.asc')

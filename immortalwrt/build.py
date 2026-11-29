@@ -53,9 +53,7 @@ def build(mode, device, work, out):
             assets = list((tool / 'bin').rglob(package + '-*.apk'))
         else:
             args = ['make', 'PROFILE=' + device]
-            with (out / 'resolved-packages.txt').open('w') as stream:
-                helpers.run(*args, 'manifest', cwd=tool, stdout=stream)
-            helpers.run(*args, 'image', 'JSON_OVERVIEW_IMAGE_INFO=1', cwd=tool)
+            helpers.imagebuilder(tool, args, out / 'resolved-packages.txt')
             directory = tool / 'bin' / 'targets' / TARGET
             assets = list(directory.glob(data['profiles'][device]['image_prefix'] + '-ext4-combined.img.gz'))
         if len(assets) != 1 or not assets[0].is_file() or assets[0].stat().st_size == 0:
