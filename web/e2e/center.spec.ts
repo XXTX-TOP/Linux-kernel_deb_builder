@@ -90,3 +90,18 @@ test('offers only architectures and hardware valid for the chosen distribution',
   await page.getByPlaceholder('kernel-v7.3.6-r1079').fill('kernel-v7.3.6-r1079')
   await expect(page.locator('textarea')).toHaveValue(/formats.yml.*-f architecture=amd64.*-f format=pacman/)
 })
+
+test('links measured runner usage to its source and filters workflows',async({page})=>{
+  await page.route('**/api/v1/actions-analytics.json',route=>route.fulfill({json:{items:[{
+    generated_at:'2026-11-29T10:00:00Z',window_start:'2026-11-29T09:00:00Z',source:'https://github.com/test/test/actions/runs/100',
+    runs:2,completed:2,success:1,runner_seconds:120,average_first_runner_wait_seconds:12,average_execution_seconds:60,wait_samples:2,duration_samples:2,
+    retry_success:0,retry_samples:0,requests:0,duplicate_requests:0,live_artifacts:1,artifact_bytes:1000,expiring_7days:0,queue:[],
+    workflows:[{path:'.github/workflows/build.yml',family:'Kernel',runs:1,failed:0,runner_seconds:80},
+               {path:'.github/workflows/pages.yml',family:'Distribution',runs:1,failed:1,runner_seconds:40}]
+  }]}}))
+  await page.goto('/#/analytics')
+  await expect(page.locator('main')).toContainText('50.0%')
+  await page.locator('main select').selectOption('Kernel')
+  await expect(page.locator('tbody tr')).toHaveCount(1)
+  await expect(page.getByRole('link',{name:'build.yml'})).toHaveAttribute('href',/actions\/workflows\/build\.yml$/)
+})

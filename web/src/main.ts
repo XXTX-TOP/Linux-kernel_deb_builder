@@ -11,6 +11,7 @@ const routes = [
   {path:'/', component: Overview, name:'dashboard'},
   {path:'/platforms', component:()=>import('./views/Platforms.vue'), name:'platforms'},
   {path:'/openwrt', component:()=>import('./views/OpenWrt.vue'), name:'openwrt'},
+  {path:'/analytics', component:()=>import('./views/Analytics.vue'), name:'analytics'},
   {path:'/lab', component:()=>import('./views/Lab.vue'), name:'lab'},
   {path:'/build', component:Builder, name:'build'},
   ...['downloads','actions','releases'].map(section=>({path:'/'+section,component:Catalog,name:section,props:{section}})),

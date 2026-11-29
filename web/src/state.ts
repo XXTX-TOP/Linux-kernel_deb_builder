@@ -20,8 +20,15 @@ export interface Compatibility {version:string;arch:string;profile:string;distri
 export interface Benchmark {arch:string;run_id:number;url:string;metrics:{name:string;baseline_ms:number;candidate_ms:number;change_pct:number}[];baseline:string;candidate:string}
 export interface Security {id:string;title:string;status:string;url:string;date:string;description:string}
 export interface LabRecord {suite:string;name:string;arch:string;profile:string;version:string;status:'PASS'|'FAIL'|'ERROR'|'SKIP';url:string;artifact_url?:string;run_id?:number;sha?:string;environment?:string;baseline?:string;compiler?:string;seconds?:number|null;repeat?:string;regression?:boolean;detail?:string}
-interface Catalog {lab:LabRecord[];versions:Version[];releases:Release[];builds:Run[];statistics:Stats[];configs:Config[];compatibility:Compatibility[];benchmarks:Benchmark[];security:Security[]}
-export const center = reactive<Catalog>({lab:[],versions:[],releases:[],builds:[],statistics:[],configs:[],compatibility:[],benchmarks:[],security:[]})
+export interface ActionsAnalytics {
+  runs:number;completed:number;success:number;runner_seconds:number;generated_at:string;window_start:string;source:string
+  average_first_runner_wait_seconds:number|null;average_execution_seconds:number|null;wait_samples:number;duration_samples:number
+  retry_success:number;retry_samples:number;requests:number;duplicate_requests:number;live_artifacts:number;artifact_bytes:number;expiring_7days:number
+  workflows:{path:string;family:string;runs:number;failed:number;runner_seconds:number}[]
+  queue:{key:string;event:string;status:string;conclusion:string|null;priority:number;url:string|null}[]
+}
+interface Catalog {'actions-analytics':ActionsAnalytics[];lab:LabRecord[];versions:Version[];releases:Release[];builds:Run[];statistics:Stats[];configs:Config[];compatibility:Compatibility[];benchmarks:Benchmark[];security:Security[]}
+export const center = reactive<Catalog>({'actions-analytics':[],lab:[],versions:[],releases:[],builds:[],statistics:[],configs:[],compatibility:[],benchmarks:[],security:[]})
 export const loading = ref(true)
 export const errors = ref<string[]>([])
 export const updated = ref('')

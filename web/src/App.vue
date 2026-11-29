@@ -6,7 +6,7 @@ import {t,locale,theme,refresh,errors,loading,updated,date,repoUrl} from './stat
 const route = useRoute(), drawer=ref(false)
 const nav = computed(()=>[
   {title:t('工作空间','Workspace'),items:[['/',t('项目概览','Overview'),LayoutDashboard],['/downloads',t('内核下载','Downloads'),Download],['/build',t('在线构建','New build'),Plus],['/platforms',t('发行版与硬件','Platforms'),HardDrive],['/openwrt','OpenWrt Builder',Boxes],['/actions',t('构建监控','Build monitor'),Activity],['/releases',t('版本管理','Releases'),GitBranch]]},
-  {title:t('工程工具','Engineering'),items:[['/configs',t('配置中心','Configs'),SlidersHorizontal],['/security',t('安全验证','Verification'),ShieldCheck],['/benchmarks',t('性能测试','Benchmarks'),FlaskConical],['/lab',t('验证实验室','Testing lab'),CheckCheck],['/compatibility',t('兼容性','Compatibility'),HardDrive]]},
+  {title:t('工程工具','Engineering'),items:[['/analytics',t('运行分析','Actions Analytics'),Activity],['/configs',t('配置中心','Configs'),SlidersHorizontal],['/security',t('安全验证','Verification'),ShieldCheck],['/benchmarks',t('性能测试','Benchmarks'),FlaskConical],['/lab',t('验证实验室','Testing lab'),CheckCheck],['/compatibility',t('兼容性','Compatibility'),HardDrive]]},
   {title:t('资源','Resources'),items:[['/installation',t('安装指南','Installation'),Terminal],['/community',t('社区与反馈','Community'),CircleHelp],['/docs',t('开发文档','Documentation'),BookOpen]]}
 ])
 const current = computed(()=>nav.value.flatMap(n=>n.items).find(n=>n[0]===route.path)?.[1]?.toString() || 'Kernel Center')
