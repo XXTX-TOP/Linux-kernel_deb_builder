@@ -13,11 +13,15 @@ cd "$out"
 dest=$PWD
 shopt -s nullglob
 
+download_exact() {
+    python3 "$scripts/../src/kernel_builder/published.py" "$repo" "$@"
+}
+
 signed_manifest() {
     local tag=$1 directory=$2
     gh release view "$tag" --repo "$repo" --json tagName,isDraft,isPrerelease |
         jq -e --arg tag "$tag" '.tagName==$tag and (.isDraft or .isPrerelease | not)' >/dev/null
-    gh release download "$tag" --repo "$repo" --dir "$directory" -p SHA256SUMS -p SHA256SUMS.sig
+    download_exact "$tag" "$directory" SHA256SUMS SHA256SUMS.sig
     gpg --batch --output "$directory/key.gpg" --dearmor "$key"
     gpgv --keyring "$directory/key.gpg" "$directory/SHA256SUMS.sig" "$directory/SHA256SUMS"
 }
@@ -49,7 +53,7 @@ if [[ "$ref" =~ ^run:([1-9][0-9]*)$ ]]; then
         mkdir signed
         signed_manifest "$tag" "$dest/signed"
         asset="build-info-$arch.json"
-        gh release download "$tag" --repo "$repo" --dir signed -p "$asset"
+        download_exact "$tag" signed "$asset"
         signed_file signed/SHA256SUMS "signed/$asset" "$asset"
         jq -e --slurpfile signed "signed/$asset" '
             def identity: [.arch,.profile,.version,.kernelrelease,.deb_version,.commit,.compiler,.source,.upstream_signer];
@@ -73,10 +77,11 @@ else
     signed_manifest "$ref" "$dest"
     meta="linux-xxtxtop-desktop_${version}-${revision}_${arch}.deb"
     info="build-info-$arch.json"
-    gh release download "$ref" --repo "$repo" -p "$meta" -p "$info" \
-        -p "boot-$arch.log" -p "compatibility-$arch.log" -p "kernel-$arch.config"
-    gh release download "$ref" --repo "$repo" --dir "$folder" \
-        -p "linux-image-*_${arch}.deb" -p "linux-headers-*_${arch}.deb"
+    download_exact "$ref" "$dest" "$meta" "$info" "boot-$arch.log" "compatibility-$arch.log" "kernel-$arch.config"
+    signed_file SHA256SUMS "$info" "$info"
+    deb_version=$(jq -er .deb_version "$info")
+    krel=$(jq -er .kernelrelease "$info")
+    download_exact "$ref" "$folder" "linux-image-${krel}_${deb_version}_${arch}.deb" "linux-headers-${krel}_${deb_version}_${arch}.deb"
     for file in "$info" "$meta" "boot-$arch.log" "compatibility-$arch.log" "kernel-$arch.config" "$folder"/*.deb; do
         signed_file SHA256SUMS "$file" "${file##*/}"
     done
@@ -87,8 +92,6 @@ else
        $(dpkg-deb -f "$meta" Architecture) == "$arch" ]]
     tested=$(git -C "$scripts" rev-parse --verify "refs/tags/$ref^{commit}")
     jq -e --arg sha "$tested" '.tested_commit==$sha' "$info" >/dev/null
-    deb_version=$(jq -er .deb_version "$info")
-    krel=$(jq -er .kernelrelease "$info")
     depends=$(dpkg-deb -f "$meta" Depends)
     for kind in image headers; do
         tr ',' '\n' <<< "$depends" | sed 's/^ *//;s/ *$//' | grep -Fxq "linux-$kind-$krel (= $deb_version)"

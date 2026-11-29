@@ -7,10 +7,36 @@ import os
 import re
 import subprocess
 import tempfile
+import sys
 from pathlib import Path
 from typing import Any, Optional
+from urllib.parse import quote
 
 ARCHITECTURES = ("amd64", "arm64")
+
+
+def download_records(repository: str, tag: str, directory: Path, names: list[str]) -> None:
+    """Fetch exact assets without consuming an API read for each public download."""
+    if not re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9_.-]+", repository) or not re.fullmatch(
+            r"kernel-v[0-9]+\.[0-9]+(?:\.[0-9]+)?-r[1-9][0-9]*", tag):
+        raise ValueError("Invalid release coordinates")
+    for name in names:
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+~-]*", name):
+            raise ValueError("Expected an exact release asset filename")
+        limit = 1024**3 if name.endswith(".deb") else 4*1024**2
+        url = f"https://github.com/{repository}/releases/download/{tag}/{quote(name, safe='')}"
+        result = subprocess.run(["curl", "--disable", "--proto", "=https", "--proto-redir", "=https",
+                                 "--fail", "--silent", "--show-error", "--location", "--retry", "3",
+                                 "--connect-timeout", "15", "--max-time", "300", "--max-filesize", str(limit),
+                                 "--output", str(directory/name), "--write-out", "%{http_code}", url],
+                                stdout=subprocess.PIPE, text=True)
+        if result.returncode and result.stdout == "404" and subprocess.check_output(
+            ["gh", "repo", "view", repository, "--json", "visibility", "--jq", ".visibility"], text=True
+        ).strip() in {"PRIVATE", "INTERNAL"}:
+            subprocess.run(["gh", "release", "download", tag, "--repo", repository, "--dir", str(directory),
+                            "--clobber", "--pattern", name], check=True)
+        else:
+            result.check_returncode()
 
 
 def tag_commit(tag: str) -> Optional[str]:
@@ -67,9 +93,7 @@ def signed_assets(item: dict[str, Any], version: str, revision: str, commit: str
     key = Path(__file__).resolve().parents[2] / "keys/release.asc"
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        patterns = [arg for name in records for arg in ("--pattern", name)]
-        subprocess.run(["gh", "release", "download", item["tag_name"], "--repo", repository,
-                        "--dir", directory, *patterns], check=True)
+        download_records(repository, item["tag_name"], root, records)
         ring = root / "key.gpg"
         subprocess.run(["gpg", "--homedir", directory, "--dearmor", "--output", str(ring), str(key)], check=True)
         subprocess.run(["gpgv", "--keyring", str(ring), "SHA256SUMS.sig", "SHA256SUMS"], cwd=root, check=True)
@@ -100,3 +124,7 @@ def find_release(version: str) -> tuple[Optional[str], Optional[str], set[str]]:
             if assets:
                 return item["tag_name"], commit, assets
     return None, None, set()
+
+
+if __name__ == "__main__":
+    download_records(sys.argv[1], sys.argv[2], Path(sys.argv[3]), sys.argv[4:])

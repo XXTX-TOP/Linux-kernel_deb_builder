@@ -78,6 +78,7 @@ def producer(run_id, mode):
     if mode == 'kernel-tag':
         return dict(tag=release['tag_name'])
     if packages_changed(release, releases):
+        payload['tag'] = release['tag_name']
         return dict(event='kernel-build-completed', payload=payload)
     return {}
 

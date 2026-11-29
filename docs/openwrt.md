@@ -43,3 +43,7 @@ SDK 产出的 `xxtx-platform` 提供板卡身份和升级工具，`luci-app-xxtx
 ### Full 源码固件的内核模块 ABI
 
 Full 渠道用同一签名发行版源码和目标架构生成固件。重新配置内核后，OpenWrt 内核包版本中的 vermagic 可能与官方二进制固件不同。正式验收从已核对摘要的候选 rootfs 直接取出 APK/opkg 安装数据库，检查内核包的版本、架构和每个声明了内核依赖的 kmod。QEMU 先引导官方镜像，再实际 sysupgrade，分别从前后两个系统读取已装 kernel 的完整版本。签名后的 upgrade.json 记录这两套 ABI、候选包身份以及 rootfs 摘要。索引的 mode 为 full，upstream_kmod_abi_matches 表明能否使用该官方内核 ABI 的模块。在两者不同时，只使用与此 Full 构建完全匹配的模块，禁止强制忽略包依赖。
+
+### 工程版网络服务实测
+
+已签名的 OpenWrt 25.12.6 x86/64 工程版在 QEMU 中实际启动。客体及经过它转发的 LAN 客户端分别访问了 HTTP 服务（1 秒）并向 syslog 接收端递交了各自的标记（3 秒）。FRRouting 对端在 9 秒内接收了来自客体 AS 64513 的测试前缀 `203.0.113.0/24`。这些时间是单次功能验证用时。该固件的 WireGuard 和 SQM 检查标为跳过。原始路由表、服务端回执、抓包和串口日志位于同一次运行的工件中。[工程版固件](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/releases/tag/openwrt-v25.12.6-r46282105856) · [网络实测](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46286481020)

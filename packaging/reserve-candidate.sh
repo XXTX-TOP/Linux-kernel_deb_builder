@@ -34,6 +34,11 @@ advanced() {
 }
 if_superseded() {
     if advanced; then
+        if [[ ${SCHEDULED_RELEASE:-false} == true ]]; then
+            echo 'superseded=true' >> "$GITHUB_OUTPUT"
+            finish false "The default branch advanced before XAO reserved $tag. A current candidate can take its place."
+            exit 0
+        fi
         if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then
             finish false "Requested publication could not reserve $tag after the branch advanced. Native build and validation can proceed."
             exit 1

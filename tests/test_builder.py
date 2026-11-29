@@ -51,6 +51,12 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(len(planner.plan("7.3.6", "all", incremental=True)["include"]), 2)
 
 class MatrixTests(unittest.TestCase):
+    def test_publication_transport_revalidates_packages_without_recompiling_them(self):
+        files = ["src/kernel_builder/published.py", "scripts/reuse-release.sh"]
+        self.assertTrue(set(files) <= set(planner.DISTRIBUTION))
+        self.assertFalse(any(item.startswith(path) for path in planner.COMMON for item in files))
+        self.assertIn("src/kernel_builder/upstream.py", planner.COMMON)
+
     def test_manual_request_uses_only_selected_architecture(self):
         self.assertEqual(planner.plan("7.3.6", "arm64")["include"], [
             {"arch":"arm64", "runner":"ubuntu-24.04-arm", "reuse":""}])

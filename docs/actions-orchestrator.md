@@ -25,7 +25,7 @@ gh api repos/XXTX-TOP/Linux-kernel_deb_builder/dispatches --input - <<'JSON'
 JSON
 ```
 
-正常内核发布后，项目按生产运行编号定位固定标签，并核对标签提交。比较同一上游版本相邻修订的镜像和头文件摘要，只有原生包发生变化才自动申请额外的发行版矩阵。工具链生产运行完成后，只有实际晋级或发布的镜像能进入按原生摘要复测的队列。[生产事件入口](../.github/workflows/producer-events.yml)
+正常内核发布后，项目按生产运行编号定位固定标签，并核对标签提交。相邻修订的镜像或头文件摘要发生变化时，发行版矩阵从该标签的公开地址取包，先验签清单，再按架构验证镜像、头文件、元包及原始启动记录。未发布构建仍可用 `run:ID` 按原始工件验证。稳定版候选在预留前遇到默认分支更新时，会让出发布名额；新提交仍缺发行物时可再调度一次。工具链生产运行完成后，只有实际晋级或发布的镜像能进入按原生摘要复测的队列。[生产事件入口](../.github/workflows/producer-events.yml)
 
 跨仓库调用方需要对目标仓库有相应的事件发送权限。公开下载、浏览成绩和提交表单可使用 [Kernel Center](https://xxtx-top.github.io/Linux-kernel_deb_builder/)。事件仅接受预定义字段和取值。涉及已有包、固件、提交或工件的任务会从 GitHub 查询原始身份，并在消费时核对签名或摘要。[事件路由](../.github/workflows/event-router.yml) · [GitHub 工作流调度 API](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)
 
@@ -37,7 +37,7 @@ JSON
 | XOLT 工具链 | 原生构建并测量指定编译器，保存完整版本、镜像摘要与顺序。成对测量的样本保留单次值。[工具链与实测](xolt.md) |
 | XKDEV 补丁验证 | 从 PR 基准提交检出检查器，按 Git blob 身份提取补丁。在禁网、只读容器根文件系统检查风格、应用补丁并编译。手动样例为文档夹具，实际 PR 在独立运行中记录。[夹具编译记录](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46280088663) |
 | XKLAB 测试 | 真实 OpenWrt 客体经隔离测试网络访问原生 HTTP 服务。内核回归比较使用同一宿主和相同采样程序。[网络服务实测](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46279490716) · [ARM64 发布间的受控比较](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46279016158) |
-| XKTRUST 分发 | 项目 GPG 签名、OIDC 证明、SPDX/CycloneDX 与独立匿名客户端共同验证发行。公开不可变的 r1111 有 25 个资产，固定和滚动 APT 已完成双架构验证。[正式发行](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/releases/tag/kernel-v7.3.6-r1111) · [APT 实测](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46280316309) · [供应链核验方法](xktrust.md) |
+| XKTRUST 分发 | XAO 从稳定版队列自动触发了 r1125，双架构通过原生验证后正式签名发布，公开不可变资产共 25 项。随后匿名客户端完成固定和滚动 APT 双架构安装验证。[调度触发的构建](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46284117961) · [正式发行](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/releases/tag/kernel-v7.3.6-r1125) · [APT 实测](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46288708861) · [供应链核验方法](xktrust.md) |
 
 Actions Doctor 从失败任务的日志生成分类报告，用 Checks API 附在原始提交。编译、链接、Kbuild、补丁风格、TAP、QEMU、OpenWrt 均有日志匹配规则。允许自动重试的瞬时网络错误还须满足作业、来源及尝试次数限制。[故障诊断和恢复](actions-doctor.md)
 

@@ -17,6 +17,15 @@ SHA = "a" * 40
 
 
 class ReleaseIndexTests(unittest.TestCase):
+    def test_public_download_uses_https_and_rejects_globs_or_parent_paths(self):
+        with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "200")) as fetch:
+            published.download_records("test/repo", "kernel-v7.3.6-r4", Path("."), ["linux+fixture.deb"])
+            self.assertIn("linux%2Bfixture.deb", fetch.call_args.args[0][-1])
+            for name in ("../escape", "linux-image-*", "--flag"):
+                with self.assertRaises(ValueError):
+                    published.download_records("test/repo", "kernel-v7.3.6-r4", Path("."), [name])
+            self.assertEqual(fetch.call_count, 1)
+
     def index(self, root, tested_commit=SHA):
         digests = {}
         for name in ["Packages", "Packages.gz", "Release", "Release.gpg", "InRelease",

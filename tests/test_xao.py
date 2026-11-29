@@ -26,10 +26,33 @@ class SchedulerTests(unittest.TestCase):
         self.assertEqual(free, 10)
 
     def test_retention_is_independent_of_unrelated_new_compilers(self):
-        self.assertEqual(scheduler.recipe_paths('actions-inventory.yml'), ['.github/workflows/actions-inventory.yml'])
+        paths = scheduler.recipe_paths('actions-inventory.yml')
+        self.assertIn('scripts/xao/retention.py', paths)
+        self.assertNotIn('toolchains', paths)
         for config in ('config', 'config-x/arm64/desktop.config'):
             self.assertIn(config, scheduler.recipe_paths('build.yml'))
         self.assertIn('openwrt', scheduler.recipe_paths('immortalwrt.yml'))
+
+    def test_stable_retry_is_bounded_by_branch_head_and_preserves_the_original(self):
+        rows = {'first': dict(key='first', status='completed', run_commit='a'*40)}
+        self.assertEqual(scheduler.stable_request_key(rows, 'first', 'a'*40), 'first')
+        retry = scheduler.stable_request_key(rows, 'first', 'b'*40)
+        self.assertNotEqual(retry, 'first')
+        rows[retry] = dict(key=retry, base_key='first', status='dispatching', requested_commit='b'*40)
+        self.assertEqual(scheduler.stable_request_key(rows, 'first', 'c'*40), retry)
+        rows[retry]['status'] = 'completed'
+        self.assertEqual(scheduler.stable_request_key(rows, 'first', 'b'*40), retry)
+
+    def test_kernel_publication_binds_the_download_tag_to_the_run_and_commit(self):
+        source = dict(id=8, head_sha='a'*40, run_number=12)
+        payload = dict(run_id=8, tag='kernel-v7.3.6-r12')
+        with patch.object(scheduler, 'verified_run', return_value=source), patch.object(scheduler, 'published', side_effect=lambda t:t):
+            with patch.object(scheduler, 'repo', return_value={'sha':'a'*40}):
+                self.assertEqual(scheduler.task('kernel-build-completed', payload, {})[1]['source_ref'], payload['tag'])
+                with self.assertRaises(ValueError):
+                    scheduler.task('kernel-build-completed', dict(payload, tag='kernel-v7.3.6-r13'), {})
+            with patch.object(scheduler, 'repo', return_value={'sha':'b'*40}), self.assertRaises(ValueError):
+                scheduler.task('kernel-build-completed', payload, {})
 
     def test_event_boundary_and_priority(self):
         with patch.object(scheduler, 'upstream', return_value='7.3.6'):

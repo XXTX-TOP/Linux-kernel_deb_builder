@@ -13,7 +13,7 @@ TAG = 'kernel-v7.3.6-r12'
 
 
 class ReserveCandidateTests(unittest.TestCase):
-    def reserve(self, *, tag='', head=SHA, event='push', race=False, denied=False):
+    def reserve(self, *, tag='', head=SHA, event='push', race=False, denied=False, scheduled=False):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
             gh = work / 'gh'
@@ -37,7 +37,8 @@ esac
             env = dict(os.environ, FIXTURE=tmp, PATH=f"{tmp}:{os.environ['PATH']}", GITHUB_SHA=SHA,
                        GITHUB_RUN_NUMBER='12', GITHUB_REPOSITORY='test/repo', GITHUB_EVENT_NAME=event,
                        GITHUB_OUTPUT=str(work / 'out'), GITHUB_STEP_SUMMARY=str(work / 'summary'),
-                       ADVANCED=NEWER, RACE='yes' if race else 'no', DENIED='yes' if denied else 'no')
+                       ADVANCED=NEWER, RACE='yes' if race else 'no', DENIED='yes' if denied else 'no',
+                       SCHEDULED_RELEASE='true' if scheduled else 'false')
             result = subprocess.run(['bash', ROOT / 'packaging/reserve-candidate.sh', '7.3.6', 'main'],
                                     env=env, capture_output=True, text=True)
             return result.returncode, (work / 'out').read_text() if (work / 'out').exists() else '', (work / 'post').exists()
@@ -54,3 +55,8 @@ esac
         self.assertEqual(self.reserve(event='workflow_dispatch', head=NEWER), (1, 'reserved=false\n', False))
         self.assertNotEqual(self.reserve(denied=True)[0], 0)
         self.assertNotEqual(self.reserve(tag=NEWER)[0], 0)
+
+    def test_xao_superseded_candidate_skips_build_and_keeps_an_existing_reservation(self):
+        self.assertEqual(self.reserve(event='workflow_dispatch', scheduled=True, race=True),
+                         (0, 'superseded=true\nreserved=false\n', True))
+        self.assertEqual(self.reserve(tag=SHA, head=NEWER, scheduled=True), (0, 'reserved=true\n', False))

@@ -92,12 +92,19 @@ def task(event, payload, context):
         version = upstream('exact', payload['version'])
         return 'build.yml', dict(channel='exact',version=version,architecture=arch,profile=profile,boot_test=True,publish=False), 3 if event=='custom-kernel' else 7, 2 if arch=='all' else 1, version
     if event == 'kernel-build-completed':
-        allow(payload,'run_id','profile')
+        allow(payload,'run_id','profile','tag')
         source = verified_run(payload['run_id'], context, ['build.yml'])
         profile = payload.get('profile','generic')
         if profile not in ('generic','balanced','minimal'):
             raise ValueError('Invalid profile')
-        return 'distribution-packages.yml', dict(source_ref='run:'+str(source['id']),distribution='all',architecture='all',profile=profile), 3, 3, source['head_sha']
+        ref = 'run:'+str(source['id'])
+        if 'tag' in payload:
+            tag = published(payload['tag'])
+            if (profile != 'generic' or tag.rsplit('-r', 1)[1] != str(source['run_number'])
+                    or repo('/commits/'+tag)['sha'] != source['head_sha']):
+                raise ValueError('Release tag does not identify this generic kernel producer')
+            ref = tag
+        return 'distribution-packages.yml', dict(source_ref=ref,distribution='all',architecture='all',profile=profile), 3, 3, source['head_sha']
     if event == 'kernel-regression-detected':
         allow(payload,'baseline','candidate','arch')
         tags = [published(payload[k]) for k in ('baseline','candidate')]
@@ -154,11 +161,20 @@ def request_key(workflow, inputs, identity, recipe):
     return hashlib.sha256(json.dumps([workflow, inputs, identity, recipe], sort_keys=True).encode()).hexdigest()[:28]
 
 
+def stable_request_key(rows, base, head):
+    """A stable release still missing after a completed attempt may retry once on a newer head."""
+    related = [row for row in rows.values() if row.get('base_key', row['key']) == base]
+    for row in related:
+        if row['status'] != 'completed' or head in (row.get('run_commit'), row.get('requested_commit')):
+            return row['key']
+    return hashlib.sha256(f'{base}/{head}'.encode()).hexdigest()[:28] if related else base
+
+
 def recipe_paths(workflow):
     """Hash the inputs that can affect the destination job, independent of other queue traffic."""
     common = ['.github/workflows/' + workflow]
     if workflow == 'actions-inventory.yml':
-        return common
+        return common + ['scripts/xao/retention.py', 'scripts/xao/provenance.py', 'scripts/xao/github_api.py']
     if workflow == 'build.yml':
         import runpy
         plan = runpy.run_path('scripts/plan-builds.py')
@@ -235,13 +251,15 @@ def main():
             workflow, inputs, priority, slots, identity = route
             tree = subprocess.check_output(['git', 'ls-tree', '-r', 'HEAD', '--', *recipe_paths(workflow)])
             recipe = hashlib.sha256(tree).hexdigest()
-            key = request_key(workflow, inputs, identity, recipe)
+            base = request_key(workflow, inputs, identity, recipe)
+            head = os.environ['GITHUB_SHA']
+            key = stable_request_key(queue.rows, base, head) if event == 'kernel-upstream-updated' and inputs['publish'] else base
             action = 'duplicate' if key in queue.rows else 'queued'
             if key in queue.rows:
                 queue.rows[key]['duplicate_count'] = queue.rows[key].get('duplicate_count',0) + 1
                 queue.save('coalesce equivalent request')
             else:
-                queue.rows[key] = dict(key=key,workflow=workflow,inputs=inputs,identity=identity,priority=priority,slots=slots,
+                queue.rows[key] = dict(key=key,base_key=base,requested_commit=head,workflow=workflow,inputs=inputs,identity=identity,priority=priority,slots=slots,
                                        event=event,status='queued',created_at=timestamp(),recipe=recipe,request_run=os.environ['GITHUB_RUN_ID'])
                 queue.save('enqueue ' + key)
         else:
@@ -252,7 +270,7 @@ def main():
         if row['status'] == 'submitted':
             run = repo('/actions/runs/'+str(row['run_id']))
             if run['status'] == 'completed':
-                row.update(status='completed', conclusion=run['conclusion'])
+                row.update(status='completed', conclusion=run['conclusion'], run_commit=run['head_sha'])
                 queue.save('record run conclusion')
     queued = sorted((r for r in queue.rows.values() if r['status'] == 'queued'),
                     key=lambda r: (r['priority'], r['created_at']))

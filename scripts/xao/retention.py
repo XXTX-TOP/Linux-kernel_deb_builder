@@ -20,6 +20,10 @@ REPORTS = {
 }
 
 
+class OutsideRetentionScope(ValueError):
+    """A valid original upload that the retention policy does not archive."""
+
+
 def due(row, cutoff):
     return (not row['expired'] and 0 < row['size_in_bytes'] <= MAX_BYTES
             and datetime.fromisoformat(row['expires_at'].replace('Z', '+00:00')) <= cutoff
@@ -35,7 +39,7 @@ def origin(row, run, repository):
         run['head_branch'] != branch or row['workflow_run']['head_branch'] != branch or
         run['event'] not in {'push', 'schedule', 'workflow_dispatch'} or run['conclusion'] != 'success' or
         not 0 < row['size_in_bytes'] <= MAX_BYTES or not re.fullmatch('[a-f0-9]{40}', run['head_sha'])):
-        raise ValueError('Artifact is outside the signed-build evidence retention scope')
+        raise OutsideRetentionScope('Artifact is outside the signed-build evidence retention scope')
     identity = asset(row, run['id'], run['head_sha'], row['digest'], row['id'], repository['id'])
     return dict(**identity, run_id=run['id'], commit=run['head_sha'], workflow=workflow, expires_at=row['expires_at'])
 
@@ -54,10 +58,13 @@ def preserve(identity, out):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--artifact-id', type=int)
+    parser.add_argument('--audit', action='store_true', help='Record metadata for an identified out-of-scope upload')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     if args.artifact_id is not None and args.artifact_id < 1:
         parser.error('Expected a positive artifact ID')
+    if args.audit and args.artifact_id is None:
+        parser.error('--audit requires --artifact-id')
     project = repo('')
     now = datetime.now(timezone.utc)
     cutoff = now + timedelta(days=7)
@@ -75,13 +82,16 @@ def main():
             page += 1
     records, skipped = [], []
     for row in sorted(rows, key=lambda item: (item['expires_at'], item['id'])):
+        if args.artifact_id is not None and (row['id'] != args.artifact_id or row['expired']):
+            raise ValueError('Requested artifact ID is no longer available')
         run = repo('/actions/runs/'+str(row['workflow_run']['id']))
         try:
             identity = origin(row, run, project)
-        except ValueError as error:
-            if args.artifact_id:
+        except OutsideRetentionScope as error:
+            if args.artifact_id and not args.audit:
                 raise
-            skipped.append(dict(id=row['id'], reason=str(error)))
+            skipped.append(dict(id=row['id'], name=row['name'], digest=row['digest'], run_id=run['id'],
+                                commit=run['head_sha'], expires_at=row['expires_at'], reason=str(error)))
             continue
         records.append(preserve(identity, args.output))
         if len(records) >= LIMIT:
