@@ -1,4 +1,5 @@
 """Bounded GitHub API reads and single-attempt mutations for the Actions scheduler."""
+import argparse
 import json
 import os
 import re
@@ -69,6 +70,8 @@ def repo(path, data=None, *, method=None, wait_budget=420):
 
 def download_artifact(path, output, *, wait_budget=420, timeout=180):
     """Restart a read-only ZIP download from byte zero after a confirmed service failure."""
+    if not 0 <= wait_budget <= 3900:
+        raise ValueError('Artifact wait budget must be between 0 and 3900 seconds')
     deadline = time.monotonic() + wait_budget
     for retry in range(4):
         output.seek(0)
@@ -88,3 +91,16 @@ def download_artifact(path, output, *, wait_budget=420, timeout=180):
             raise RuntimeError(f'Artifact GET {path} failed with HTTP {status}')
         print(f'Artifact GET returned HTTP {status}. Waiting {delay}s before retry.', file=sys.stderr, flush=True)
         time.sleep(delay)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description='Download an exact GitHub Actions artifact ZIP')
+    parser.add_argument('artifact_id', type=int)
+    parser.add_argument('output')
+    parser.add_argument('--wait-budget', type=int, default=420)
+    args = parser.parse_args()
+    if args.artifact_id < 1 or not re.fullmatch(r'[A-Za-z0-9-]+/[A-Za-z0-9_.-]+', REPOSITORY):
+        parser.error('Expected a repository and a positive artifact ID')
+    with open(args.output, 'wb') as output:
+        download_artifact(f'repos/{REPOSITORY}/actions/artifacts/{args.artifact_id}/zip', output,
+                          wait_budget=args.wait_budget, timeout=900)

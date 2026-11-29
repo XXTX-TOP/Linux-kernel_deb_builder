@@ -23,7 +23,7 @@ case "${1:-}" in
         [[ "$id" =~ ^[1-9][0-9]*$ && "$digest" =~ ^sha256:[a-f0-9]{64}$ && ! -e "$dest" ]]
         zip=$(mktemp)
         trap 'rm -f -- "$zip"' EXIT
-        gh api "$api/actions/artifacts/$id/zip" > "$zip"
+        python3 "$scripts/xao/github_api.py" "$id" "$zip" --wait-budget "${FIRMWARE_READ_WAIT_SECONDS:-420}"
         printf '%s  %s\n' "${digest#sha256:}" "$zip" | sha256sum --check --strict >&2
         python3 "$scripts/recover-archive.py" zip "$zip" "$dest"
         ;;
