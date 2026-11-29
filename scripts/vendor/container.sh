@@ -37,7 +37,7 @@ cat > "$APT_CONFIG" <<EOF
 Dir::Etc::sourcelist "$work/vendor.list";
 Dir::Etc::sourceparts "-";
 Dir::State::lists "$work/lists";
-Dir::Etc::preferences "/dev/null";
+Dir::Etc::preferences "$work/preferences";
 Dir::Etc::preferencesparts "-";
 Acquire::Retries "1";
 Acquire::https::Timeout "15";
@@ -60,6 +60,7 @@ if (( ! ${#keys[@]} )); then
     done
 fi
 (( ${#keys[@]} > 0 )) || { echo 'No archive keyring found in the pinned image' >&2; exit 1; }
+touch "$work/preferences"
 keylist=$(IFS=,; echo "${keys[*]}")
 have_indexes=false
 for uri in "${mirrors[@]}"; do
@@ -144,8 +145,8 @@ if ! apt-get source "${args[@]}" "$src=$rev"; then
     while IFS=$'\t' read -r file hash; do
         if [[ "$operation" == inspect && $file != *.dsc ]]; then continue; fi
         rm -f -- "$file"
-        /usr/lib/apt/apt-helper download-file \
-            "https://build.openkylin.top/openkylin/+archive/primary/+sourcefiles/$src/$rev/$file" "$file" "SHA256:$hash"
+        source_url=$(python3 /project/scripts/vendor/records.py source-url "$record" "$file")
+        /usr/lib/apt/apt-helper download-file "$source_url" "$file" "SHA256:$hash"
     done < <(jq -r '.source_files|to_entries[]|[.key,.value.sha256]|@tsv' "$record")
 fi
 python3 /project/scripts/vendor/records.py verify "$record" "$operation" "$PWD"
@@ -161,16 +162,21 @@ if [[ $target == openkylin-* ]]; then
         suites=(nile); buildroots=("$official/repack6/baseok0")
         if [[ $arch == amd64 ]]; then buildroots+=("$official/amd64-stage0"); fi
     fi
-    builder_key=09FFC10EA273DD29A986B1108B313CEAFF592D96
+    archive_signer_fingerprint=09FFC10EA273DD29A986B1108B313CEAFF592D96
     for uri in "${buildroots[@]}"; do
-        printf 'deb [signed-by=%s,%s] %s %s main\n' "$keylist" "$builder_key" "$uri" "${suites[0]}" >> "$work/vendor.list"
+        printf 'deb [signed-by=%s,%s] %s %s main\n' "$keylist" "$archive_signer_fingerprint" "$uri" "${suites[0]}" >> "$work/vendor.list"
     done
+    # The build farm uses the supplemental repack to fill missing dependencies.
+    # Its "-ok0" versions can sort above the main archive's tested version set.
+    printf 'Package: *\nPin: release o=apt-archive\nPin-Priority: 100\n' > "$work/preferences"
     apt-get update
+    apt-cache policy binutils binutils-common libiberty-dev gcc clang-21 > "$out/toolchain-policy.txt"
+    cp "$work/preferences" "$out/build-preferences"
     cp "$work/vendor.list" "$out/build-sources.list"
     for metadata in "$work"/lists/*Internal-mirror*_InRelease; do
         grep -Fxq 'Origin: apt-archive' "$metadata"
         gpgv "${verification_keys[@]}" --status-fd 1 "$metadata" > "$work/build-signature"
-        grep -Fq "[GNUPG:] VALIDSIG $builder_key " "$work/build-signature"
+        grep -Fq "[GNUPG:] VALIDSIG $archive_signer_fingerprint " "$work/build-signature"
         cat "$work/build-signature" >> "$out/archive-signers.log"
         cp "$metadata" "$out/releases/"
     done

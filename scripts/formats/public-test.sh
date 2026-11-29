@@ -53,6 +53,8 @@ else
         dnf -y install "kernel-xxtxtop-$KREL" "kernel-xxtxtop-$KREL-devel"
         bash /verify.sh "$KREL"
         test -s "/boot/initramfs-$KREL.img"
-        dnf -y remove "kernel-xxtxtop-$KREL" "kernel-xxtxtop-$KREL-devel"
+        # dracut can bring systemd-udev into a minimal container on first install.
+        # Leave its distro-protected dependencies in place when retiring the kernel.
+        dnf -y --setopt=clean_requirements_on_remove=False remove "kernel-xxtxtop-$KREL" "kernel-xxtxtop-$KREL-devel"
         test ! -e "/boot/vmlinuz-$KREL"'
 fi
