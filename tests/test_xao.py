@@ -117,3 +117,21 @@ class PatchInputs(unittest.TestCase):
                 write(root,'patch.d/demo.patch',b'more')
             with self.assertRaises(ValueError):
                 write(root,'patch.d/../other.patch',b'diff')
+
+
+class EvidenceRetention(unittest.TestCase):
+    def test_only_original_successful_default_branch_evidence_is_eligible(self):
+        folder = Path(__file__).resolve().parents[1] / 'scripts/xao'
+        with patch.object(sys, 'path', [str(folder), *sys.path]):
+            from retention import origin
+        project = dict(id=1, default_branch='triple')
+        source = dict(id=5, head_branch='triple', head_sha='a'*40, repository_id=1, head_repository_id=1)
+        row = dict(id=9, name='sysupgrade-test', size_in_bytes=42, expired=False, digest='sha256:'+'a'*64,
+                   workflow_run=source, expires_at='2026-12-01T00:00:00Z')
+        run = dict(id=5, repository=project, head_repository=project, head_branch='triple', head_sha='a'*40,
+                   event='workflow_dispatch', conclusion='success', path='.github/workflows/openwrt-release.yml')
+        self.assertEqual(origin(row, run, project)['run_id'], 5)
+        for changed in [dict(event='pull_request'), dict(path='.github/workflows/build.yml'),
+                        dict(head_repository={'id':2}), dict(head_branch='other'), dict(conclusion='failure')]:
+            with self.assertRaises(ValueError):
+                origin(row, dict(run, **changed), project)

@@ -1,0 +1,23 @@
+name: Preserve verified evidence before artifact expiry
+on:
+  schedule:
+    - cron: '28 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      artifact_id: {type: string, description: Optional original evidence artifact ID}
+permissions: {actions: read, contents: read}
+jobs:
+  preserve:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - env: {GH_TOKEN: '${{ github.token }}', ARTIFACT_ID: '${{ inputs.artifact_id }}'}
+        run: |
+          args=()
+          if [[ -n $ARTIFACT_ID ]]; then args+=(--artifact-id "$ARTIFACT_ID"); fi
+          python3 scripts/xao/retention.py --output evidence "${args[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: {name: 'preserved-evidence-${{ github.run_id }}-${{ github.run_attempt }}', path: evidence/, retention-days: 90, compression-level: 0}
