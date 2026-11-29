@@ -1,0 +1,31 @@
+{
+  "targets": ["x86/64", "armsr/armv8", "mediatek/filogic", "rockchip/armv8", "bcm27xx/bcm2711", "qualcommax/ipq807x", "ath79/generic", "ramips/mt7621"],
+  "editions": {
+    "standard": [],
+    "performance": ["offload", "diagnostics"],
+    "engineer": ["diagnostics", "capture"],
+    "enterprise": ["multiwan", "routing", "snmp"],
+    "security": ["wireguard"],
+    "virtual": ["virtio", "diagnostics"]
+  },
+  "features": {
+    "diagnostics": ["iperf3", "ethtool", "mtr"],
+    "capture": ["tcpdump"],
+    "offload": ["kmod-nft-offload"],
+    "sqm": ["luci-app-sqm", "kmod-sched-cake"],
+    "multiwan": ["luci-app-mwan3"],
+    "routing": ["frr", "frr-zebra"],
+    "snmp": ["snmpd"],
+    "wireguard": ["luci-proto-wireguard", "wireguard-tools"],
+    "openvpn": ["openvpn-openssl"],
+    "virtio": [],
+    "dns": ["unbound-daemon"],
+    "adguard": ["adguardhome"],
+    "usb": ["block-mount", "kmod-usb-storage"],
+    "samba": ["samba4-server"],
+    "containers": ["dockerd"],
+    "bbr": ["kmod-tcp-bbr"],
+    "overlay-network": ["ip-full", "vxlan", "gre"],
+    "telemetry": ["collectd", "conntrack"]
+  }
+}

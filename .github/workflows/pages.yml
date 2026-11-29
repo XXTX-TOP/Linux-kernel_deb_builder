@@ -22,7 +22,7 @@ on:
     types: [published, unpublished, deleted, edited]
   # Only the default branch supplies executable code. Artifact contents are parsed as bounded data.
   workflow_run: # zizmor: ignore[dangerous-triggers]
-    workflows: ["Build kernel deb packages", "Recover and verify Debian packages", "Compare verified kernels in QEMU", "Kernel fault injection", "Lab build performance", "Kernel guest and distribution lab", "Weekly deep guest validation", "Run upstream KUnit in a diagnostic UML kernel", "Publish native kernel toolchains", "Verify distribution packages", "Test one-time xkernel GRUB rollback", "Independent kernel reproducibility check", "Package verified kernels", "Boot verified official distribution media"]
+    workflows: ["Build kernel deb packages", "Recover and verify Debian packages", "Compare verified kernels in QEMU", "Kernel fault injection", "Lab build performance", "Kernel guest and distribution lab", "Weekly deep guest validation", "Run upstream KUnit in a diagnostic UML kernel", "Publish native kernel toolchains", "Verify distribution packages", "Test one-time xkernel GRUB rollback", "Independent kernel reproducibility check", "Package verified kernels", "Boot verified official distribution media", "Cross-build Linux for RISC-V and LoongArch", "Build and validate OpenWrt"]
     types: [completed]
     branches: [triple]
 

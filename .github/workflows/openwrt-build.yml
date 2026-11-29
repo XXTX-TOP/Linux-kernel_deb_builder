@@ -1,0 +1,54 @@
+name: Build and validate OpenWrt
+on:
+  workflow_dispatch:
+    inputs:
+      version: {type: choice, options: ['25.12.6', '24.10.8']}
+      target: {type: choice, options: [x86/64, armsr/armv8, mediatek/filogic, rockchip/armv8, bcm27xx/bcm2711, qualcommax/ipq807x, ath79/generic, ramips/mt7621]}
+      device: {description: Exact device profile from upstream profiles.json, type: string, default: generic}
+      edition: {type: choice, options: [standard, performance, engineer, enterprise, security, virtual]}
+      features: {description: Optional comma-separated feature IDs, type: string}
+      mode: {type: choice, options: [imagebuilder, sdk, full, catalog]}
+permissions: {contents: read}
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    env:
+      VERSION: ${{ inputs.version }}
+      TARGET: ${{ inputs.target }}
+      DEVICE: ${{ inputs.device }}
+      EDITION: ${{ inputs.edition }}
+      FEATURES: ${{ inputs.features }}
+      MODE: ${{ inputs.mode }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - name: Validate request before fetching the build environment
+        run: |
+          python3 -c 'import sys; sys.path.insert(0,"openwrt"); from build import selections; selections(*sys.argv[1:])' "$TARGET" "$DEVICE" "$EDITION" "$FEATURES"
+          echo "PLATFORM=${TARGET//\//-}" >> "$GITHUB_ENV"
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: .openwrt-cache
+          key: openwrt-1-${{ inputs.version }}-${{ env.PLATFORM }}-${{ inputs.mode }}
+      - name: Install OpenWrt host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y build-essential clang flex bison g++ gawk gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev python3-setuptools python3-pyelftools python3-venv rsync unzip zlib1g-dev file wget libelf-dev swig xsltproc zstd time perl-modules-5.38
+      - id: build
+        name: Verify release and build the requested device
+        run: |
+          python3 openwrt/build.py "$MODE" --version "$VERSION" --target "$TARGET" --device "$DEVICE" --edition "$EDITION" --features "$FEATURES" --work "$RUNNER_TEMP/openwrt" --output firmware
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: {name: openwrt-firmware, path: firmware/, retention-days: 7, compression-level: 0}
+      - name: Start firmware on isolated LAN and WAN
+        if: (inputs.mode == 'imagebuilder' || inputs.mode == 'full') && (inputs.target == 'x86/64' || inputs.target == 'armsr/armv8')
+        run: |
+          sudo apt-get install --no-install-recommends -y qemu-system-x86 qemu-system-arm qemu-efi-aarch64 iproute2 dnsmasq-base dnsutils udhcpc iperf3
+          bash openwrt/network-lab.sh firmware network "$TARGET"
+      - if: always()
+        run: |
+          python3 openwrt/report.py firmware network "$TARGET" "$VERSION" "$MODE" "${{ steps.build.outcome }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with: {name: lab-report-openwrt, path: network/, retention-days: 30}

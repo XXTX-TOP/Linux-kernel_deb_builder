@@ -1,0 +1,20 @@
+# OpenWrt 固件构建与验证
+
+在 Kernel Center 的 OpenWrt 页面选定发行版本、目标、设备型号、构建方式与软件包组合，复制命令后可以使用自己的 GitHub 登录身份发起构建。也可直接打开 [Actions 工作流](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/workflows/openwrt-build.yml)。官方 target、subtarget 与设备 profile 共同标识一个固件。Filogic 应选与实物硬件版本及闪存布局一致的 profile。
+
+```bash
+gh workflow run openwrt-build.yml --ref triple -f version=25.12.6 -f target=x86/64 -f device=generic -f mode=imagebuilder -f edition=engineer -f features=wireguard
+```
+
+| 方式 | 构建输入与结果 |
+| --- | --- |
+| catalog | 用固定 OpenWrt 构建公钥验证上游清单，再校验设备、内核 ABI、源码和 feeds 元数据。 |
+| imagebuilder | 下载与 target 对应的官方工具归档，每次校验 SHA-256，用官方包管理器解析依赖并生成设备镜像。 |
+| sdk | 用同版本同目标的 SDK 编译仓库中的只读板卡信息工具 `xxtx-platform`。25.12 产出 APK，24.10 产出 IPK。 |
+| full | 校验上游签名的版本标签和构建修订的对应关系，按签名清单锁定 feeds，生成配置、预下载依赖并构建固件。 |
+
+25.12.6 为当前主线基线，24.10.8 用于历史兼容。可用设备以该版本通过签名核验的 `profiles.json` 为准。工程版选入 iperf3、ethtool、mtr 和 tcpdump。Performance 启用软件流量卸载和 packet steering。选择 SQM 时需使用其他版本配置。添加软件包可能超出目标闪存，ImageBuilder 最终产物和退出状态决定能否交付。
+
+运行工件 `openwrt-firmware` 包含固件、实际大小、文件摘要、上游签名和设备清单；`lab-report-openwrt` 提供阶段耗时。对 x86/64 和 ARM64 虚拟目标，实验室从生成的磁盘映像启动 QEMU，使用独立 LAN/WAN 命名空间验证 DHCP、DNS、NAT 转发及 TCP/UDP 吞吐。吞吐量受托管运行器与模拟设备影响。实体路由器的无线、交换芯片和救援分区需要对应板卡记录。固件构建工作流拥有只读权限，实验工件可从对应 Actions 运行下载。
+
+发行依据见 [官方版本目录](https://downloads.openwrt.org/releases/)、[OpenWrt 发布标签](https://github.com/openwrt/openwrt/releases)、[上游签名公钥仓库](https://github.com/openwrt/keyring/tree/fbae29d730f81c892f52e0ff00fe867444aeeae6)。
