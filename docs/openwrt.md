@@ -39,3 +39,7 @@ SDK 产出的 `xxtx-platform` 提供板卡身份和升级工具，`luci-app-xxtx
 | OpenWrt 24.10.8 | [opkg 目录及索引](https://xxtx-top.github.io/Linux-kernel_deb_builder/openwrt/feeds/openwrt-feed-v24.10.8-r46232448788/Packages.gz) | [opkg 更新及安装](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46278338067) |
 
 每个固定版本的软件源有自己的原生公钥。先通过项目发布公钥验证 Release 的 `SHA256SUMS.sig`，再用该清单核对原生公钥。APK 客户端把核验后的 `xxtx-feed.pem` 放入 `/etc/apk/keys/`，在 `/etc/apk/repositories.d/99-xxtx.list` 写入对应 Pages 软件源目录下 `packages.adb` 的完整 URL。opkg 客户端用 `usign -F -p xxtx-feed.pub` 获取核验后公钥的标识，以该标识为文件名放入 `/etc/opkg/keys/`，在 `/etc/opkg/customfeeds.conf` 增加 `src/gz xxtx <Pages 软件源目录 URL>`。更新索引后安装 `luci-app-xxtx-upgrade`，包管理器会同时安装 `xxtx-platform` 及其依赖。
+
+### Full 源码固件的内核模块 ABI
+
+Full 渠道用同一签名发行版源码和目标架构生成固件。重新配置内核后，OpenWrt 内核包版本中的 vermagic 可能与官方二进制固件不同。正式验收从已核对摘要的候选 rootfs 直接取出 APK/opkg 安装数据库，检查内核包的版本、架构和每个声明了内核依赖的 kmod。QEMU 先引导官方镜像，再实际 sysupgrade，分别从前后两个系统读取已装 kernel 的完整版本。签名后的 upgrade.json 记录这两套 ABI、候选包身份以及 rootfs 摘要。索引的 mode 为 full，upstream_kmod_abi_matches 表明能否使用该官方内核 ABI 的模块。在两者不同时，只使用与此 Full 构建完全匹配的模块，禁止强制忽略包依赖。

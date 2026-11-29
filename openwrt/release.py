@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from build import BUILDSIGNER, VERSIONS, digest
+from full_abi import inspect as inspect_native_abi
 from reuse import recipe
 
 
@@ -22,7 +23,11 @@ def validated(firmware, lab, run_id, commit, repository):
     if any(results.get(name) != 'PASS' for name in required) or any(v in ('FAIL','ERROR') for v in results.values()):
         raise ValueError('Network verification is incomplete')
     profile = json.loads((firmware / 'upstream-profiles.json').read_text())
-    if (profile['version_number'], profile['target'], profile['linux_kernel']) != (version, target, info['kernel']):
+    native = info['kernel']
+    official = profile['linux_kernel']
+    same_series = (native['version'], native['release']) == (official['version'], official['release'])
+    if ((profile['version_number'], profile['target']) != (version, target) or not same_series
+        or (info['mode'] == 'imagebuilder' and native != official)):
         raise ValueError('Firmware ABI or upstream catalog does not match')
     row = profile['profiles'][device]
     prefix = row['image_prefix'] + '-'
@@ -34,6 +39,7 @@ def validated(firmware, lab, run_id, commit, repository):
         if digest(firmware / name) != item['sha256'] or (firmware / name).stat().st_size != item['bytes']:
             raise ValueError('Firmware size or digest mismatch')
         indexed[name] = item
+    source_abi = inspect_native_abi(firmware, indexed, row, info, profile) if info['mode'] == 'full' else {}
     allowed = set(indexed) | {'firmware.json', 'resolved-packages.txt', 'source.config', 'source-commit',
         'upstream-sha256sums', 'upstream-sha256sums.asc', 'upstream-config.buildinfo','upstream-feeds.buildinfo',
         'upstream-version.buildinfo','upstream-profiles.json'}
@@ -47,7 +53,7 @@ def validated(firmware, lab, run_id, commit, repository):
     return dict(schema_version=1, version=version, target=target, device=device,
         supported_devices=row['supported_devices'], edition=info['edition'], features=info['features'], kernel=info['kernel'],
         build_commit=commit, mode=info['mode'], recipe=recipe(commit), upstream_manifest=digest(firmware/'upstream-sha256sums'),
-        run_id=run_id, evidence=f'https://github.com/{repository}/actions/runs/{run_id}', images=variants)
+        run_id=run_id, evidence=f'https://github.com/{repository}/actions/runs/{run_id}', images=variants, **source_abi)
 
 
 if __name__ == '__main__':

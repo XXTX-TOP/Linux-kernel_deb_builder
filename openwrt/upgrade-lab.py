@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 from build import ROOT, asset, digest, metadata, run
+from full_abi import versions
 
 serial = runpy.run_path(str(ROOT/'network-console.py'))['run']
 
@@ -49,6 +50,19 @@ def retained_identity(output, version, target, kernel, nonce):
     return output.splitlines().count(f'{version} {target} {kernel} {nonce}') == 1
 
 
+def guest_kernel_package(sock, expected):
+    command = (
+        "if [ -f /lib/apk/db/installed ]; then "
+        "awk -F: '$1==\"P\" {k=($2==\"kernel\")} k && $1==\"V\" {print $2}' /lib/apk/db/installed; "
+        "else opkg status kernel | sed -n 's/^Version: //p'; fi"
+    )
+    status, text = serial(sock, command)
+    observed = [line.strip() for line in text.splitlines() if line.strip() in versions(expected)]
+    if status or len(observed) != 1:
+        raise RuntimeError(f"Guest kernel package does not match the expected ABI: {text}")
+    return observed[0]
+
+
 def verify(firmware, report):
     manifest=json.loads((firmware/'upgrade.json').read_text())
     arch,version=manifest['target'],manifest['version']
@@ -84,6 +98,9 @@ def verify(firmware, report):
             try:
                 log = report / 'upgrade-console.log'
                 first=ready(sock,vm,log)
+                kernel_packages = {}
+                if manifest['mode'] == 'full':
+                    kernel_packages['stock'] = guest_kernel_package(sock, info['linux_kernel'])
                 witness = None
                 if 'diagnostics' in manifest['features']:
                     original_status, _ = serial(sock, 'command -v iperf3')
@@ -104,6 +121,10 @@ def verify(firmware, report):
                 status, evidence=serial(sock,". /etc/openwrt_release; printf '%s %s %s %s' \"$DISTRIB_RELEASE\" \"$DISTRIB_TARGET\" \"$(uname -r)\" \"$(cat /etc/xxtx-upgrade-trial)\"")
                 if status or not retained_identity(evidence, version, arch, manifest['kernel']['version'], stamp):
                     raise RuntimeError(f'Upgraded guest identity or retained configuration mismatch: {evidence}')
+                if manifest['mode'] == 'full':
+                    kernel_packages['candidate'] = guest_kernel_package(sock, manifest['kernel'])
+                    if kernel_packages['candidate'] != manifest['kernel_package']['version']:
+                        raise RuntimeError('Upgraded disk differs from the source-built rootfs package database')
                 if witness:
                     installed, _ = serial(sock, 'command -v iperf3 && iperf3 --version')
                     if installed:
@@ -111,7 +132,7 @@ def verify(firmware, report):
                     witness['present_after_upgrade'] = True
                 return dict(name='sysupgrade with retained configuration',status='PASS',seconds=round(time.monotonic()-started,2),
                     detail=dict(target=arch,original='official same-release image',candidate=candidates[0]['sha256'],
-                                before=first,after=second,version=version,retained=True,feature_witness=witness))
+                                before=first,after=second,version=version,retained=True,feature_witness=witness,kernel_packages=kernel_packages))
             finally:
                 vm.terminate()
                 try: vm.wait(timeout=8)

@@ -38,7 +38,8 @@ def main(repository, output):
                 not re.fullmatch(r'[a-zA-Z0-9._+-]+', i['name']) or i['name'] not in names for i in info['images']):
                 raise ValueError('Public release assets are incomplete')
             result.append(dict(tag=tag, target=info['target'], device=info['device'], edition=info['edition'],
-                version=info['version'], published_at=row['published_at'], url=base, evidence=info['evidence']))
+                version=info['version'], mode=info['mode'], kernel=info['kernel'],
+                upstream_kmod_abi_matches=info.get('upstream_kmod_abi_matches', True), published_at=row['published_at'], url=base, evidence=info['evidence']))
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({'schema_version':1,'items':sorted(result,key=lambda r:r['published_at'],reverse=True)},
                                  separators=(',',':'))+'\n')
