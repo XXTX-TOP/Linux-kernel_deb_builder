@@ -43,8 +43,6 @@ on:
       - keys/release.asc
       - config_setup.sh
       - get-newest-version.py
-  schedule:
-    - cron: '30 5 * * *'
   workflow_dispatch:
     inputs:
       xao_key: {description: Optional scheduler correlation ID, type: string}
@@ -98,6 +96,7 @@ jobs:
     outputs:
       version: ${{ steps.reserve.outputs.version }}
       reserved: ${{ steps.reserve.outputs.reserved }}
+      superseded: ${{ steps.reserve.outputs.superseded }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -108,11 +107,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          QUEUED_VERSION: ${{ inputs.version }}
+          SCHEDULED_RELEASE: ${{ inputs.xao_key != '' && inputs.channel == 'stable' && inputs.publish }}
         run: |
           row=$(python3 get-newest-version.py stable)
           IFS=$'\t' read -r version _ <<< "$row"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          if [[ $GITHUB_EVENT_NAME != workflow_dispatch ]]; then
+          if [[ $SCHEDULED_RELEASE == true && -n $QUEUED_VERSION && $QUEUED_VERSION != "$version" ]]; then
+            echo 'Upstream stable advanced while the candidate was queued.' >> "$GITHUB_STEP_SUMMARY"
+            echo 'reserved=false' >> "$GITHUB_OUTPUT"
+            echo 'superseded=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ $GITHUB_EVENT_NAME != workflow_dispatch || $SCHEDULED_RELEASE == true ]]; then
             plan=$(python3 scripts/plan-builds.py "$version" all --incremental)
             if [[ $(jq '.include | length' <<< "$plan") == 0 ]]; then
               echo 'The current signed release covers these inputs.' >> "$GITHUB_STEP_SUMMARY"
@@ -130,7 +137,7 @@ jobs:
       packages: read
     needs: [quality, candidate]
     if: >-
-      !cancelled() && needs.quality.result == 'success'
+      !cancelled() && needs.quality.result == 'success' && needs.candidate.outputs.superseded != 'true'
     uses: ./.github/workflows/kernel.yml
     with:
       channel: ${{ needs.candidate.outputs.version && 'exact' || inputs.channel || 'stable' }}
@@ -148,7 +155,7 @@ jobs:
       compiler: ${{ inputs.compiler || 'gcc' }}
       boot_test: ${{ github.event_name != 'workflow_dispatch' || inputs.boot_test }}
       cache: ${{ github.event_name != 'workflow_dispatch' || inputs.cache }}
-      incremental: ${{ github.ref_name == github.event.repository.default_branch && github.event_name != 'workflow_dispatch' }}
+      incremental: ${{ github.ref_name == github.event.repository.default_branch && (github.event_name != 'workflow_dispatch' || (inputs.xao_key != '' && needs.candidate.result == 'success')) }}
       before: ${{ github.event.before || '' }}
 
   release-tests:
@@ -260,8 +267,8 @@ jobs:
         run: bash packaging/publish-release.sh assets "$VERSION" "$GITHUB_RUN_NUMBER"
 
   requested-publication:
-    needs: [publish]
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.publish && needs.publish.result != 'success' }}
+    needs: [candidate, publish]
+    if: ${{ !cancelled() && !(inputs.xao_key != '' && needs.candidate.outputs.reserved == 'false') && github.event_name == 'workflow_dispatch' && inputs.publish && needs.publish.result != 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:

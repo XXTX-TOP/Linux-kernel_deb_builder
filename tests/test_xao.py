@@ -9,6 +9,21 @@ with patch.object(sys, 'path', [str(Path(__file__).resolve().parents[1] / 'scrip
 
 
 class SchedulerTests(unittest.TestCase):
+    def test_stable_queue_pins_the_version_and_skips_a_delivered_pair(self):
+        with patch.object(scheduler, 'upstream', return_value='7.3.6'):
+            with patch.object(scheduler.subprocess, 'check_output', return_value='{"include":[]}'):
+                self.assertIsNone(scheduler.task('kernel-upstream-updated', {}, {}))
+            with patch.object(scheduler.subprocess, 'check_output', return_value='{"include":[{"arch":"arm64"}]}'):
+                _, inputs, priority, slots, version = scheduler.task('kernel-upstream-updated', {}, {})
+        self.assertEqual((inputs['version'], priority, slots, version), ('7.3.6', 1, 2, '7.3.6'))
+        self.assertTrue(inputs['publish'])
+
+    def test_retention_is_independent_of_unrelated_new_compilers(self):
+        self.assertEqual(scheduler.recipe_paths('actions-inventory.yml'), ['.github/workflows/actions-inventory.yml'])
+        for config in ('config', 'config-x/arm64/desktop.config'):
+            self.assertIn(config, scheduler.recipe_paths('build.yml'))
+        self.assertIn('openwrt', scheduler.recipe_paths('immortalwrt.yml'))
+
     def test_event_boundary_and_priority(self):
         with patch.object(scheduler, 'upstream', return_value='7.3.6'):
             custom = scheduler.task('custom-kernel', dict(version='7.3.6', architecture='arm64'), {})

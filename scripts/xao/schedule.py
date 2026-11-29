@@ -79,6 +79,8 @@ def task(event, payload, context):
             if not plan['include']:
                 return None
         inputs = dict(channel=channel, architecture='all', publish=channel=='stable', boot_test=True)
+        if channel == 'stable':
+            inputs['version'] = version
         if series:
             inputs['lts_series'] = series
         return 'build.yml', inputs, {'stable':1,'longterm':2,'mainline':4}[channel], 2, version
@@ -145,6 +147,33 @@ def request_key(workflow, inputs, identity, recipe):
     return hashlib.sha256(json.dumps([workflow, inputs, identity, recipe], sort_keys=True).encode()).hexdigest()[:28]
 
 
+def recipe_paths(workflow):
+    """Hash the inputs that can affect the destination job, independent of other queue traffic."""
+    common = ['.github/workflows/' + workflow]
+    if workflow == 'actions-inventory.yml':
+        return common
+    if workflow == 'build.yml':
+        import runpy
+        plan = runpy.run_path('scripts/plan-builds.py')
+        return common + [*plan['COMMON'], *plan['CONFIGS'].values(), *plan['DISTRIBUTION'], 'scripts/plan-builds.py']
+    if workflow == 'verify-public.yml':
+        return common + ['scripts/public-apt.py', 'packaging', 'keys/release.asc', 'src/kernel_builder']
+    if workflow == 'kernel-security.yml':
+        return common + ['scripts/diagnostics', 'scripts/verified-source.sh', 'get-newest-version.py', 'src', 'keys']
+    roots = {
+        'openwrt-build.yml': ['openwrt'],
+        'immortalwrt.yml': ['immortalwrt', 'openwrt'],
+        'xolt-compare.yml': ['toolchains'],
+        'xolt-environment.yml': ['toolchains'],
+        'distribution-packages.yml': [],
+        'cross-kernel.yml': [],
+        'regression-bisect.yml': [],
+    }
+    # These jobs call shared shell/Python tooling for source, config, validation and packaging.
+    return common + roots[workflow] + ['scripts', 'packaging', 'configs', 'config-x', 'config',
+                                      'src', 'keys', '.github/actions', 'get-newest-version.py', 'config_setup.sh']
+
+
 def capacity():
     listing = repo('/actions/runs?status=in_progress&per_page=100')
     if listing['total_count'] > len(listing['workflow_runs']):
@@ -194,15 +223,8 @@ def main():
         route = task(event, payload, context)
         if route:
             workflow, inputs, priority, slots, identity = route
-            paths = ['.github/workflows/' + workflow, 'scripts/xao']
-            if workflow == 'build.yml':
-                import runpy
-                plan = runpy.run_path('scripts/plan-builds.py')
-                paths.extend([*plan['COMMON'], *plan['CONFIGS'].values(), *plan['DISTRIBUTION']])
-            else:
-                paths.extend({'openwrt-build.yml':['openwrt'], 'immortalwrt.yml':['immortalwrt'],
-                              'xolt-compare.yml':['scripts/xolt'], 'xolt-environment.yml':['scripts/xolt']}.get(workflow,['scripts','packaging']))
-            recipe = hashlib.sha256(subprocess.check_output(['git','ls-tree','-r','HEAD','--',*paths])).hexdigest()
+            tree = subprocess.check_output(['git', 'ls-tree', '-r', 'HEAD', '--', *recipe_paths(workflow)])
+            recipe = hashlib.sha256(tree).hexdigest()
             key = request_key(workflow, inputs, identity, recipe)
             action = 'duplicate' if key in queue.rows else 'queued'
             if key in queue.rows:

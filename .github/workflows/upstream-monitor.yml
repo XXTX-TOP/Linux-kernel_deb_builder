@@ -1,0 +1,13 @@
+name: Check upstream Linux stable for both native architectures
+on:
+  schedule:
+    - cron: '30 5 * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  stable:
+    if: github.ref_name == github.event.repository.default_branch
+    uses: ./.github/workflows/orchestrator.yml
+    permissions: {actions: write, contents: write}
+    with:
+      event: kernel-upstream-updated
