@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# Boot the publisher's unmodified complete Live ISO through UEFI and a serial report probe.
+set -euo pipefail
+scripts=$(cd "$(dirname "$0")" && pwd)
+distro=$1 mode=$2 out=$(realpath -m "$3")
+bundle=$(realpath -m "${4:-bundle}")
+mkdir -p "$out"
+IFS=$'\t' read -r id edition family _major algorithm release_hash media source kernel initrd < <(
+    awk -F '\t' -v id="$distro" '$1 == id {print}' "$scripts/distro-media.tsv")
+[[ $id == "$distro" && $algorithm =~ ^(sha256|md5)$ && $mode =~ ^(vendor|project)$ ]]
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+cd "$work"
+printf 'media=%s\nedition=%s\nofficial_source=%s\nofficial_%s=%s\n' \
+    "$media" "$edition" "$source" "$algorithm" "$release_hash" > "$out/media.txt"
+aria2c --allow-overwrite=true --auto-file-renaming=false --file-allocation=none --max-tries=3 \
+    --retry-wait=5 --timeout=40 --connect-timeout=20 -j1 -s6 -x6 --summary-interval=45 -o media.iso "$media"
+printf '%s  media.iso\n' "$release_hash" | "${algorithm}sum" --check --strict
+sha256sum media.iso >> "$out/media.txt"
+mkdir -p extra/scripts/init-bottom extra/xxtx
+xorriso -osirrox on -indev media.iso -extract "$initrd" vendor-initrd
+unmkinitramfs vendor-initrd native-initrd
+mapfile -t orders < <(find native-initrd -type f -path '*/scripts/init-bottom/ORDER')
+if (( ${#orders[@]} == 1 )); then
+    cp "${orders[0]}" extra/scripts/init-bottom/ORDER
+    printf '\n/scripts/init-bottom/zz-xxtx-lab "$@"\n' >> extra/scripts/init-bottom/ORDER
+elif (( ${#orders[@]} > 1 )); then
+    echo "Ambiguous init-bottom ordering in the vendor initramfs" >&2; exit 1
+fi
+cp "$scripts/distro-guest.sh" extra/xxtx/observe
+cat > extra/scripts/init-bottom/zz-xxtx-lab <<'HOOK'
+#!/bin/sh
+case "$1" in prereqs) exit 0;; esac
+base=${rootmnt:-/root}
+test -d "$base/etc" || exit 1
+mkdir -p "$base/etc/xxtx-lab" "$base/etc/systemd/system/multi-user.target.wants"
+cp /xxtx/observe "$base/etc/xxtx-lab/observe"
+chmod 755 "$base/etc/xxtx-lab/observe"
+cat > "$base/etc/systemd/system/xxtx-live-probe.service" <<'UNIT'
+[Unit]
+Description=Observe the distribution's real live userspace
+After=basic.target
+[Service]
+Type=simple
+ExecStart=/etc/xxtx-lab/observe
+UNIT
+ln -sf ../xxtx-live-probe.service "$base/etc/systemd/system/multi-user.target.wants/xxtx-live-probe.service"
+HOOK
+chmod +x extra/scripts/init-bottom/zz-xxtx-lab
+selected="(\$live)$kernel"
+if [[ $mode == project ]]; then
+    release=$(jq -er .kernelrelease "$bundle/build-info.json")
+    [[ $release =~ ^[0-9][A-Za-z0-9.+_-]+$ ]]
+    dpkg-deb -x "$bundle"/linux-image-*.deb pkg
+    if [[ -d pkg/usr/lib/modules && ! -e pkg/lib ]]; then ln -s usr/lib pkg/lib; fi
+    depmod -b pkg "$release"
+    tree="lib/modules/$release"
+    srcroot=$(realpath "pkg/$tree")
+    destination="extra/$tree"
+    if find native-initrd -type d -path '*/usr/lib/modules' | grep -q .; then destination="extra/usr/$tree"; fi
+    mkdir -p "$destination"
+    cp "$srcroot"/modules.* "$destination/"
+    for module in isofs squashfs erofs overlay loop ahci ata_piix sr_mod sd_mod virtio_blk virtio_pci \
+            virtio_gpu bochs drm_kms_helper usbhid hid_generic evdev nls_utf8 udf ext4 fuse dm_mod; do
+        modules=$(modprobe -d "$PWD/pkg" -S "$release" --show-depends "$module" 2>/dev/null) || continue
+        while read -r action file _; do
+            [[ $action == insmod ]] || continue
+            path=$(realpath "$file")
+            [[ $path == "$srcroot/"* ]]
+            install -Dm644 "$path" "$destination/${path#"$srcroot/"}"
+        done <<< "$modules"
+    done
+    cp "pkg/boot/vmlinuz-$release" project-kernel
+    selected="(\$probe)/project-kernel"
+fi
+(cd extra && find . -print0 | sort -z | cpio --null -o -H newc --owner=0:0) | gzip -1n > extra.gz
+if [[ $family == deepin ]]; then options='boot=live union=overlay locales=C.UTF-8'; else options='boot=casper locale=C.UTF-8 live ignore_uuid'; fi
+cat > grub.cfg <<CFG
+serial --unit=0 --speed=115200
+terminal_output serial
+search --file --set=live $initrd
+search --file --set=probe /xxtx-probe
+echo XXTX_UEFI_GRUB $id
+linux $selected $options console=tty0 console=ttyS0,115200 panic=10
+initrd (\$live)$initrd (\$probe)/extra.gz
+boot
+CFG
+cp grub.cfg "$out/"
+grub-mkstandalone -O x86_64-efi --fonts='' --locales='' -o BOOTX64.EFI "boot/grub/grub.cfg=grub.cfg"
+size=$((64 + $(du -m extra.gz | cut -f1) * 2))
+if [[ $mode == project ]]; then size=$((size + 32)); fi
+truncate -s "${size}M" esp.img
+mkfs.vfat esp.img >/dev/null
+mmd -i esp.img ::/EFI ::/EFI/BOOT
+mcopy -i esp.img BOOTX64.EFI ::/EFI/BOOT/BOOTX64.EFI
+touch xxtx-probe
+mcopy -i esp.img xxtx-probe extra.gz ::/
+if [[ $mode == project ]]; then mcopy -i esp.img project-kernel ::/; fi
+cp /usr/share/OVMF/OVMF_VARS_4M.fd vars.fd
+accel=tcg cpu=max
+if [[ -r /dev/kvm && -w /dev/kvm ]]; then accel=kvm; cpu=host; fi
+echo "QEMU accelerator: $accel" >> "$out/media.txt"
+status=0
+timeout -k 10s 14m qemu-system-x86_64 -machine q35 -accel "$accel" -cpu "$cpu" -smp 2 -m 4096 \
+    -display none -vga virtio -serial stdio -monitor none -no-reboot -nic none -boot order=c \
+    -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+    -drive if=pflash,format=raw,file=vars.fd -drive if=virtio,format=raw,file=esp.img -cdrom media.iso \
+    > "$out/serial.log" 2>&1 || status=$?
+tr -d '\r' < "$out/serial.log" > "$out/boot.log"
+if (( status != 0 )); then tail -40 "$out/boot.log"; exit "$status"; fi
