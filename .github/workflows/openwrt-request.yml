@@ -1,0 +1,32 @@
+name: Dispatch approved OpenWrt request
+on:
+  # Only the base branch supplies code. A current writer approves immutable input.
+  issue_comment: # zizmor: ignore[dangerous-triggers]
+    types: [created]
+permissions: {}
+jobs:
+  dispatch:
+    if: github.event.comment.body == '/openwrt build' && !github.event.issue.pull_request && github.event.issue.state == 'open'
+    runs-on: ubuntu-24.04
+    permissions: {contents: read, issues: read, actions: write}
+    concurrency: {group: 'openwrt-issue-${{ github.event.issue.number }}', queue: max}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {ref: '${{ github.event.repository.default_branch }}', persist-credentials: false}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          WRITER: ${{ github.event.sender.login }}
+          TRIGGER: ${{ github.triggering_actor }}
+          ISSUE: ${{ github.event.issue.number }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY"
+          perm=$(gh api "$api/collaborators/$WRITER/permission" --jq .permission)
+          if [[ $WRITER != "$TRIGGER" ]]; then
+            trigger_perm=$(gh api "$api/collaborators/$TRIGGER/permission" --jq .permission)
+            [[ $trigger_perm =~ ^(admin|maintain|write)$ ]]
+          fi
+          gh api "$api/issues/$ISSUE" > "$RUNNER_TEMP/issue.json"
+          python3 openwrt/request.py "$GITHUB_EVENT_PATH" "$RUNNER_TEMP/issue.json" "$perm" |
+            jq -c --arg ref "$BRANCH" '{ref:$ref,inputs:.}' |
+            gh api -X POST "$api/actions/workflows/openwrt-build.yml/dispatches" --input -

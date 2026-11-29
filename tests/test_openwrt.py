@@ -30,3 +30,20 @@ class FirmwareTests(unittest.TestCase):
             path.write_text(("0"*64 + " *profiles.json\n") * 2)
             with self.assertRaises(ValueError):
                 build.checksums(path)
+
+
+class RequestTests(unittest.TestCase):
+    def test_stale_approval_and_untrusted_writer(self):
+        import sys
+        from unittest.mock import patch
+        import runpy
+        with patch.dict(sys.modules, {'build':build}):
+            authorize = runpy.run_path(str(Path(build.__file__).with_name('request.py')))['inputs']
+        fields = zip(('OpenWrt version','Target','Device profile','Firmware edition','Engine','Extra features'),
+                     ('25.12.6','x86/64','generic','standard','imagebuilder','_No response_'))
+        issue = dict(number=17,state='open',body='\n'.join('### '+k+'\n'+v for k,v in fields))
+        event = dict(action='created',issue=issue,comment={'body':'/openwrt build'})
+        self.assertEqual(authorize(event,issue,'write')['target'],'x86/64')
+        for live,permission in ((issue,'read'),(dict(issue,body=issue['body']+' edited'),'admin')):
+            with self.assertRaises(ValueError):
+                authorize(event,live,permission)

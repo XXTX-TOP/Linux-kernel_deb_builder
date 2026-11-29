@@ -1,0 +1,30 @@
+name: OpenWrt firmware request
+description: Build a device from verified OpenWrt release inputs
+title: "[OpenWrt] Firmware request"
+body:
+  - type: markdown
+    attributes:
+      value: "填写从 OpenWrt Builder 复制的参数。具有仓库写权限的维护者可回复 `/openwrt build` 提交此申请。结果在对应 Actions 运行中提供。"
+  - type: input
+    id: version
+    attributes: {label: OpenWrt version, placeholder: '25.12.6'}
+    validations: {required: true}
+  - type: input
+    id: target
+    attributes: {label: Target, placeholder: x86/64}
+    validations: {required: true}
+  - type: input
+    id: device
+    attributes: {label: Device profile, placeholder: generic}
+    validations: {required: true}
+  - type: input
+    id: edition
+    attributes: {label: Firmware edition, placeholder: engineer}
+    validations: {required: true}
+  - type: input
+    id: mode
+    attributes: {label: Engine, placeholder: imagebuilder}
+    validations: {required: true}
+  - type: input
+    id: features
+    attributes: {label: Extra features, placeholder: 'wireguard,diagnostics'}
