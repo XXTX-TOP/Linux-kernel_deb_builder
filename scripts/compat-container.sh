@@ -1,6 +1,33 @@
 #!/usr/bin/env bash
 # Invoked by compat-test.sh only inside its disposable container.
 set -euo pipefail
+
+module_gcc() {
+    local config=$1 alignment selection=gcc fallback=gcc-12
+    local flags=(-Werror)
+    [[ -r $config ]] || return 1
+    if grep -Fxq 'CONFIG_INIT_STACK_ALL_ZERO=y' "$config"; then
+        flags+=(-ftrivial-auto-var-init=zero)
+    fi
+    alignment=$(sed -n 's/^CONFIG_FUNCTION_ALIGNMENT=\([0-9][0-9]*\)$/\1/p' "$config")
+    if [[ -n $alignment && $alignment != 0 ]] && grep -Fxq 'CONFIG_CC_HAS_MIN_FUNCTION_ALIGNMENT=y' "$config"; then
+        flags+=("-fmin-function-alignment=$alignment")
+        fallback=gcc-14
+    fi
+    if ! gcc "${flags[@]}" -x c -c /dev/null -o /dev/null 2>/dev/null; then
+        selection=$fallback
+    fi
+    if [[ $selection != gcc && ${2:-} == install ]]; then
+        apt-get install -y --no-install-recommends "$selection" >&2 || return 1
+        "$selection" "${flags[@]}" -x c -c /dev/null -o /dev/null || return 1
+    fi
+    printf '%s\n' "$selection"
+}
+
+if [[ ${1:-} == --module-compiler ]]; then
+    module_gcc "${2:?Expected an installed kernel config}"
+    exit
+fi
 arch=$1
 [[ -e /.dockerenv && $(dpkg --print-architecture) == "$arch" ]]
 cd /packages
@@ -92,13 +119,10 @@ if grep -Fxq 'CONFIG_CC_IS_CLANG=y' "/boot/config-$release"; then
         apt-get install -y --no-install-recommends clang lld llvm
         toolchain=(LLVM=1)
     fi
-elif grep -Fqx 'CONFIG_INIT_STACK_ALL_ZERO=y' "/boot/config-$release" &&
-        ! gcc -ftrivial-auto-var-init=zero -x c -c /dev/null -o /dev/null 2>/dev/null; then
-    # Jammy ships GCC 11 by default and offers GCC 12 in its official archive.
-    # Match the hardening flag applied by the installed kernel to every module.
-    apt-get install -y --no-install-recommends gcc-12
-    gcc-12 -ftrivial-auto-var-init=zero -x c -c /dev/null -o /dev/null
-    toolchain=(CC=gcc-12)
+else
+    # Use the distribution compiler that honors both alignment and hardening in these headers.
+    selected=$(module_gcc "/boot/config-$release" install)
+    if [[ $selected != gcc ]]; then toolchain=("CC=$selected"); fi
 fi
 printf 'External module make options: %s\n' "${toolchain[*]:-distribution defaults}"
 make -C "/lib/modules/$release/build" "${toolchain[@]}" M="$PWD" modules
