@@ -47,11 +47,11 @@ else
     # Establish the project key from the checked-out repository for this independent client.
     sed -i 's@^gpgkey=.*@gpgkey=file:///project-key.asc@' xxtx.repo
     docker run --rm -v "$GITHUB_WORKSPACE/keys/release.asc:/project-key.asc:ro" -v "$PWD/xxtx.repo:/etc/yum.repos.d/xxtx.repo:ro" \
-        -e "ARCH=$arch" -e "KREL=$krel" "$image" bash -ec '
+        -v "$GITHUB_WORKSPACE/scripts/formats/rpm-verify.sh:/verify.sh:ro" -e "ARCH=$arch" -e "KREL=$krel" "$image" bash -ec '
         rpm --import /project-key.asc
         dnf -y --disablerepo="*" --enablerepo="xxtx-$ARCH" makecache
         dnf -y install "kernel-xxtxtop-$KREL" "kernel-xxtxtop-$KREL-devel"
-        rpm -V "kernel-xxtxtop-$KREL" "kernel-xxtxtop-$KREL-devel"
+        bash /verify.sh "$KREL"
         test -s "/boot/initramfs-$KREL.img"
         dnf -y remove "kernel-xxtxtop-$KREL" "kernel-xxtxtop-$KREL-devel"
         test ! -e "/boot/vmlinuz-$KREL"'

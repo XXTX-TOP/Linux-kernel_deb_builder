@@ -29,12 +29,16 @@ if [[ ${VENDOR_TARGET:-} == openkylin-* ]]; then
     vendor_list=$(mktemp --suffix=.list)
     chmod 644 "$vendor_list"
     export APT_CONFIG=/tmp/xxtx-vendor-apt.conf
-    printf 'Dir::Etc::sourcelist "%s";\nDir::Etc::sourceparts "-";\nAcquire::https::CAInfo "/vendor-ca.crt";\nAcquire::Retries "3";\nAPT::Update::Error-Mode "any";\n' "$vendor_list" > "$APT_CONFIG"
+    printf 'Dir::Etc::sourcelist "%s";\nDir::Etc::sourceparts "-";\nAcquire::https::CAInfo "/vendor-ca.crt";\nAcquire::Retries "2";\nAcquire::https::Timeout "15";\nAPT::Update::Error-Mode "any";\n' "$vendor_list" > "$APT_CONFIG"
     available=false
     for mirror in https://archive.build.openkylin.top/openkylin https://mirrors.dotsrc.org/openkylin https://mirrors.aliyun.com/openkylin; do
         : > "$vendor_list"
         for pocket in "${pockets[@]}"; do printf 'deb %s %s %s\n' "$mirror" "$pocket" "$components" >> "$vendor_list"; done
-        if apt-get update -qq && apt-get -s install build-essential initramfs-tools dkms >/dev/null; then available=true; break; fi
+        if apt-get update -qq && apt-get install -y --download-only --no-install-recommends \
+            build-essential busybox initramfs-tools kmod libelf-dev libssl-dev libxxhash0 zstd dkms; then
+            available=true
+            break
+        fi
     done
     [[ $available == true ]]
 else

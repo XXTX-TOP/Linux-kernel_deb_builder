@@ -98,6 +98,7 @@ esac
         report = dict(schema_version=1, suite="compatibility", tests=[dict(name="KVM", status="SKIP", detail="No device"),
                                                                     dict(name="guest", status="ERROR")])
         run = dict(id=2, sha="a"*40, url="run", started_at="time")
+        self.assertEqual(report_rows({},run,{"url":"artifact"}), [])
         rows = report_rows({"report.json": json.dumps(report)}, run, {"url":"artifact"})
         self.assertEqual([r["status"] for r in rows], ["SKIP", "ERROR"])
         report["tests"][0]["status"] = "queued"

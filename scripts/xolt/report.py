@@ -18,7 +18,7 @@ def summarize(root):
         sample.update(info)
         sample['linker'] = (folder/'linker.txt').read_text().splitlines()[0]
         links = [json.loads(line) for line in (folder/'links.jsonl').read_text().splitlines()]
-        final_links = [r for r in links if r['output'] == 'vmlinux' and r['exit'] == 0]
+        final_links = [r for r in links if r['output'] in ('vmlinux', 'vmlinux.unstripped') and r['exit'] == 0]
         if not final_links:
             raise ValueError('No measured vmlinux link')
         sample['vmlinux_link_seconds'] = sum(r['ns'] for r in final_links)/1e9

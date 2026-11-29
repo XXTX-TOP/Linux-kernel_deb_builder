@@ -22,7 +22,8 @@ class PairedCompilers(unittest.TestCase):
                 (d/'sample.json').write_text(json.dumps(sample))
                 (d/'build-info.json').write_text(json.dumps(build))
                 (d/'kernel.config').write_text('CONFIG_LD_VERSION='+setting+'\n')
-                (d/'links.jsonl').write_text('{"output":"vmlinux","ns":1000000000,"exit":0}\n')
+                final_output = 'vmlinux' if setting == 'clang-bfd' else 'vmlinux.unstripped'
+                (d/'links.jsonl').write_text(json.dumps(dict(output=final_output,ns=1000000000,exit=0))+'\n')
                 (d/'linker.txt').write_text(setting)
             result = summarize(root)
             self.assertEqual([r['vmlinux_link_seconds'] for r in result['samples']], [1,1])

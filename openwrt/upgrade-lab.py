@@ -65,6 +65,10 @@ def verify(firmware, report):
         with subprocess.Popen(cmd) as vm:
             try:
                 first=ready(sock,vm)
+                witness = None
+                if 'diagnostics' in manifest['features']:
+                    original_status, _ = serial(sock, 'command -v iperf3')
+                    witness = dict(binary='iperf3', present_in_stock=original_status == 0)
                 stamp=secrets.token_hex(16)
                 setup=(f"mkdir -p /mnt/trial && mount -t ext4 -o ro,noload /dev/vdb /mnt/trial && "
                        f"cp /mnt/trial/upgrade.img.gz /tmp/trial.img.gz && umount /mnt/trial && "
@@ -80,9 +84,14 @@ def verify(firmware, report):
                 status, evidence=serial(sock,". /etc/openwrt_release; printf '%s %s %s %s' \"$DISTRIB_RELEASE\" \"$DISTRIB_TARGET\" \"$(uname -r)\" \"$(cat /etc/xxtx-upgrade-trial)\"")
                 if status or evidence.strip()!=f"{version} {arch} {manifest['kernel']['version']} {stamp}":
                     raise RuntimeError(f'Upgraded guest identity or retained configuration mismatch: {evidence}')
+                if witness:
+                    installed, _ = serial(sock, 'command -v iperf3 && iperf3 --version')
+                    if installed:
+                        raise RuntimeError('The upgraded diagnostic firmware is missing iperf3')
+                    witness['present_after_upgrade'] = True
                 return dict(name='sysupgrade with retained configuration',status='PASS',seconds=round(time.monotonic()-started,2),
                     detail=dict(target=arch,original='official same-release image',candidate=candidates[0]['sha256'],
-                                before=first,after=second,version=version,retained=True))
+                                before=first,after=second,version=version,retained=True,feature_witness=witness))
             finally:
                 vm.terminate()
                 try: vm.wait(timeout=8)

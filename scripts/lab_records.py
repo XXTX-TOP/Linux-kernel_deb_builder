@@ -18,6 +18,9 @@ def short(value, limit=500):
 
 
 def report_rows(files, run, artifact):
+    # Failed jobs can upload raw diagnostics without a completed report.
+    if "report.json" not in files:
+        return []
     report = json.loads(files["report.json"])
     if not isinstance(report, dict) or report.get("schema_version") != 1 or not isinstance(report.get("suite"), str):
         raise ValueError("Unknown testing lab report schema")

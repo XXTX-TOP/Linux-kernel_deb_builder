@@ -43,7 +43,7 @@ jobs:
           export VERSION SOURCE
           for arch in riscv64 loong64; do
             docker run --rm -v "$PWD:/src" -w /src --user "$(id -u):$(id -g)" -e HOME=/tmp -e VERSION -e SOURCE \
-              -e TARGET_ARCH="$arch" -e HARDWARE=generic -e GITHUB_SHA -e GITHUB_RUN_NUMBER \
+              -e TARGET_ARCH="$arch" -e HARDWARE=generic -e GITHUB_SHA -e GITHUB_RUN_ID -e GITHUB_RUN_NUMBER \
               xolt-support bash scripts/cross-kernel.sh
             mv cross-report "reports/$arch"
             mv cross-packages/cross-info.json "reports/$arch/"
