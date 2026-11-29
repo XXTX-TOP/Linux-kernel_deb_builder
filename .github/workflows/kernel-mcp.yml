@@ -1,0 +1,29 @@
+name: Verify the Kernel MCP client and server
+on:
+  push:
+    branches: [triple]
+    paths: ['scripts/kernel-mcp/**', 'scripts/build-request.py', 'scripts/audit-kconfig.py', 'scripts/xao/doctor.py', '.github/workflows/kernel-mcp.yml']
+  pull_request:
+    paths: ['scripts/kernel-mcp/**', 'scripts/build-request.py', 'scripts/audit-kconfig.py', 'scripts/xao/doctor.py', '.github/workflows/kernel-mcp.yml']
+  workflow_dispatch:
+permissions: {contents: read}
+jobs:
+  client:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - name: Install the official MCP SDK
+        run: |
+          python3 -m venv "$RUNNER_TEMP/kernel-mcp"
+          "$RUNNER_TEMP/kernel-mcp/bin/pip" install --only-binary=:all: --require-hashes -r scripts/kernel-mcp/requirements.txt
+      - name: Exercise the stdio client
+        env: {PUBLIC: '${{ github.event_name != ''pull_request'' }}'}
+        run: |
+          args=()
+          if [[ $PUBLIC == true ]]; then args+=(--public); fi
+          "$RUNNER_TEMP/kernel-mcp/bin/python" scripts/kernel-mcp/smoke.py "${args[@]}" > mcp-results.json
+          cat mcp-results.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: {name: 'mcp-client-${{ github.run_id }}-${{ github.run_attempt }}', path: mcp-results.json}

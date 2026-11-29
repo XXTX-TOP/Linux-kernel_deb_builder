@@ -4,7 +4,7 @@
 
 [XXTX Kernel Center](https://xxtx-top.github.io/Linux-kernel_deb_builder/) · [正式发行](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/releases) · [构建与重试](docs/github-actions.md) · [申请构建](docs/build-requests.md) · [自动调度与运行验收](docs/actions-orchestrator.md)
 
-在 Kernel Center 可查看上游版本和构建日志、按架构下载软件包、申请自定义构建、比较配置和性能结果，以及在浏览器中核对文件 SHA-256。
+在 Kernel Center 可查看上游版本和构建日志、按架构下载软件包、申请自定义构建、比较配置和性能结果，以及在浏览器中核对文件 SHA-256。Codex 等 MCP 客户端可查询同一批实测记录、审查内核配置和生成构建申请。[Kernel MCP 接入](docs/kernel-mcp.md)
 
 [OpenWrt 固件定制](https://xxtx-top.github.io/Linux-kernel_deb_builder/#/openwrt) 提供按设备选择的 ImageBuilder、SDK 与完整源码构建。[构建说明与网络实验](docs/openwrt.md)
 
