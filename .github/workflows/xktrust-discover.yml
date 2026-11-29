@@ -20,7 +20,7 @@ jobs:
         run: |
           tags=$(python3 scripts/trust/discover.py "$GITHUB_REPOSITORY" "$RUNNER_TEMP")
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
-          printf 'Missing current release attestations: `%s`\n' "$tags" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Missing current release attestations: %s\n' "$tags" >> "$GITHUB_STEP_SUMMARY"
   queue:
     needs: discover
     if: needs.discover.outputs.tags != '[]'
