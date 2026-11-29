@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Export versioned, source-qualified static API files for the download center."""
 import argparse
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -46,6 +48,22 @@ def gh_api(endpoint, raw=False, pages=False):
     return json.loads(subprocess.check_output(args, timeout=120))
 
 
+def cached_jobs(run, cached):
+    # Kernel provenance and recovery always use fresh job records. Other completed jobs are UI history.
+    if not cached or run['path'].endswith(('/build.yml', '/recover.yml')) or run['status'] != 'completed':
+        return None
+    current = (run['id'], run['head_sha'], run['run_attempt'], run['updated_at'], run['html_url'], run['conclusion'])
+    saved = tuple(cached.get(k) for k in ('id','sha','attempt','updated_at','url','conclusion'))
+    jobs = cached.get('jobs')
+    if current != saved or not isinstance(jobs, list) or not jobs:
+        return None
+    for job in jobs:
+        if (not isinstance(job, dict) or type(job.get('id')) is not int or job.get('status') != 'completed'
+                or job.get('url') != f"{run['html_url']}/job/{job['id']}" or job.get('log_url') != job['url']):
+            return None
+    return jobs
+
+
 def read_runs(api, meta):
     branch = meta["default_branch"]
     limits = {"build.yml": 18, "recover.yml": 4, "benchmark.yml": 6}
@@ -62,17 +80,33 @@ def read_runs(api, meta):
                         and r["event"] in ("push", "workflow_dispatch", "schedule"))
     selected.sort(key=lambda r: r["run_started_at"], reverse=True)
 
+    artifacts_by_run = defaultdict(list)
+    for page in gh_api(f'{api}/actions/artifacts?per_page=100', pages=True):
+        for item in page['artifacts']:
+            origin = item.get('workflow_run') or {}
+            if origin.get('head_repository_id') == meta['id'] and origin.get('repository_id') == meta['id']:
+                artifacts_by_run[origin['id']].append(item)
+    try:
+        previous = previous_statistics(meta['full_name'], name='builds', limit=4*1024*1024) or {}
+    except (OSError, ValueError):
+        previous = {}
+    history = {r['id']:r for r in previous.get('items', []) if isinstance(r, dict) and type(r.get('id')) is int
+               and previous.get('source') == 'https://github.com/'+meta['full_name']+'/actions'}
+
     def enrich(r):
-        run_id = r["id"]
-        jobs = [j for p in gh_api(f"{api}/actions/runs/{run_id}/jobs?filter=all&per_page=100", pages=True) for j in p["jobs"]]
-        artifacts = [a for p in gh_api(f"{api}/actions/runs/{run_id}/artifacts?per_page=100", pages=True) for a in p["artifacts"]]
+        run_id = r['id']
+        jobs = cached_jobs(r, history.get(run_id))
+        if jobs is None:
+            jobs = [job_record(j) for p in gh_api(f"{api}/actions/runs/{run_id}/jobs?filter=all&per_page=100", pages=True)
+                    for j in p['jobs']]
+        artifacts = [a for a in artifacts_by_run[run_id] if a['workflow_run']['head_sha'] == r['head_sha']]
         url = r["html_url"]
         return dict(id=run_id, attempt=r["run_attempt"], number=r["run_number"], title=r["display_title"], workflow=r["name"],
                     path=r["path"], event=r["event"], status=r["status"], conclusion=r["conclusion"],
                     started_at=r["run_started_at"], updated_at=r["updated_at"], sha=r["head_sha"], url=url,
-                    jobs=[job_record(j) for j in jobs],
+                    jobs=jobs,
                     artifacts=[dict(id=a["id"], name=a["name"], size=a["size_in_bytes"], digest=a.get("digest"),
-                                    expired=a["expired"], created_at=a["created_at"], url=f"{url}/artifacts/{a['id']}") for a in artifacts])
+                                    expired=a["expired"], created_at=a["created_at"], workflow_run=a["workflow_run"], url=f"{url}/artifacts/{a['id']}") for a in artifacts])
     with ThreadPoolExecutor(max_workers=6) as pool:
         return list(pool.map(enrich, selected))
 
@@ -213,9 +247,14 @@ def release_evidence(repository, releases, directory, result):
         if any(names[n]["size"] > 4 * 1024 * 1024 for n in wanted):
             continue
         dest = directory / tag
-        for_download = [arg for n in sorted(wanted) for arg in ("-p", n)]
-        subprocess.run(["gh", "release", "download", tag, "--repo", repository, "--dir", dest, *for_download],
-                       check=True, timeout=120)
+        dest.mkdir()
+        def download(name):
+            url = f"https://github.com/{repository}/releases/download/{tag}/{name}"
+            subprocess.run(["curl", "--proto", "=https", "--proto-redir", "=https", "--fail", "--location",
+                            "--silent", "--show-error", "--retry", "3", "--max-time", "45",
+                            "--max-filesize", "4194304", "--output", dest/name, url], check=True)
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            list(pool.map(download, sorted(wanted)))
         subprocess.run(["gpgv", "--keyring", key, dest / "SHA256SUMS.sig", dest / "SHA256SUMS"], check=True)
         files = {n: (dest / n).read_bytes() for n in wanted - {"SHA256SUMS.sig"}}
         validate_bundle(files)
@@ -247,11 +286,11 @@ def release_evidence(repository, releases, directory, result):
                                                                 profile, "signed_release", names[log]["url"]))
 
 
-def previous_statistics(repository):
-    owner, name = repository.split("/")
+def previous_statistics(repository, name='statistics', limit=256*1024):
+    owner, project = repository.split("/")
     host = owner.lower() + ".github.io"
-    prefix = "" if name.lower() == host else "/" + quote(name, safe="")
-    path = prefix + "/api/v1/statistics.json"
+    prefix = "" if project.lower() == host else "/" + quote(project, safe="")
+    path = prefix + "/api/v1/"+name+".json"
     url = f"https://{host}{path}"
 
     class PagesRedirect(HTTPRedirectHandler):
@@ -263,12 +302,12 @@ def previous_statistics(repository):
 
     try:
         with build_opener(PagesRedirect()).open(url, timeout=20) as response:
-            data = response.read(256 * 1024 + 1)
+            data = response.read(limit + 1)
     except HTTPError as exc:
         if exc.code == 404:
             return None
         raise
-    if len(data) > 256 * 1024:
+    if len(data) > limit:
         raise ValueError("Previous statistics response too large")
     return json.loads(data)
 
@@ -301,6 +340,7 @@ def main():
     args = parser.parse_args()
     if not re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9_.-]+", args.repository):
         parser.error("Invalid GitHub repository")
+    collection_started = datetime.now(timezone.utc).isoformat()
     api = f"repos/{args.repository}"
     repo = f"https://github.com/{args.repository}"
     meta = gh_api(api)
@@ -365,6 +405,10 @@ def main():
 
     if args.output.parts[-2:] == ("api", "v1"):
         site = args.output.resolve().parent.parent
+        if os.environ.get('GITHUB_RUN_ID') and os.environ.get('GITHUB_REPOSITORY') == args.repository:
+            record = dict(repository=args.repository, commit=commit, run_id=int(os.environ['GITHUB_RUN_ID']),
+                          collection_started_at=collection_started)
+            (args.output/'deployment.json').write_text(json.dumps(record)+'\n')
         (site / "apt").mkdir(exist_ok=True)
         (site / "apt/mirrors.txt").write_text(mirror_list(args.repository, result["releases"]))
         subprocess.run([sys.executable, ROOT / "scripts/formats/public-index.py", args.repository, site], cwd=ROOT, check=True)

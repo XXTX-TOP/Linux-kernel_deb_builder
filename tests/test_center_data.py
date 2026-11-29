@@ -2,6 +2,8 @@ import hashlib
 import io
 import json
 import runpy
+import sys
+from unittest.mock import patch
 import unittest
 import zipfile
 from datetime import date, timedelta
@@ -119,3 +121,19 @@ class CenterTests(unittest.TestCase):
         files["samples.csv"] += b"2,baseline,baseline,10,10,10\n"
         with self.assertRaises(ValueError):
             RECORDS["benchmark_row"](files, "arm64", 53, "evidence")
+
+
+class FinishedJobSnapshot(unittest.TestCase):
+    def test_explicit_source_and_attempt_match_required_and_signing_uses_fresh_api(self):
+        scripts = Path(__file__).resolve().parents[1]/'scripts'
+        with patch.object(sys, 'path', [str(scripts), *sys.path]):
+            project = runpy.run_path(str(scripts/'center-data.py'))['cached_jobs']
+        url = 'https://github.com/o/r/actions/runs/9'
+        job = dict(id=3,status='completed',url=url+'/job/3',log_url=url+'/job/3')
+        run = dict(id=9,path='.github/workflows/kernel-kunit.yml',run_attempt=1,head_sha='a'*40,
+                   updated_at='now',html_url=url,conclusion='success',status='completed')
+        saved = dict(id=9,attempt=1,sha='a'*40,updated_at='now',url=url,conclusion='success',jobs=[job])
+        self.assertEqual(project(run,saved),[job])
+        for changes in [dict(run_attempt=2),dict(path='.github/workflows/build.yml'),dict(status='in_progress')]:
+            self.assertIsNone(project(dict(run,**changes),saved))
+        self.assertIsNone(project(run,dict(saved,jobs=[dict(job,url='https://example.org')])))
