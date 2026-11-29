@@ -108,8 +108,8 @@ def overlay(work, features):
     return path
 
 
-def tool_archive(base, files, mode, work, cache):
-    prefix = 'openwrt-' + mode + '-'
+def tool_archive(base, files, mode, work, cache, family='openwrt'):
+    prefix = family + '-' + mode + '-'
     names = [n for n in files if n.startswith(prefix) and re.search(r'\.Linux-x86_64\.tar\.(xz|zst)$', n)]
     if len(names) != 1:
         raise ValueError(f'Expected one official {mode} archive')

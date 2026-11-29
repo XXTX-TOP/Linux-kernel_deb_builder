@@ -60,6 +60,15 @@ pppoe() {
 sqm() {
     guest 'command -v tc >/dev/null && test -d /usr/lib/sqm || exit 77; tc qdisc replace dev lo root cake bandwidth 8mbit && tc -s qdisc show dev lo | grep "qdisc cake" && tc qdisc del dev lo root'
 }
+identity() {
+    local running expected
+    expected=$(jq -er '[.version,.target,.kernel.version] | join(" ")' "$metadata")
+    running=$(guest '. /etc/openwrt_release; printf "%s %s %s %s" "$DISTRIB_ID" "$DISTRIB_RELEASE" "$DISTRIB_TARGET" "$(uname -r)"')
+    [[ $running == "ImmortalWrt $expected" ]]
+}
+if jq -e '.distribution == "immortalwrt"' "$metadata" >/dev/null; then
+    run_case 'ImmortalWrt release identity over serial' '' identity
+fi
 run_case 'IPv6 LAN link-local reachability' '' ipv6
 run_case '802.1Q tagged LAN packets' '' vlan
 run_case 'WireGuard peer handshake and encrypted ping' wireguard wireguard

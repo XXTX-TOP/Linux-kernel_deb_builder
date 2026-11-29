@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+. /etc/openwrt_release
+[ "$DISTRIB_ID" = ImmortalWrt ]
+exec ubus call system board

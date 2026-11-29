@@ -26,5 +26,5 @@ if mode in ('full', 'imagebuilder'):
     virtual = target in ('x86/64', 'armsr/armv8')
     tests.append(dict(name='QEMU network validation', status=('PASS' if (network / 'network-complete').exists()
                       else 'ERROR') if virtual else 'SKIP', detail='Isolated LAN/WAN' if virtual else 'Physical board required'))
-(network / 'report.json').write_text(json.dumps(dict(schema_version=1, suite='OpenWrt', arch=target,
+(network / 'report.json').write_text(json.dumps(dict(schema_version=1, suite='ImmortalWrt' if info.get('distribution') == 'immortalwrt' else 'OpenWrt', arch=target,
     version=version, profile=info.get('edition'), environment='GitHub hosted x86_64', tests=tests), indent=2)+'\n')
