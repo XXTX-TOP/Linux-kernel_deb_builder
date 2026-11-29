@@ -10,7 +10,10 @@ case "$target" in
   armsr/armv8) suffix=ext4-combined-efi.img.gz; qemu=(qemu-system-aarch64 -machine virt -cpu cortex-a57 -bios /usr/share/qemu-efi-aarch64/QEMU_EFI.fd) ;;
   *) exit 2 ;;
 esac
-disk=$(mktemp)
+lab_dir=$(cd "$(dirname "$0")" && pwd)
+temp=$(mktemp -d)
+disk=$temp/disk.raw
+console=$temp/serial.sock
 vm='' server=''
 cleanup() {
     if [[ -n $vm ]]; then kill "$vm" 2>/dev/null || true; wait "$vm" 2>/dev/null || true; fi
@@ -21,7 +24,7 @@ cleanup() {
         sudo ip link del "wbr-$side" 2>/dev/null || true
         sudo ip link del "wtap-$side" 2>/dev/null || true
     done
-    rm -f "$disk"
+    rm -rf -- "$temp"
 }
 trap cleanup EXIT
 shopt -s nullglob
@@ -39,14 +42,16 @@ for side in lan wan; do
     done
     sudo ip link set "wbr-$side" up
     sudo ip -n "wrt-$side" link set lo up
+    sudo ip netns exec "wrt-$side" sysctl -qw net.ipv6.conf.all.disable_ipv6=0
     sudo ip -n "wrt-$side" link set eth0 up
 done
 wan=(sudo ip netns exec wrt-wan)
 lan=(sudo ip netns exec wrt-lan)
 sudo ip -n wrt-wan addr add 198.18.0.1/24 dev eth0
 "${wan[@]}" dnsmasq --conf-file=/dev/null --interface=eth0 --bind-interfaces --no-resolv \
-    --address=/bench.test/198.18.0.1 --dhcp-range=198.18.0.10,198.18.0.20,10m --pid-file="$out/wan-dhcp.pid"
-"${qemu[@]}" -smp 2 -m 768 -display none -serial "file:$out/serial.log" -monitor none -no-reboot \
+    --host-record=routercheck.example.org,93.184.216.34 --log-queries --log-facility="$out/wan-dns.log" --dhcp-range=198.18.0.10,198.18.0.20,10m --pid-file="$out/wan-dhcp.pid"
+"${qemu[@]}" -smp 2 -m 768 -display none -chardev "socket,id=console,path=$console,server=on,wait=off,logfile=$out/serial.log" \
+    -serial chardev:console -monitor none -no-reboot \
     -drive "file=$disk,format=raw,if=virtio" \
     -netdev tap,id=lan,ifname=wtap-lan,script=no,downscript=no -device virtio-net-pci,netdev=lan,mac=52:54:00:00:11:01 \
     -netdev tap,id=wan,ifname=wtap-wan,script=no,downscript=no -device virtio-net-pci,netdev=wan,mac=52:54:00:00:11:02 &
@@ -60,11 +65,18 @@ case "$1" in
   bound|renew)
     ip addr replace "$ip/24" dev "$interface"
     ip route replace default via "${router%% *}"
+    printf '%s %s\n' "$1" "$ip" >> "$LEASE_EVENT_LOG"
     ;;
 esac
 HOOK
 chmod +x "$hook"
-timeout 240 "${lan[@]}" udhcpc -q -f -i eth0 -s "$hook" -t 120 -T 2 > "$out/dhcp.log" 2>&1
+"${lan[@]}" env "LEASE_EVENT_LOG=$out/lease-events" udhcpc -f -i eth0 -s "$hook" -p "$temp/lease.pid" -t 120 -T 2 > "$out/dhcp.log" 2>&1 &
+for ((attempt=0;attempt<120;attempt++)); do
+    if [[ -s $out/lease-events ]]; then break; fi
+    kill -0 "$vm"
+    sleep 2
+done
+grep -q '^bound ' "$out/lease-events"
 sudo ip -n wrt-lan -j addr show dev eth0 | tee "$out/lease.json"
 printf 'LAN DHCP\t%s\n' "$((SECONDS-start))" >> "$out/passed.tsv"
 start=$SECONDS
@@ -72,8 +84,10 @@ start=$SECONDS
 # WAN has no route to private LAN. Successful replies establish source NAT on this topology.
 printf 'IPv4 NAT forwarding\t%s\n' "$((SECONDS-start))" >> "$out/passed.tsv"
 start=$SECONDS
-"${lan[@]}" dig +tries=3 +time=4 @192.168.1.1 bench.test A > "$out/dns.txt"
-grep -Eq '^bench\.test\..*IN[[:space:]]+A[[:space:]]+198\.18\.0\.1' "$out/dns.txt"
+"${lan[@]}" dig +tries=3 +time=4 @192.168.1.1 routercheck.example.org A > "$out/dns.txt"
+grep -Eq '^routercheck\.example\.org\..*IN[[:space:]]+A[[:space:]]+93\.184\.216\.34' "$out/dns.txt"
+sudo grep -F 'query[A] routercheck.example.org' "$out/wan-dns.log" >/dev/null
+sudo chmod a+r "$out/wan-dns.log"
 printf 'Forwarded DNS\t%s\n' "$((SECONDS-start))" >> "$out/passed.tsv"
 start=$SECONDS
 "${wan[@]}" iperf3 -s -D -I "$out/iperf.pid"
@@ -86,4 +100,14 @@ for proto in tcp udp; do
     printf '%s throughput\t%s\n' "$proto" "$((SECONDS-start))" >> "$out/passed.tsv"
     start=$SECONDS
 done
+start=$SECONDS
+sudo kill -USR1 "$(cat "$temp/lease.pid")"
+original=$(awk '$1=="bound" {print $2;exit}' "$out/lease-events")
+for ((attempt=0;attempt<35;attempt++)); do
+    if grep -Fxq "renew $original" "$out/lease-events"; then break; fi
+    sleep 1
+done
+grep -Fxq "renew $original" "$out/lease-events"
+printf 'DHCP renewal\t%s\n' "$((SECONDS-start))" >> "$out/passed.tsv"
+bash "$lab_dir/network-features.sh" "$console" "$src/firmware.json" "$out" "$temp"
 touch "$out/network-complete"

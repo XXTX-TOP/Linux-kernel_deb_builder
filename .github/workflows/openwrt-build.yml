@@ -44,7 +44,7 @@ jobs:
       - name: Start firmware on isolated LAN and WAN
         if: (inputs.mode == 'imagebuilder' || inputs.mode == 'full') && (inputs.target == 'x86/64' || inputs.target == 'armsr/armv8')
         run: |
-          sudo apt-get install --no-install-recommends -y qemu-system-x86 qemu-system-arm qemu-efi-aarch64 iproute2 dnsmasq-base dnsutils udhcpc iperf3
+          sudo apt-get install --no-install-recommends -y qemu-system-x86 qemu-system-arm qemu-efi-aarch64 iproute2 dnsmasq-base dnsutils udhcpc iperf3 wireguard-tools
           bash openwrt/network-lab.sh firmware network "$TARGET"
       - if: always()
         run: |

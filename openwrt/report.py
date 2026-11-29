@@ -16,6 +16,12 @@ if (network / 'passed.tsv').exists():
             result = json.loads((network / (name.split()[0] + '.json')).read_text())['end']
             detail = f"{(result.get('sum_received') or result['sum'])['bits_per_second']/1e6:.2f} Mbit/s"
         tests.append(dict(name=name, status='PASS', seconds=int(seconds), detail=detail))
+if (network / 'feature-tests.tsv').exists():
+    for line in (network / 'feature-tests.tsv').read_text().splitlines():
+        name, status, seconds, detail = line.split('\t', 3)
+        if status not in ('PASS', 'SKIP', 'FAIL', 'ERROR'):
+            raise ValueError(f'Invalid lab result {status!r}')
+        tests.append(dict(name=name, status=status, seconds=int(seconds), detail=detail))
 if mode in ('full', 'imagebuilder'):
     virtual = target in ('x86/64', 'armsr/armv8')
     tests.append(dict(name='QEMU network validation', status=('PASS' if (network / 'network-complete').exists()
