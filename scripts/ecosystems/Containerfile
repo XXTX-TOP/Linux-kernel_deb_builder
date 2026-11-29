@@ -1,0 +1,13 @@
+# Rebase an actual bootc OS onto the authenticated project kernel.
+ARG BASE
+FROM ${BASE}
+ARG KERNELRELEASE
+RUN --mount=type=bind,source=root,target=/tmp/xxtx-root,readonly set -eu; \
+    test -s "/tmp/xxtx-root/boot/vmlinuz-$KERNELRELEASE"; \
+    rm -rf /usr/lib/modules/*; mkdir -p "/usr/lib/modules/$KERNELRELEASE"; \
+    cp -a "/tmp/xxtx-root/lib/modules/$KERNELRELEASE/." "/usr/lib/modules/$KERNELRELEASE/"; \
+    cp "/tmp/xxtx-root/boot/vmlinuz-$KERNELRELEASE" "/usr/lib/modules/$KERNELRELEASE/vmlinuz"; \
+    if test -d /tmp/xxtx-root/usr/lib; then cp -a /tmp/xxtx-root/usr/lib/. /usr/lib/; fi; \
+    depmod "$KERNELRELEASE"; \
+    dracut --no-hostonly --force "/usr/lib/modules/$KERNELRELEASE/initramfs.img" "$KERNELRELEASE"; \
+    bootc container lint
