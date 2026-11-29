@@ -21,3 +21,5 @@ done
 ```
 
 **Dependency review and SARIF** 检查 PR 基线和头提交引入的高危依赖。手动执行时比较当前提交及其父提交。Ruff 和 zizmor 读取锁定工具版本并生成 SARIF 2.1.0；公共仓库中同库 PR 与手动运行会把两个独立类别送交 Code Scanning，并等待服务器处理。来自 fork 的 PR 保留只读工件。项目 CI 继续执行原有阻断性静态检查。[依赖审查](https://github.com/actions/dependency-review-action) · [Code Scanning 支持的 SARIF](https://docs.github.com/en/code-security/code-scanning/integrating-with-code-scanning/sarif-support-for-code-scanning)
+
+**Attest native toolchain package inventories** 接收一次已成功的正式构建运行、原生架构和编译器。标准渠道核对构建、OCI 索引和原生测量作业，下载并校验原生镜像摘要工件。XOLT 渠道复用正式资格审查，要求完整编译、引导、安装和发布证明通过。两种渠道均以实际单架构 manifest digest 拉取镜像，用固定 SHA-256 的 Syft 分析镜像文件系统，再把两份物料清单签给该 digest。镜像索引和单架构 manifest 的 digest 可各自独立验证。正式发布中的引导/兼容性日志及固件网络/升级测试，另用 release-audit/v1 证词记录本次匿名下载复核。

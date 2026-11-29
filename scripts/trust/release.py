@@ -316,6 +316,18 @@ def main():
         sums.write(report["manifest_sha256"] + "  SHA256SUMS\n")
         for entry in entries:
             sums.write(entry["sha256"] + "  " + entry["file"] + "\n")
+    # A separate provenance statement binds each public, signed test record to this re-verification.
+    tests = {
+        name: value
+        for name, value in signed.items()
+        if re.fullmatch(
+            r"(?:boot|compatibility)-[A-Za-z0-9_-]+\.log|(?:network-report|upgrade-test)\.json", name
+        )
+    }
+    if tests:
+        (products / "test-evidence.SHA256").write_text(
+            "".join(f"{value}  {name}\n" for name, value in sorted(tests.items()))
+        )
     shutil.copyfile(out / "assets/SHA256SUMS", products / "release.SHA256SUMS")
 
 

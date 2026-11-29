@@ -1,0 +1,98 @@
+name: Attest native toolchain package inventories
+run-name: XKTRUST OCI · ${{ inputs.family }} · ${{ inputs.component }} · ${{ inputs.architecture }}
+on:
+  workflow_dispatch:
+    inputs:
+      producer_run: {description: Successful official toolchain run, type: string, required: true}
+      family: {description: Producer, type: choice, options: [standard, xolt]}
+      component: {description: Compiler or XOLT component, type: choice, options: [gcc, clang, binutils]}
+      architecture: {description: Native image manifest, type: choice, options: [amd64, arm64]}
+permissions: {}
+jobs:
+  scan:
+    if: github.event.repository.private == false && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions: {contents: read, actions: read, packages: read, attestations: read}
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+      digest: ${{ steps.image.outputs.digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false, fetch-depth: 0}
+      - id: image
+        name: Bind the exact architecture manifest to a completed official build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FAMILY: ${{ inputs.family }}
+          RUN: ${{ inputs.producer_run }}
+          ARCH: ${{ inputs.architecture }}
+          COMPONENT: ${{ inputs.component }}
+        run: |
+          [[ $RUN =~ ^[1-9][0-9]*$ ]]
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          if [[ $FAMILY == standard ]]; then
+            ref=$(python3 scripts/trust/toolchain.py "$GITHUB_REPOSITORY" "$RUN" "$ARCH" "$COMPONENT" "$RUNNER_TEMP/producer")
+          else
+            ref=$(python3 scripts/xolt/qualified.py "$GITHUB_REPOSITORY" "$RUN" "$RUNNER_TEMP/producer" "$ARCH" "$COMPONENT")
+          fi
+          image=${ref%@*}
+          digest=${ref##*@}
+          [[ $image == "ghcr.io/${GITHUB_REPOSITORY,,}-"* && $digest =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker buildx imagetools inspect "$ref" --raw | jq -e '.layers|type=="array"'
+          docker pull --platform "linux/$ARCH" "$ref"
+          [[ $(docker image inspect "$ref" --format '{{.Architecture}}') == "$ARCH" ]]
+          printf 'image=%s\ndigest=%s\n' "$image" "$digest" >> "$GITHUB_OUTPUT"
+      - name: Catalog actual package bytes with a checksum-pinned Syft release
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+          DIGEST: ${{ steps.image.outputs.digest }}
+          SYFT_CHECK_FOR_APP_UPDATE: 'false'
+        run: |
+          curl --fail --silent --show-error --location --retry 3 -o "$RUNNER_TEMP/syft.tgz" \
+            https://github.com/anchore/syft/releases/download/v1.57.2/syft_1.57.2_linux_amd64.tar.gz
+          (cd "$RUNNER_TEMP" && echo 'ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b  syft.tgz' | sha256sum -c - && tar xzf syft.tgz syft)
+          mkdir reports
+          "$RUNNER_TEMP/syft" scan "docker:$IMAGE@$DIGEST" -o spdx-json=reports/image.spdx.json -o cyclonedx-json=reports/image.cdx.json
+          jq -e '.spdxVersion=="SPDX-2.3" and (.packages|length>0)' reports/image.spdx.json
+          jq -e '.bomFormat=="CycloneDX" and (.components|length>0)' reports/image.cdx.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: {name: toolchain-inventory, path: reports, if-no-files-found: error, retention-days: 30}
+  attest:
+    needs: scan
+    permissions: {contents: read, actions: read, packages: read, id-token: write, attestations: write}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: {name: toolchain-inventory, path: reports}
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        id: spdx
+        with:
+          subject-name: ${{ needs.scan.outputs.image }}
+          subject-digest: ${{ needs.scan.outputs.digest }}
+          sbom-path: reports/image.spdx.json
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        id: cdx
+        with:
+          subject-name: ${{ needs.scan.outputs.image }}
+          subject-digest: ${{ needs.scan.outputs.digest }}
+          sbom-path: reports/image.cdx.json
+      - name: Verify both signed inventories against the OCI digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ${{ needs.scan.outputs.image }}
+          DIGEST: ${{ needs.scan.outputs.digest }}
+          SPDX: ${{ steps.spdx.outputs.bundle-path }}
+          CDX: ${{ steps.cdx.outputs.bundle-path }}
+        run: |
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for format in spdx cdx; do
+            if [[ $format == spdx ]]; then bundle=$SPDX; else bundle=$CDX; fi
+            predicate=$(jq -er '.dsseEnvelope.payload | @base64d | fromjson | .predicateType' "$bundle")
+            gh attestation verify "oci://$IMAGE@$DIGEST" --repo "$GITHUB_REPOSITORY" --bundle "$bundle" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/xktrust-oci.yml" --predicate-type "$predicate" --deny-self-hosted-runners
+            cp "$bundle" "reports/$format.sigstore.json"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: {name: verified-toolchain-sbom-bundles, path: reports, if-no-files-found: error, retention-days: 90}
