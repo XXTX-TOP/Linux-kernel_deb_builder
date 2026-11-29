@@ -205,10 +205,6 @@ def main():
     elif opts.mode == 'sdk':
         shutil.copytree(ROOT / 'packages/xxtx-platform', tool / 'package/xxtx-platform')
         run('gpg', '--batch', '--dearmor', '-o', tool / 'package/xxtx-platform/files/release.gpg', ROOT.parent / 'keys/release.asc')
-        # SDK packages include the LuCI frontend and a CLI that verifies project signatures.
-        feeds = (work / 'feeds.buildinfo').read_text()
-        (tool / 'feeds.conf').write_text(feeds)
-        run('scripts/feeds', 'update', 'luci', cwd=tool)
         shutil.copytree(ROOT / 'packages/luci-app-xxtx-upgrade', tool / 'package/luci-app-xxtx-upgrade')
         run('make', 'defconfig', cwd=tool, stdin=subprocess.DEVNULL)
         run('make', '-j4', 'package/xxtx-platform/compile', 'package/luci-app-xxtx-upgrade/compile', 'V=s', cwd=tool)

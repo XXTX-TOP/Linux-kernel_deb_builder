@@ -12,7 +12,7 @@ define Package/xxtx-platform
   SECTION:=utils
   CATEGORY:=Utilities
   TITLE:=Report local OpenWrt board and firmware identifiers
-  DEPENDS:=+ubus +jsonfilter +uclient-fetch +gpgv
+  DEPENDS:=+ubus +jsonfilter +uclient-fetch +gpgv2
 endef
 
 define Build/Compile
