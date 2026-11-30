@@ -112,7 +112,7 @@ MODULE_DESCRIPTION("XXTX external module compatibility check");
 C
 toolchain=()
 if grep -Fxq 'CONFIG_CC_IS_CLANG=y' "/boot/config-$release"; then
-    if [[ -e /packages/toolchain-provenance.json ]]; then
+    if [[ -e /packages/toolchain-provenance.json || -x /opt/xxtx-llvm/bin/clang ]]; then
         /opt/xxtx-llvm/bin/clang --version
         toolchain=(LLVM=/opt/xxtx-llvm/bin/)
     else

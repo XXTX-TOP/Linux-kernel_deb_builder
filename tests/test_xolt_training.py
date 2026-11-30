@@ -9,6 +9,26 @@ WRAPPER = Path(__file__).resolve().parents[1] / "scripts/xolt/training-cc.sh"
 
 
 class TrainingCompilerTests(unittest.TestCase):
+    def test_source_validation_mounts_the_candidate_compiler_or_rejects_it(self):
+        script = WRAPPER.parents[1] / "compat-test.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name, body in {"dpkg": "echo arm64", "docker": 'echo "$@" >> "$LOG"; echo mock-image'}.items():
+                stub = root / name
+                stub.write_text("#!/bin/sh\n" + body + "\n")
+                stub.chmod(0o755)
+            prefix = root / "candidate"
+            env = {**os.environ, "PATH": tmp + os.pathsep + os.environ["PATH"],
+                   "LOG": str(root / "calls"), "XOLT_MODULE_LLVM": str(prefix)}
+            self.assertNotEqual(subprocess.run(["bash", script, root], env=env).returncode, 0)
+            (prefix / "bin").mkdir(parents=True)
+            (prefix / "bin/clang").touch(mode=0o755)
+            subprocess.run(["bash", script, root], env=env, check=True)
+            calls = (root / "calls").read_text()
+            self.assertEqual(calls.count("dst=/opt/xxtx-llvm,readonly"), 2)
+            (root / "toolchain-provenance.json").touch()
+            self.assertNotEqual(subprocess.run(["bash", script, root], env=env).returncode, 0)
+
     def test_profiles_only_selected_units_and_preserves_arguments(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

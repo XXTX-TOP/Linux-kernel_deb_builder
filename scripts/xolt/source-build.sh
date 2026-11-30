@@ -86,12 +86,14 @@ case $component in
         fi
         if [[ $opt == *lto* ]]; then args+=(--lto thin); fi
         if [[ $opt == *bolt* ]]; then
-            args+=(--bolt --linux-folder "$src/kernel/linux")
+            args+=(--projects clang lld bolt)
+            defs+=("CMAKE_EXE_LINKER_FLAGS=-Wl,--emit-relocs" LLVM_TOOL_LLVM_DRIVER_BUILD=OFF BOLT_ENABLE_RUNTIME=ON)
             # LLVM creates perf2bolt as a symlink when linking llvm-bolt.
             build_targets+=(llvm-bolt merge-fdata)
         fi
         llvm "$prefix" "${args[@]}" --build-targets "${build_targets[@]}" -D "${defs[@]}"
         if [[ $opt == *bolt* ]]; then
+            bash /repo/scripts/xolt/bolt-kernel.sh "$work" "$prefix" "$src/kernel/linux" "$karch"
             readelf -SW "$(readlink -f "$prefix/bin/clang")" | grep -F '.note.bolt_info' > "$work/evidence/bolt.txt"
         fi ;;
     *) exit 2 ;;

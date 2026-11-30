@@ -34,6 +34,15 @@ bundle=$(sed -n 's/^directory=//p' "$job/output")
 [[ -d $bundle && $(realpath "$bundle") == "$repo/artifact/$VERSION/$ARCH/generic/"* ]]
 phase=native-package-boot-and-install
 export TEST_BOOT=true PROFILE=generic
+if [[ $COMPONENT == clang ]]; then
+    # The exact compiler that produced the headers is needed by both distribution clients.
+    export XOLT_MODULE_LLVM="$job/module-llvm"
+    mkdir -p "$XOLT_MODULE_LLVM"
+    container=$(docker create "$IMAGE")
+    docker cp "$container:/opt/xolt/." "$XOLT_MODULE_LLVM/"
+    docker rm "$container" >/dev/null
+    printf '%s\n' "$IMAGE" > "$job/evidence/module-compiler-image.txt"
+fi
 bash scripts/validate-kernel.sh "$bundle" 2>&1 | tee "$job/evidence/validate.log"
 cp "$bundle"/{build-info.json,boot.log,compatibility.log,SHA256SUMS,kernel.config} "$job/evidence/"
 jq -e --arg version "$VERSION" --arg arch "$ARCH" --arg commit "$GITHUB_SHA" \
