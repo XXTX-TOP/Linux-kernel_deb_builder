@@ -87,7 +87,8 @@ case $component in
         if [[ $opt == *lto* ]]; then args+=(--lto thin); fi
         if [[ $opt == *bolt* ]]; then
             args+=(--bolt --linux-folder "$src/kernel/linux")
-            build_targets+=(llvm-bolt merge-fdata perf2bolt)
+            # LLVM creates perf2bolt as a symlink when linking llvm-bolt.
+            build_targets+=(llvm-bolt merge-fdata)
         fi
         llvm "$prefix" "${args[@]}" --build-targets "${build_targets[@]}" -D "${defs[@]}"
         if [[ $opt == *bolt* ]]; then

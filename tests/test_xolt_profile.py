@@ -11,6 +11,15 @@ PROFILE = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'scripts/xolt
 
 
 class ProfileEvidence(unittest.TestCase):
+    def test_profile_identity_excludes_only_commands_after_train_exits(self):
+        script = (Path(__file__).resolve().parents[1] / 'scripts/xolt/source-build.sh').read_bytes()
+        training = PROFILE['training_program']
+        self.assertNotIn(b'build_targets+=', training(script))
+        self.assertIn(b'LLVM_BUILD_INSTRUMENTED=IR', training(script))
+        self.assertNotEqual(training(script), training(script.replace(b'build-targets distribution', b'build-targets clang', 1)))
+        with self.assertRaises(ValueError):
+            training(script.replace(b'    exit 0\n', b'    true\n'))
+
     def test_measurements_accept_both_historical_and_compact_jq_output(self):
         read_cells = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'scripts/xolt/pair-report.py'))['read_cells']
         with tempfile.TemporaryDirectory() as root:

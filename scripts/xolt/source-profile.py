@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Reuse a verified, byte-identical LLVM training profile for a controlled BOLT pair."""
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -14,6 +15,14 @@ from pathlib import Path
 
 def api(base, query):
     return json.loads(subprocess.check_output(["gh", "api", base + query], timeout=45))
+
+
+def training_program(script):
+    # The successful train branch exits before any candidate-only Ninja targets.
+    boundary = b"\n    exit 0\nfi\n[[ $phase == build ]]\n"
+    if script.count(boundary) != 1:
+        raise ValueError("Cannot establish the training phase boundary")
+    return script.split(boundary)[0] + boundary
 
 
 def sha256(path):
@@ -79,10 +88,18 @@ def recover(run_id, arch, version, out):
                  s["conclusion"] == "success" for s in j["steps"])]
     if len(plan) != 1 or len(train) != 1:
         raise ValueError("original training job has not completed successfully")
-    for source in ["source-lock.json", "source-build.sh", "training-cc.sh", "source.Dockerfile", "source-plan.py", "source-fetch.sh"]:
-        path = "scripts/xolt/" + source
-        if api(base, f"/contents/{path}?ref={sha}")["sha"] != subprocess.check_output(["git", "rev-parse", "HEAD:" + path], text=True).strip():
-            raise ValueError("training recipe or pinned sources have changed: " + source)
+    paths = ["scripts/xolt/" + name for name in ("source-lock.json", "source-build.sh", "training-cc.sh",
+             "source.Dockerfile", "source-plan.py", "source-fetch.sh", "source-runner.sh")]
+    paths += [".github/actions/setup-kernel/install.sh", "scripts/verified-source.sh"]
+    for path in paths:
+        original = api(base, f"/contents/{path}?ref={sha}")
+        if original["sha"] == subprocess.check_output(["git", "rev-parse", "HEAD:" + path], text=True).strip():
+            continue
+        if path == "scripts/xolt/source-build.sh":
+            before = base64.b64decode("".join(original["content"].split()), validate=True)
+            if training_program(before) == training_program(Path(path).read_bytes()):
+                continue
+        raise ValueError("training recipe or pinned sources have changed: " + path)
     entries = api(base, f"/actions/runs/{run_id}/artifacts?per_page=100")["artifacts"]
     matches = [a for a in entries if a["name"] == f"xolt-compiler-profile-{arch}" and not a["expired"]]
     matches = [a for a in matches if a["workflow_run"]["id"] == run_id and
