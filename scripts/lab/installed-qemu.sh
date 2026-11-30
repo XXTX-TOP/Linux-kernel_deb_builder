@@ -3,6 +3,8 @@
 set -euo pipefail
 stage=$1 limit=$2 accel=$3 out=$4
 shift 4
+SECONDS=0
+trap 'printf "%s\n" "$SECONDS" > "$out/$stage-seconds.txt"' EXIT
 serial="$out/$stage-serial.log"
 if [[ $accel == kvm ]]; then
     runner=(qemu-system-x86_64)

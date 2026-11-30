@@ -14,3 +14,9 @@
 QEMU 通过 OVMF 加载临时 UKI 中的内核，挂载原始只读 ISO，使用发行版自己的 initramfs 和 Live 根文件系统。诊断脚本与厂商 initramfs 的主体合并为单一压缩流，保留前部 CPU 微码。脚本在 Live 系统进入 systemd 后向串口输出 `/etc/os-release`、`uname -r`、根文件系统类型及活动用户会话。项目内核模式会从已验证 DEB 中带入启动所需的匹配模块，切换根目录后再提供该内核完整的运行时模块目录，供 udev 与桌面加载；同时核对运行内核的完整发行标识。
 
 通过启动测试需要串口中的发行版 ID、主版本、从客体确认的 EFI 运行标记和完整结束标记一致。图形用户会话另行依据 loginctl 判断；只有登录界面时会保留为 greeter 记录。deepin 最多等待 180 秒，未出现桌面会一并保存 LightDM 与 logind 诊断。已安装系统启动、不可变系统更新与快照回滚、物理硬件各自单列为此次 Live 实验未覆盖。报告与串口日志在该次运行的 `lab-report-distro-vm-*` 产物中。
+
+## 已安装系统的独立验证
+
+在 [Boot and roll back installed immutable desktop systems](../.github/workflows/distro-installed.yml) 选择 deepin 25 或 openKylin 2。两者均从已核对摘要的 ISO 运行厂商安装器，在独立的临时虚拟磁盘上安装。取下安装介质后依次验证首次启动、离线标记包更新后的启动，以及恢复原版本后的启动。串口记录实际发行版、内核和部署状态，各阶段另存运行秒数。项目的 xkernel 安装许可由其发行版策略控制。
+
+deepin 保存更新前的磐石快照，再按快照 ID 恢复。openKylin 走 OSTree 的提交、保留旧部署和选择原部署流程。每轮必须核对更新标记的出现与消失；下载 ISO、生成分区以及进入 Live 桌面的结果各自独立记录。[deepin 磐石说明](https://www.deepin.org/en/qa-deepin-25-qa-2/) · [磐石命令说明](https://faq.uniontech.com/desktopv25/f5d5/f957/bfb0)

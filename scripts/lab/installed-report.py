@@ -26,7 +26,9 @@ def report(distro, directory):
             version=matches[0][1]
         else:
             status, detail = "ERROR", "No complete installed guest evidence; inspect installer-serial.log and per-stage disk/boot diagnostics"
-        tests.append(dict(name=name, status=status, seconds=None, detail=detail))
+        timing = directory / f"{stage}-seconds.txt"
+        elapsed = timing.read_text().strip() if timing.exists() else ""
+        tests.append(dict(name=name, status=status, seconds=int(elapsed) if elapsed.isdecimal() else None, detail=detail))
         verified = verified and passed
     tests.append(dict(name="physical-hardware",status="SKIP",seconds=None,detail="This test uses a disposable QEMU machine"))
     return dict(schema_version=1,suite="installed-immutable",arch="amd64",version=version,profile=distro,compiler="vendor",

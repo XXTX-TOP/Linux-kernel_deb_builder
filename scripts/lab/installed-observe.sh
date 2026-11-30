@@ -23,9 +23,13 @@ case "$stage" in
     base)
         [[ ! -e $marker ]]
         if [[ $family == deepin ]]; then
+            deepin-immutable-ctl snapshot create xxtx-before-update "Offline installed-system trial"
+            snapshot=$(deepin-immutable-ctl snapshot list | awk '$2=="xxtx-before-update" {print $1}')
+            [[ $snapshot =~ ^[a-f0-9]{16,64}$ ]]
+            printf '%s\n' "$snapshot" > /boot/xxtx-original-snapshot
             deepin-immutable-ctl admin deploy --backup
-            dpkg -i /boot/xxtx-lab-marker.deb
-            deepin-immutable-ctl admin deploy --finalize
+            DEBIAN_FRONTEND=noninteractive apt-get -y --no-download install /boot/xxtx-lab-marker.deb
+            deepin-immutable-ctl admin deploy --refresh
         else
             # The vendor's OSTree performs the deployment. The additive local commit gives
             # the test a deterministic offline update and a file visible only in that version.
@@ -47,13 +51,11 @@ case "$stage" in
         [[ $(cat "$marker") == XXTX-OFFLINE-UPDATE ]]
         echo XXTX_UPDATED_MARKER_OK
         if [[ $family == deepin ]]; then
-            # The installed utility advertises available operations for the specific release.
-            if deepin-immutable-ctl admin rollback --help 2>&1 | grep -qi 'admin rollback'; then
-                deepin-immutable-ctl admin rollback 1
-            else
-                echo 'Installed deepin utility has no direct admin rollback command; native GRUB selection required.' >&2
-                exit 1
-            fi
+            snapshot=$(cat /boot/xxtx-original-snapshot)
+            [[ $snapshot =~ ^[a-f0-9]{16,64}$ ]]
+            deepin-immutable-ctl admin deploy --finalize
+            deepin-immutable-ctl snapshot show "$snapshot"
+            deepin-immutable-ctl snapshot rollback "$snapshot"
         else
             commit=$(cat /boot/xxtx-original-commit)
             index=$(awk -v commit="$commit" '/^\*? *[a-zA-Z0-9_-]+ [0-9a-f]+\.[0-9]+/{if(index($0,commit)){print n+0;exit}n++}' /boot/xxtx-status-updated)

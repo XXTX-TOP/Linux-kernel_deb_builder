@@ -29,6 +29,7 @@ class InstalledDistroEvidence(unittest.TestCase):
                                               'GITHUB_ACTIONS': 'false', 'FAILURE': error})
                     self.assertEqual((root / 'calls').read_text().splitlines(), expected)
                     self.assertEqual(run.returncode, 0 if len(expected) == 2 else 1)
+                    self.assertTrue((root / 'base-seconds.txt').read_text().strip().isdecimal())
 
     def test_openkylin_answers_reach_the_root_of_the_installer_media(self):
         script = Path(__file__).resolve().parents[1] / 'scripts/lab/installed-media.sh'
@@ -60,5 +61,7 @@ class InstalledDistroEvidence(unittest.TestCase):
                 (root/(stage+'.log')).write_text(f'XXTX_INSTALLED {stage} deepin 25.3.0 6.12\n')
             with (root/'updated.log').open('a') as out:
                 print('XXTX_UPDATED_MARKER_OK',file=out)
+            (root/'updated-seconds.txt').write_text('72\n')
             result = REPORT('deepin-25',root)
+            self.assertEqual([row['seconds'] for row in result['tests'][:3]], [None,72,None])
             self.assertEqual([row['status'] for row in result['tests'][:3]], ['PASS','PASS','ERROR'])
