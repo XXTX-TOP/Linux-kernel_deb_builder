@@ -31,7 +31,7 @@ class Producer(unittest.TestCase):
                 id=i,
                 size_in_bytes=32,
                 digest="sha256:" + "c" * 64,
-                workflow_run={"id": 10, "head_sha": self.sha},
+                workflow_run={"id": 10, "head_sha": self.sha, "repository_id": 1, "head_repository_id": 1},
             )
             for i, name in enumerate(["openwrt-firmware", "lab-report-openwrt"], 1)
         ]
@@ -52,6 +52,12 @@ class Producer(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "untrusted"):
             self.select()
         self.rows[0]["workflow_run"]["head_sha"] = self.sha
+        for field in ("repository_id", "head_repository_id"):
+            with self.subTest(field=field):
+                self.rows[0]["workflow_run"][field] = 99
+                with self.assertRaisesRegex(ValueError, "untrusted"):
+                    self.select()
+                self.rows[0]["workflow_run"][field] = 1
         self.rows.append(self.rows[0])
         with self.assertRaisesRegex(ValueError, "Ambiguous"):
             self.select()
