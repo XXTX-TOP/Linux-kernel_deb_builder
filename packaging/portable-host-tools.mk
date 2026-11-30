@@ -5,6 +5,8 @@
 HOSTLDLIBS_modpost += -static
 HOSTLDLIBS_mod/modpost += -static
 HOSTLDLIBS_insert-sys-cert += -static
+# Linux 7.4 installs the initramfs archive generator alongside external-module helpers.
+HOSTLDLIBS_gen_init_cpio += -static
 
 ifneq ($(filter %/tools/objtool,$(CURDIR)),)
 # Let upstream probe its optional libraries with the same linkage used at the

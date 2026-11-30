@@ -29,10 +29,10 @@ Version needs section '.gnu.version_r' contains 2 entries:
             root = Path(temp)
             tool = root / "tools" / "objtool"
             tool.mkdir(parents=True)
-            (root / "Makefile").write_text("all:\n\t@echo root=$(HOSTLDFLAGS) modpost=$(HOSTLDLIBS_modpost) stage=$(HOSTLDLIBS_mod/modpost)\n\t@$(MAKE) -s -C tools/objtool\n")
+            (root / "Makefile").write_text("all:\n\t@echo root=$(HOSTLDFLAGS) modpost=$(HOSTLDLIBS_modpost) stage=$(HOSTLDLIBS_mod/modpost) cpio=$(HOSTLDLIBS_gen_init_cpio)\n\t@$(MAKE) -s -C tools/objtool\n")
             (tool / "Makefile").write_text("all:\n\t@echo objtool=$(HOSTLDFLAGS) probe=$(HOSTCFLAGS) pkg=$(HOSTPKG_CONFIG)\n")
             result = subprocess.check_output([
                 "make", "-s", "-C", str(root), f"MAKEFILES={ROOT / 'packaging/portable-host-tools.mk'}",
             ], text=True)
-            self.assertIn("root= modpost=-static stage=-static", result)
+            self.assertIn("root= modpost=-static stage=-static cpio=-static", result)
             self.assertIn("objtool=-static probe=-static pkg=pkg-config --static", result)
