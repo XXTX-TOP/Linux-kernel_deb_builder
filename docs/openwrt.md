@@ -47,3 +47,7 @@ Full 渠道用同一签名发行版源码和目标架构生成固件。重新配
 ### 工程版网络服务实测
 
 已签名的 OpenWrt 25.12.6 x86/64 工程版在 QEMU 中实际启动。客体及经过它转发的 LAN 客户端分别访问了 HTTP 服务（1 秒）并向 syslog 接收端递交了各自的标记（3 秒）。FRRouting 对端在 9 秒内接收了来自客体 AS 64513 的测试前缀 `203.0.113.0/24`。这些时间是单次功能验证用时。该固件的 WireGuard 和 SQM 检查标为跳过。原始路由表、服务端回执、抓包和串口日志位于同一次运行的工件中。[工程版固件](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/releases/tag/openwrt-v25.12.6-r46282105856) · [网络实测](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46286481020)
+
+### 25.12.6 Full 固件升级实测
+
+从源码编译的 x86/64 固件已签名公开。QEMU 从官方同版镜像执行 sysupgrade，84.29 秒后从候选固件启动，启动 ID 已改变，升级前写入的随机配置仍可读。官方内核包 ABI 为 `6.12.112~b4125196ecec75391093e1e2edeba490-r1`，本次 Full 的 ABI 为 `6.12.112~d06fc8e744142971fdfa96b50c6d006f-r1`，扩展内核模块须使用 Full 对应的构建。首轮热重启超时，同一固件在独立运行中完成了上述检查。[原始构建](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46276913002) · [首轮超时](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46293196230) · [成功升级及签名](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46294292703) · [下载 Full](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/releases/tag/openwrt-v25.12.6-r46276913002)

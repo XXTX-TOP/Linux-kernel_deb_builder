@@ -51,4 +51,11 @@
 
 四个 arm64 包组均通过 QEMU 和安装检查。每次的 DEB 合计大小分别为 XZ 44,670,092 字节、Zstandard 54,797,426 字节。两对的总构建用时分别缩短约 1.6% 和 4.3%，包总体积增加约 22.7%。以此数据选择压缩档时，可以根据构建时间或分发体积取舍。[arm64 第一对](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46230307157/job/141244471425) · [arm64 第二对](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46230307157/job/141244471483)
 
-amd64 首轮两个独立配对各有一次 Ubuntu 基础仓库索引下载失败，未完成配对。通过的单项和失败日志均保存在原始记录中；本轮只能比较 arm64 两组配对结果。[amd64 第一对](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46230307157/job/141244471471) · [amd64 第二对](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46230307157/job/141244471477)
+amd64 首轮两个独立配对各有一次 Ubuntu 基础仓库索引下载失败，未完成配对。通过的单项和失败日志均保存在原始记录中；该次运行只取得 arm64 的完整配对结果。[amd64 第一对](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46230307157/job/141244471471) · [amd64 第二对](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46230307157/job/141244471477)
+
+amd64 后续完成了两次独立配对。每对在同一运行器上使用相同配置，第二对调换先后顺序；四组包都通过 QEMU 启动和安装检查。包体积约增加 22.4%，打包环节分别节省 64 和 56 秒。整次构建分别节省 67.05 和 24.58 秒，各自约为 0.83% 和 0.46%。两台运行器的绝对编译用时差距较大，因此表内按同一运行器比较。[第一对](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46275698962/job/141386432355) · [第二对](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46275698962/job/141386432369)
+
+| amd64 轮次 | XZ 6 构建 / 打包（秒） | Zstandard 6 构建 / 打包（秒） | XZ / Zstandard 包总字节 |
+| --- | ---: | ---: | ---: |
+| 第一对 | 8,073.60 / 154 | 8,006.55 / 90 | 94,848,924 / 116,060,400 |
+| 第二对 | 5,310.83 / 114 | 5,286.25 / 58 | 94,834,912 / 116,058,842 |
