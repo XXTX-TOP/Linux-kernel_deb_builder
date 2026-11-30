@@ -178,7 +178,10 @@ def recipe_paths(workflow):
     if workflow == 'build.yml':
         import runpy
         plan = runpy.run_path('scripts/plan-builds.py')
-        return common + [*plan['COMMON'], *plan['CONFIGS'].values(), *plan['DISTRIBUTION'], 'scripts/plan-builds.py']
+        paths = [*common, *plan['COMMON'], *plan['CONFIGS'].values(), *plan['DISTRIBUTION']]
+        # ls-tree takes literal paths. Expand the planner's pathspecs against the checked-out index first.
+        tracked = subprocess.check_output(['git', 'ls-files', '-z', '--with-tree=HEAD', '--', *paths])
+        return [os.fsdecode(path) for path in tracked.split(b'\0') if path]
     if workflow == 'verify-public.yml':
         return common + ['scripts/public-apt.py', 'packaging', 'keys/release.asc', 'src/kernel_builder']
     if workflow == 'kernel-security.yml':

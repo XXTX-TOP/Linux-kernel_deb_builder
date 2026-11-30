@@ -31,6 +31,10 @@ class SchedulerTests(unittest.TestCase):
         self.assertNotIn('toolchains', paths)
         for config in ('config', 'config-x/arm64/desktop.config'):
             self.assertIn(config, scheduler.recipe_paths('build.yml'))
+        release_paths = scheduler.recipe_paths('build.yml')
+        for path in ('scripts/lab/guest-init.sh', 'scripts/lab/stage-benchmarks.sh', 'scripts/lab/kunit-report.py'):
+            self.assertIn(path, release_paths)
+        self.assertNotIn('scripts/lab/installed-media.sh', release_paths)
         self.assertIn('openwrt', scheduler.recipe_paths('immortalwrt.yml'))
 
     def test_stable_retry_is_bounded_by_branch_head_and_preserves_the_original(self):
