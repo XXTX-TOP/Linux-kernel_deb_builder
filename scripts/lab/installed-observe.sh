@@ -53,7 +53,7 @@ print(snapshot)' < /boot/xxtx-snapshots.json)
             ostree --repo="$repo" commit --branch=xxtx-lab-offline --subject="Disposable test update" \
                 --tree="ref=$commit" --tree=dir=/run/xxtx-update/payload
             ostree admin deploy --os="$osname" --retain xxtx-lab-offline
-            echo "$commit" >/boot/xxtx-original-commit
+            printf '%s %s\n' "$osname" "$ref" >/boot/xxtx-original-deployment
         fi
         ;;
     updated)
@@ -66,8 +66,13 @@ print(snapshot)' < /boot/xxtx-snapshots.json)
             "${ctl[@]}" snapshot show "$snapshot"
             "${ctl[@]}" snapshot rollback "$snapshot"
         else
-            commit=$(cat /boot/xxtx-original-commit)
-            index=$(awk -v commit="$commit" '/^\*? *[a-zA-Z0-9_-]+ [0-9a-f]+\.[0-9]+/{if(index($0,commit)){print n+0;exit}n++}' /boot/xxtx-status-updated)
+            read -r osname deployment < /boot/xxtx-original-deployment
+            index=$(awk -v os="$osname" -v id="$deployment" '
+                { sub(/^\*[[:space:]]+/, "") }
+                $2 ~ /^[a-f0-9]+\.[0-9]+$/ {
+                    if ($1 == os && $2 == id) { print n+0; exit }
+                    n++
+                }' /boot/xxtx-status-updated)
             [[ $index =~ ^[0-9]+$ ]]
             ostree admin set-default "$index"
         fi
@@ -75,10 +80,12 @@ print(snapshot)' < /boot/xxtx-snapshots.json)
     rollback)
         [[ ! -e $marker ]]
         if [[ $family == openkylin ]]; then
-            commit=$(cat /boot/xxtx-original-commit)
-            grep -Eq "^\\* +[a-z0-9_-]+ +$commit\\." /boot/xxtx-status-rollback
+            original=$(cat /boot/xxtx-original-deployment)
+            current=$(awk '$1 == "*" { print $2, $3 }' /boot/xxtx-status-rollback)
+            [[ $current == "$original" ]]
         fi
         ;;
 esac
 sync
-echo "XXTX_PHASE_DONE $stage $ID"
+# Vendor progress renderers can finish without a newline on the observer UART.
+printf '\nXXTX_PHASE_DONE %s %s\n' "$stage" "$ID"

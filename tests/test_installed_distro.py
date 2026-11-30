@@ -18,6 +18,17 @@ class InstalledDistroEvidence(unittest.TestCase):
         self.assertEqual(updated.count('systemd.wants=xxtx-installed-trial.service'), 1)
         self.assertEqual(observe(updated), (updated, False))
         self.assertIn(b'ExecStart=/bin/bash /etc/xxtx-lab/installed-observe', disk['UNIT_TEXT'])
+        bls = "linux /ostree/kernel\noptions ostree=/ostree/deploy root=UUID=0\ninitrd /ostree/initramfs\n"
+        updated, changed = observe(bls, bls=True)
+        self.assertTrue(changed)
+        self.assertEqual(updated.splitlines()[0], "linux /ostree/kernel")
+        self.assertEqual(updated.count('systemd.wants='), 1)
+
+    def test_phase_receipt_follows_vendor_progress_without_a_newline(self):
+        script = Path(__file__).resolve().parents[1] / 'scripts/lab/installed-observe.sh'
+        footer = script.read_text().split('\nsync\n')[-1]
+        result = subprocess.check_output(['bash', '-c', 'stage=updated; ID=openkylin; printf "*n*n"; ' + footer], text=True)
+        self.assertIn('XXTX_PHASE_DONE updated openkylin', result.splitlines())
 
     def test_the_guest_and_host_use_a_dedicated_observer_uart(self):
         scripts = Path(__file__).resolve().parents[1] / 'scripts/lab'

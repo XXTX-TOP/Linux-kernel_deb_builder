@@ -40,11 +40,12 @@ def install_observer(g, etc, args):
     return True
 
 
-def observe_kernel_lines(text):
+def observe_kernel_lines(text, bls=False):
     new = []
     changed = False
     for line in text.splitlines():
-        if re.match(r"^\s*(?:linux(?:efi)?|options)\s+", line) and f"systemd.wants={UNIT}" not in line:
+        directive = r"^\s*options\s+" if bls else r"^\s*linux(?:efi)?\s+"
+        if re.match(directive, line) and f"systemd.wants={UNIT}" not in line:
             line += f" console=tty0 console=ttyS0,115200 systemd.wants={UNIT}"
             changed = True
         new.append(line)
@@ -79,7 +80,7 @@ def instrument(args):
                     for conf in confs:
                         original = g.read_file(conf).decode(errors="strict")
                         (args.output / f"{args.stage}-{device.split('/')[-1]}-{Path(conf).name}").write_text(original)
-                        updated, change = observe_kernel_lines(original)
+                        updated, change = observe_kernel_lines(original, bls=conf.endswith(".conf"))
                         if change:
                             g.write(conf, updated.encode())
                         if f"systemd.wants={UNIT}" not in updated:
