@@ -18,5 +18,11 @@ for ((n=0; n<120; n++)); do
             echo "installer log: $log"
             tail -4 "$log" | grep -Eiv 'password|passwd|crypt|token|credential' || true
         done
+    if [[ $ID == openkylin && -f /var/log/installer/INSTALL_FAILED ]]; then
+        echo XXTX_INSTALLER_FAILED
+        sync
+        systemctl poweroff --no-block
+        exit 1
+    fi
     sleep 15
 done

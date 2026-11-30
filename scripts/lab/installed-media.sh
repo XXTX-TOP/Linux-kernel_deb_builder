@@ -31,7 +31,6 @@ PY
 [config]
 automatic-installation=1
 devpath=/dev/vdb
-new-root=/target
 disk-custom=false
 enable-swapfile=false
 ostree_value=true

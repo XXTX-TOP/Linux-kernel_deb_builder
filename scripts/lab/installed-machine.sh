@@ -15,6 +15,10 @@ bash "$scripts/installed-qemu.sh" installer 24m "$accel" "$out" "${vm[@]}" \
     -device virtio-blk-pci,drive=probe,serial=XXTX-INSTALL-BOOT,bootindex=1 "${target[@]}" -cdrom media.iso || status=$?
 tr -d '\r' < "$out/installer-serial.log" | tail -130 > "$out/installer-tail.log"
 echo "installer_qemu_exit=$status" >> "$out/media.txt"
+if grep -aFxq XXTX_INSTALLER_FAILED "$out/installer-tail.log"; then
+    echo 'The vendor installer reported a failure. See installer-tail.log.' >&2
+    exit 1
+fi
 mkdir -p marker/DEBIAN marker/usr/share/xxtx-atomic-proof
 cat > marker/DEBIAN/control <<'CONTROL'
 Package: xxtx-atomic-proof

@@ -71,6 +71,8 @@ class InstalledDistroEvidence(unittest.TestCase):
             cfg = (root / 'ky-installer.cfg').read_text().splitlines()
             for key in ('automatic-installation=1', 'ostree_value=true', 'devpath=/dev/vdb'):
                 self.assertIn(key, cfg)
+            # The OSTree backend supplies its own mount root after partitioning.
+            self.assertFalse(any(line.startswith('new-root=') for line in cfg))
 
     def test_missing_installed_disk_evidence_never_becomes_a_pass(self):
         with tempfile.TemporaryDirectory() as tmp:
