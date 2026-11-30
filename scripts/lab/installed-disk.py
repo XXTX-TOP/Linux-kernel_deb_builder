@@ -1,16 +1,51 @@
-"""Instrument only a disposable installed disk's GRUB command lines and /boot observer."""
+"""Install a trial observer in the writable configuration of a disposable guest disk."""
 import argparse
 import json
 import re
 from pathlib import Path
 
 
+UNIT = "xxtx-installed-trial.service"
+UNIT_TEXT = b"""[Unit]
+Description=Observe the installed kernel and deployment
+After=local-fs.target dbus.service
+Wants=dbus.service
+RequiresMountsFor=/boot
+SuccessAction=poweroff
+FailureAction=poweroff
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /etc/xxtx-lab/installed-observe
+StandardOutput=journal+console
+StandardError=journal+console
+"""
+
+
+def install_observer(g, etc, args):
+    real = g.realpath(etc)
+    if "/usr/" in real or "/repo/objects/" in real:
+        return False
+    units = etc + "/systemd/system"
+    if not g.is_dir(units):
+        return False
+    files = etc + "/xxtx-lab"
+    g.mkdir_p(files)
+    g.upload(str(Path(__file__).with_name("installed-observe.sh")), files + "/installed-observe")
+    g.upload(str(Path("xxtx-lab-marker.deb").resolve()), files + "/marker.deb")
+    g.write(files + "/stage", f"{args.stage} {args.family}\n".encode())
+    g.write(units + "/" + UNIT, UNIT_TEXT)
+    wants = units + "/multi-user.target.wants"
+    g.mkdir_p(wants)
+    g.ln_sf("../" + UNIT, wants + "/" + UNIT)
+    return True
+
+
 def observe_kernel_lines(text):
     new = []
     changed = False
     for line in text.splitlines():
-        if re.match(r"^\s*(?:linux(?:efi)?|options)\s+", line) and "systemd.run=/boot/xxtx-observe" not in line:
-            line += " console=tty0 console=ttyS0,115200 systemd.run=/boot/xxtx-observe systemd.run_success_action=poweroff systemd.run_failure_action=poweroff"
+        if re.match(r"^\s*(?:linux(?:efi)?|options)\s+", line) and f"systemd.wants={UNIT}" not in line:
+            line += f" console=tty0 console=ttyS0,115200 systemd.wants={UNIT}"
             changed = True
         new.append(line)
     return "\n".join(new)+"\n", changed
@@ -23,6 +58,8 @@ def instrument(args):
     g.launch()
     filesystems = g.list_filesystems()
     entries = []
+    observers = []
+    roots = {}
     args.output.mkdir(exist_ok=True)
     try:
         for device, fstype in filesystems.items():
@@ -30,6 +67,11 @@ def instrument(args):
                 continue
             g.mount(device, "/")
             try:
+                roots[device] = g.ls("/")
+                etc_dirs = ["/etc", *g.glob_expand("/ostree/deploy/*/deploy/*/etc")]
+                for etc in etc_dirs:
+                    if g.is_dir(etc) and install_observer(g, etc, args):
+                        observers.append([device, etc])
                 for boot in ("/boot", ""):
                     cfg = boot + "/grub/grub.cfg"
                     confs = [cfg] if g.is_file(cfg) else []
@@ -40,18 +82,16 @@ def instrument(args):
                         updated, change = observe_kernel_lines(original)
                         if change:
                             g.write(conf, updated.encode())
-                        if "systemd.run=/boot/xxtx-observe" not in updated:
+                        if f"systemd.wants={UNIT}" not in updated:
                             continue
                         entries.append([device, conf])
-                        g.upload(str(Path(__file__).with_name("installed-observe.sh")), boot+"/xxtx-observe")
-                        g.chmod(0o755, boot+"/xxtx-observe")
-                        g.write(boot+"/xxtx-stage",(args.stage+" "+args.family+"\n").encode())
-                        g.upload(str(Path("xxtx-lab-marker.deb").resolve()),boot+"/xxtx-lab-marker.deb")
             finally:
                 g.umount_all()
     finally:
         g.close()
-        (args.output / f"{args.stage}-disk.json").write_text(json.dumps({"filesystems":filesystems,"loader_entries":entries},indent=2)+"\n")
+        (args.output / f"{args.stage}-disk.json").write_text(json.dumps({"filesystems":filesystems,"loader_entries":entries,"observers":observers,"roots":roots},indent=2)+"\n")
+    if not observers:
+        raise ValueError("Installed disk has no writable systemd configuration; see disk inventory")
     if not entries:
         raise ValueError("Installer did not produce a kernel entry on the target disk; see the disk and serial logs")
 

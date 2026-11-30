@@ -2,7 +2,9 @@
 # Runs from the installed distribution's shared /boot, using its native GRUB entry.
 set -euo pipefail
 exec >/dev/ttyS0 2>&1
-read -r stage family < /boot/xxtx-stage
+read -r stage family < /etc/xxtx-lab/stage
+echo "XXTX_OBSERVER $stage $family $(uname -r)"
+trap 'echo "XXTX_OBSERVER_ERROR stage=$stage line=$LINENO rc=$?"' ERR
 [[ $(systemd-detect-virt) == kvm || $(systemd-detect-virt) == qemu ]]
 test -b /dev/disk/by-id/virtio-XXTX-INSTALL-TARGET
 cmdline=$(cat /proc/cmdline)
@@ -28,7 +30,7 @@ case "$stage" in
             [[ $snapshot =~ ^[a-f0-9]{16,64}$ ]]
             printf '%s\n' "$snapshot" > /boot/xxtx-original-snapshot
             deepin-immutable-ctl admin deploy --backup
-            DEBIAN_FRONTEND=noninteractive apt-get -y --no-download install /boot/xxtx-lab-marker.deb
+            DEBIAN_FRONTEND=noninteractive apt-get -y --no-download install /etc/xxtx-lab/marker.deb
             deepin-immutable-ctl admin deploy --refresh
         else
             # The vendor's OSTree performs the deployment. The additive local commit gives
@@ -38,7 +40,7 @@ case "$stage" in
             commit=${ref%%.*}
             [[ $commit =~ ^[a-f0-9]{64}$ && $osname =~ ^[a-z0-9_-]+$ ]]
             mkdir -p /run/xxtx-update/payload
-            dpkg-deb -x /boot/xxtx-lab-marker.deb /run/xxtx-update/payload
+            dpkg-deb -x /etc/xxtx-lab/marker.deb /run/xxtx-update/payload
             repo=/sysroot/ostree/repo
             [[ -d $repo ]] || repo=/ostree/repo
             ostree --repo="$repo" commit --branch=xxtx-lab-offline --subject="Disposable test update" \

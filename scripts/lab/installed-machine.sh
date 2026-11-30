@@ -31,7 +31,7 @@ for stage in base updated rollback; do
     if [[ $stage != base ]]; then
         LIBGUESTFS_BACKEND=direct /usr/bin/python3 "$scripts/installed-disk.py" install-target.qcow2 "$out" "$family" "$stage"
     fi
-    bash "$scripts/installed-qemu.sh" "$stage" 9m "$accel" "$out" "${vm[@]}" "${target[@]}" || true
+    bash "$scripts/installed-qemu.sh" "$stage" 15m "$accel" "$out" "${vm[@]}" "${target[@]}" || true
     tr -d '\r' < "$out/$stage-serial.log" > "$out/$stage.log"
     grep -a "^XXTX_INSTALLED $stage " "$out/$stage.log"
     grep -a "^XXTX_PHASE_DONE $stage " "$out/$stage.log"

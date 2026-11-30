@@ -9,6 +9,16 @@ REPORT = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'scripts/lab/i
 
 
 class InstalledDistroEvidence(unittest.TestCase):
+    def test_guest_requests_the_named_service_only_once_per_real_entry(self):
+        disk = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'scripts/lab/installed-disk.py'))
+        observe = disk['observe_kernel_lines']
+        original = "menuentry native {\n linux /vmlinuz root=LABEL=sys ostree=auto\n initrd /initrd\n}\n"
+        updated, changed = observe(original)
+        self.assertTrue(changed)
+        self.assertEqual(updated.count('systemd.wants=xxtx-installed-trial.service'), 1)
+        self.assertEqual(observe(updated), (updated, False))
+        self.assertIn(b'ExecStart=/bin/bash /etc/xxtx-lab/installed-observe', disk['UNIT_TEXT'])
+
     def test_guest_retries_only_an_accelerator_startup_denial(self):
         script = Path(__file__).resolve().parents[1] / 'scripts/lab/installed-qemu.sh'
         with tempfile.TemporaryDirectory() as tmp:
