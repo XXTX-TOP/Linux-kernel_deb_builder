@@ -19,6 +19,15 @@ class InstalledDistroEvidence(unittest.TestCase):
         self.assertEqual(observe(updated), (updated, False))
         self.assertIn(b'ExecStart=/bin/bash /etc/xxtx-lab/installed-observe', disk['UNIT_TEXT'])
 
+    def test_the_guest_and_host_use_a_dedicated_observer_uart(self):
+        scripts = Path(__file__).resolve().parents[1] / 'scripts/lab'
+        machine = (scripts / 'installed-machine.sh').read_text()
+        observer = (scripts / 'installed-observe.sh').read_text()
+        self.assertIn('-serial stdio', machine)
+        self.assertIn('-serial "file:$out/$stage-observer.log"', machine)
+        self.assertIn('exec >/dev/ttyS1 2>&1', observer)
+        self.assertNotIn('/dev/ttyS0', observer)
+
     def test_guest_retries_only_an_accelerator_startup_denial(self):
         script = Path(__file__).resolve().parents[1] / 'scripts/lab/installed-qemu.sh'
         with tempfile.TemporaryDirectory() as tmp:

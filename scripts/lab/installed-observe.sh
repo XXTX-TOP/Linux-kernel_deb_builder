@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Runs from the installed distribution's shared /boot, using its native GRUB entry.
+# Runs inside the installed guest. The second emulated UART is reserved for the observer.
 set -euo pipefail
-exec >/dev/ttyS0 2>&1
+exec >/dev/ttyS1 2>&1
 read -r stage family < /etc/xxtx-lab/stage
 echo "XXTX_OBSERVER $stage $family $(uname -r)"
 trap 'echo "XXTX_OBSERVER_ERROR stage=$stage line=$LINENO rc=$?"' ERR
@@ -16,8 +16,8 @@ cat /proc/cmdline
 findmnt -no TARGET,SOURCE,FSTYPE,OPTIONS / /sysroot /persistent 2>/dev/null || true
 marker=/usr/share/xxtx-atomic-proof/revision
 if [[ $family == deepin ]]; then
-    deepin-immutable-ctl admin --help
-    deepin-immutable-ctl admin status -d all | tee "/boot/xxtx-status-$stage"
+    ctl=(deepin-immutable-ctl --wait --wait-boot --wait-timeout 4m)
+    "${ctl[@]}" admin status -d all | tee "/boot/xxtx-status-$stage"
 else
     ostree admin status | tee "/boot/xxtx-status-$stage"
 fi
@@ -25,13 +25,18 @@ case "$stage" in
     base)
         [[ ! -e $marker ]]
         if [[ $family == deepin ]]; then
-            deepin-immutable-ctl snapshot create xxtx-before-update "Offline installed-system trial"
-            snapshot=$(deepin-immutable-ctl snapshot list | awk '$2=="xxtx-before-update" {print $1}')
+            "${ctl[@]}" snapshot create xxtx-before-update "Offline installed-system trial"
+            "${ctl[@]}" snapshot list --json | tee /boot/xxtx-snapshots.json
+            snapshot=$(python3 -c 'import json, sys
+data = json.load(sys.stdin)
+assert data["code"] == 0
+snapshot, = [s["id"] for s in data["data"]["snapshot_list"] if s["name"] == "xxtx-before-update"]
+print(snapshot)' < /boot/xxtx-snapshots.json)
             [[ $snapshot =~ ^[a-f0-9]{16,64}$ ]]
             printf '%s\n' "$snapshot" > /boot/xxtx-original-snapshot
-            deepin-immutable-ctl admin deploy --backup
+            "${ctl[@]}" admin deploy --backup
             DEBIAN_FRONTEND=noninteractive apt-get -y --no-download install /etc/xxtx-lab/marker.deb
-            deepin-immutable-ctl admin deploy --refresh
+            "${ctl[@]}" admin deploy --refresh
         else
             # The vendor's OSTree performs the deployment. The additive local commit gives
             # the test a deterministic offline update and a file visible only in that version.
@@ -55,9 +60,9 @@ case "$stage" in
         if [[ $family == deepin ]]; then
             snapshot=$(cat /boot/xxtx-original-snapshot)
             [[ $snapshot =~ ^[a-f0-9]{16,64}$ ]]
-            deepin-immutable-ctl admin deploy --finalize
-            deepin-immutable-ctl snapshot show "$snapshot"
-            deepin-immutable-ctl snapshot rollback "$snapshot"
+            "${ctl[@]}" admin deploy --finalize
+            "${ctl[@]}" snapshot show "$snapshot"
+            "${ctl[@]}" snapshot rollback "$snapshot"
         else
             commit=$(cat /boot/xxtx-original-commit)
             index=$(awk -v commit="$commit" '/^\*? *[a-zA-Z0-9_-]+ [0-9a-f]+\.[0-9]+/{if(index($0,commit)){print n+0;exit}n++}' /boot/xxtx-status-updated)

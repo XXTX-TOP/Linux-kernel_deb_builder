@@ -14,7 +14,7 @@ RequiresMountsFor=/boot
 SuccessAction=poweroff
 FailureAction=poweroff
 [Service]
-Type=oneshot
+Type=exec
 ExecStart=/bin/bash /etc/xxtx-lab/installed-observe
 StandardOutput=journal+console
 StandardError=journal+console
