@@ -21,6 +21,7 @@ class InstalledDistroEvidence(unittest.TestCase):
                 stub.write_text('#!/bin/sh\n' + commands + '\n')
                 stub.chmod(0o755)
             for error, expected in [('Could not access KVM kernel module: Permission denied', ['kvm','tcg']),
+                                    ('sudo: a password is required', ['kvm','tcg']),
                                     ('unavailable virtual disk', ['kvm'])]:
                 with self.subTest(error=error):
                     (root / 'calls').write_text('')
