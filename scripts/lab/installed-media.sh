@@ -24,8 +24,27 @@ PY
         xorriso -indev media.iso -outdev install.iso -map oem.ini /oem/settings.ini -boot_image any replay
         ;;
     openkylin)
-        # The publisher's automatic installer also reads its in-guest packaged defaults.
-        cp --reflink=auto media.iso install.iso
+        # The automatic backend reads /cdrom/ky-installer.cfg before partitioning.
+        umask 077
+        guest_password=$(openssl rand -hex 20)
+        cat > ky-installer.cfg <<ANSWERS
+[config]
+automatic-installation=1
+devpath=/dev/vdb
+new-root=/target
+disk-custom=false
+enable-swapfile=false
+ostree_value=true
+factory-backup=0
+hostname=xxtx-openkylin-lab
+language=en_US
+timezone=Asia/Shanghai
+username=labuser
+password=@ByteArray($guest_password)
+autologin=0
+reboot=1
+ANSWERS
+        xorriso -indev media.iso -outdev install.iso -map ky-installer.cfg /ky-installer.cfg -boot_image any replay
         ;;
     *) exit 2 ;;
 esac
