@@ -243,6 +243,7 @@
     "94027b0a560d472b8a0707fa49f8": {
       "attempted_at": "2026-11-30T21:21:34.844161+00:00",
       "base_key": "94027b0a560d472b8a0707fa49f8",
+      "conclusion": "success",
       "created_at": "2026-11-30T21:17:42.431411+00:00",
       "event": "kernel-build-completed",
       "identity": "bea8c7761fe0a4ece5d2c3d812c5a75cc11a3f63",
@@ -257,9 +258,10 @@
       "recipe": "07e7e0e07d9f98f82a612c9b82c69b7f833c512d2390dc794977381926a9e523",
       "request_run": "46515104248",
       "requested_commit": "bea8c7761fe0a4ece5d2c3d812c5a75cc11a3f63",
+      "run_commit": "bea8c7761fe0a4ece5d2c3d812c5a75cc11a3f63",
       "run_id": 46515903699,
       "slots": 3,
-      "status": "submitted",
+      "status": "completed",
       "url": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46515903699",
       "workflow": "distribution-packages.yml"
     },
