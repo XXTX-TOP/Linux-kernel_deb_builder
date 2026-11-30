@@ -5,7 +5,7 @@
 | 组件 | 输入 | 默认设置与验证 |
 | --- | --- | --- |
 | GCC 16.2.0 | standard、pgo、lto、pgo-lto | 默认运行 GCC 自带的 profiledbootstrap 与 bootstrap-lto-lean，在同一前缀安装 Binutils 2.47。使用通过 GCC 发布签名校验的 GMP 6.3.0、MPFR 4.2.2、MPC 1.3.1 和 ISL 0.24 锁定清单。运行上游 gcc.c-torture 算术样例及 C/C++ 编译、归档、链接和执行检查。 |
-| LLVM 23.1.6 | standard、pgo、lto、pgo-lto、pgo-lto-bolt | 默认使用内核训练的 IR PGO、ThinLTO 和 BOLT。先通过锁定的 tc-build 构建插桩编译器，用已验签 Linux 的 init、kernel 和 mm 目标训练并合并剖面；再由同版 tc-build 构建最终 Clang、LLD 和内核工具。BOLT 使用内核编译工作负载，在无法获取分支采样时采用 tc-build 的插桩路径。最终二进制需含 BOLT 优化标记。 |
+| LLVM 23.1.6 | standard、pgo、lto、pgo-lto、pgo-lto-bolt | 默认使用内核训练的 IR PGO、ThinLTO 和 BOLT。先通过锁定的 tc-build 构建插桩编译器，用已验签 Linux 的 init/main.o、kernel/sched/core.o 和 mm/memory.o 分别采集进程独立的剖面并合并；发行版 Clang 执行宿主工具构建与配置探测；再由同版 tc-build 构建最终 Clang、LLD 和内核工具。BOLT 使用内核编译工作负载，在无法获取分支采样时采用 tc-build 的插桩路径。最终二进制需含 BOLT 优化标记。 |
 | GNU Binutils 2.47 | standard | 使用 Ubuntu 原生 GCC，通过前缀和 GCC 的 -B 参数选择从源码构建的 GNU 汇编与链接工具；用实际 ELF 检查归档和链接结果。 |
 
 编译器与 Binutils 的官方归档须同时匹配签入摘要、OpenPGP 签名和精确签名指纹。tc-build 固定到 GitHub 已验证的提交和归档 SHA-256。基座镜像使用 OCI 摘要，Ubuntu 依赖在签名 APT 来源安装，实际软件包版本随候选镜像记录于 `/opt/xolt/share/xolt/debian-packages.tsv`。源码编译阶段禁用容器网络。[版本与可信来源](../scripts/xolt/source-lock.json) · [GCC 的 PGO 与 LTO 自举](https://gcc.gnu.org/install/build.html) · [tc-build 的固定版本](https://github.com/ClangBuiltLinux/tc-build/tree/6d56f5e32d7a718bc3a63156e66fb036dfc550bf)

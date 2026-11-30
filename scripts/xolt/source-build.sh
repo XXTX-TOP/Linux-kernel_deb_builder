@@ -38,11 +38,14 @@ if [[ $phase == train && $component == clang ]]; then
     llvm "$work/instrumented" --build-targets distribution -D LLVM_BUILD_INSTRUMENTED=IR \
         "LLVM_PARALLEL_COMPILE_JOBS=$jobs" LLVM_PARALLEL_LINK_JOBS=1
     mkdir "$work/profiles" "$work/linux-objects"
-    export LLVM_PROFILE_FILE="$work/profiles/%8m.profraw"
-    kbuild=(make --no-print-directory -C "$src/kernel/linux" "O=$work/linux-objects" "ARCH=$karch" "LLVM=$work/instrumented/bin/")
-    "${kbuild[@]}" defconfig
-    "${kbuild[@]}" "-j$jobs" init/ kernel/ mm/
-    unset LLVM_PROFILE_FILE
+    export XOLT_PROFILE_DIR="$work/profiles" XOLT_INSTRUMENTED_CLANG="$work/instrumented/bin/clang"
+    kbuild=(make --no-print-directory -C "$src/kernel/linux" "O=$work/linux-objects" "ARCH=$karch"
+            LLVM=1 CC=/repo/scripts/xolt/training-cc.sh)
+    timeout 10m "${kbuild[@]}" defconfig
+    timeout 30m "${kbuild[@]}" "-j$jobs" init/main.o kernel/sched/core.o mm/memory.o
+    for unit in main core memory; do
+        compgen -G "$work/profiles/$unit-*.profraw" >/dev/null
+    done
     llvm-profdata merge "$work/profiles/"*.profraw -o "$work/evidence/kernel.profdata"
     llvm-profdata show "$work/evidence/kernel.profdata" > "$work/evidence/profile.txt"
     grep -Eq 'Total functions: [1-9][0-9]*' "$work/evidence/profile.txt"

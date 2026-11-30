@@ -79,7 +79,7 @@ def recover(run_id, arch, version, out):
                  s["conclusion"] == "success" for s in j["steps"])]
     if len(plan) != 1 or len(train) != 1:
         raise ValueError("original training job has not completed successfully")
-    for source in ["source-lock.json", "source-build.sh", "source.Dockerfile", "source-plan.py", "source-fetch.sh"]:
+    for source in ["source-lock.json", "source-build.sh", "training-cc.sh", "source.Dockerfile", "source-plan.py", "source-fetch.sh"]:
         path = "scripts/xolt/" + source
         if api(base, f"/contents/{path}?ref={sha}")["sha"] != subprocess.check_output(["git", "rev-parse", "HEAD:" + path], text=True).strip():
             raise ValueError("training recipe or pinned sources have changed: " + source)
