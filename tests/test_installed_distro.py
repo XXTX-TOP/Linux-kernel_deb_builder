@@ -28,6 +28,15 @@ class InstalledDistroEvidence(unittest.TestCase):
         self.assertIn('exec >/dev/ttyS1 2>&1', observer)
         self.assertNotIn('/dev/ttyS0', observer)
 
+    def test_offline_local_deb_keeps_the_apt_file_method_available(self):
+        scripts = Path(__file__).resolve().parents[1] / 'scripts/lab'
+        observer = (scripts / 'installed-observe.sh').read_text().replace('\\\n', ' ')
+        install, = [line for line in observer.splitlines() if 'apt-get ' in line]
+        self.assertIn('Dir::Etc::sourcelist=/dev/null', install)
+        self.assertIn('Dir::Etc::sourceparts=-', install)
+        self.assertTrue(install.endswith('install /etc/xxtx-lab/marker.deb'))
+        self.assertNotIn('--no-download', install)
+
     def test_guest_retries_only_an_accelerator_startup_denial(self):
         script = Path(__file__).resolve().parents[1] / 'scripts/lab/installed-qemu.sh'
         with tempfile.TemporaryDirectory() as tmp:

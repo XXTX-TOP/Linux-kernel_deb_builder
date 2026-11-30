@@ -35,7 +35,9 @@ print(snapshot)' < /boot/xxtx-snapshots.json)
             [[ $snapshot =~ ^[a-f0-9]{16,64}$ ]]
             printf '%s\n' "$snapshot" > /boot/xxtx-original-snapshot
             "${ctl[@]}" admin deploy --backup
-            DEBIAN_FRONTEND=noninteractive apt-get -y --no-download install /etc/xxtx-lab/marker.deb
+            # Allow APT's local file acquisition while keeping all network repositories disabled.
+            DEBIAN_FRONTEND=noninteractive apt-get -y -o Dir::Etc::sourcelist=/dev/null \
+                -o Dir::Etc::sourceparts=- install /etc/xxtx-lab/marker.deb
             "${ctl[@]}" admin deploy --refresh
         else
             # The vendor's OSTree performs the deployment. The additive local commit gives
