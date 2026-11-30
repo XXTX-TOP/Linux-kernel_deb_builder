@@ -146,7 +146,7 @@ accel=tcg cpu=max
 if [[ -r /dev/kvm && -w /dev/kvm ]]; then accel=kvm; cpu=host; fi
 echo "QEMU accelerator: $accel" >> "$out/media.txt"
 if [[ $mode == installed ]]; then
-    bash "$scripts/installed-machine.sh" "$family" "$out" "$accel" "$cpu"
+    bash "$scripts/installed-machine.sh" "$family" "$out" "$accel"
     exit
 fi
 status=0

@@ -9,6 +9,27 @@ REPORT = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'scripts/lab/i
 
 
 class InstalledDistroEvidence(unittest.TestCase):
+    def test_guest_retries_only_an_accelerator_startup_denial(self):
+        script = Path(__file__).resolve().parents[1] / 'scripts/lab/installed-qemu.sh'
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name, commands in {
+                'timeout': 'shift 3; exec "$@"',
+                'qemu-system-x86_64': 'echo "$2" >> calls; if [ "$2" = kvm ]; then echo "$FAILURE" >&2; exit 1; fi',
+            }.items():
+                stub = root / name
+                stub.write_text('#!/bin/sh\n' + commands + '\n')
+                stub.chmod(0o755)
+            for error, expected in [('Could not access KVM kernel module: Permission denied', ['kvm','tcg']),
+                                    ('unavailable virtual disk', ['kvm'])]:
+                with self.subTest(error=error):
+                    (root / 'calls').write_text('')
+                    run = subprocess.run(['bash', str(script), 'base', '9m', 'kvm', tmp], cwd=root,
+                                         env={**os.environ, 'PATH': tmp + os.pathsep + os.environ['PATH'],
+                                              'GITHUB_ACTIONS': 'false', 'FAILURE': error})
+                    self.assertEqual((root / 'calls').read_text().splitlines(), expected)
+                    self.assertEqual(run.returncode, 0 if len(expected) == 2 else 1)
+
     def test_openkylin_answers_reach_the_root_of_the_installer_media(self):
         script = Path(__file__).resolve().parents[1] / 'scripts/lab/installed-media.sh'
         with tempfile.TemporaryDirectory() as tmp:
