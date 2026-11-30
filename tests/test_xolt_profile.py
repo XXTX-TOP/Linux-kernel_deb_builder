@@ -11,6 +11,16 @@ PROFILE = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'scripts/xolt
 
 
 class ProfileEvidence(unittest.TestCase):
+    def test_measurements_accept_both_historical_and_compact_jq_output(self):
+        read_cells = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'scripts/xolt/pair-report.py'))['read_cells']
+        with tempfile.TemporaryDirectory() as root:
+            cells = Path(root) / 'cells.jsonl'
+            cells.write_text('{\n  "pair": 1\n}\n{"pair":2}\n')
+            self.assertEqual(read_cells(cells), [{"pair": 1}, {"pair": 2}])
+            cells.write_text('{"pair":1}\n{"pair":')
+            with self.assertRaises(ValueError):
+                read_cells(cells)
+
     def test_exact_training_inputs_before_commands_run(self):
         log = """2026-11-29T14:52:56.000Z ##[group]Run result=$(python3 scripts/xolt/source-plan.py "$COMPONENT" "$ARCH" "$SELECTED")
 2026-11-29T14:52:57.001Z env:

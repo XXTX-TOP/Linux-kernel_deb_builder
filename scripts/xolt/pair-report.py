@@ -7,6 +7,20 @@ import sys
 from pathlib import Path
 
 
+def read_cells(path):
+    # Older runs wrote a stream of pretty-printed objects; new runs write one object per line.
+    decoder = json.JSONDecoder()
+    text = path.read_text().strip()
+    rows = []
+    while text:
+        value, end = decoder.raw_decode(text)
+        if not isinstance(value, dict) or len(rows) >= 6:
+            raise ValueError("expected at most six measurement objects")
+        rows.append(value)
+        text = text[end:].lstrip()
+    return rows
+
+
 def report(rows, runs):
     if len(runs) != 2 or len(set(runs)) != 2 or len(rows) not in (2, 4, 6):
         raise ValueError("expected two distinct candidates and 1–3 complete pairs")
@@ -34,7 +48,7 @@ def report(rows, runs):
 
 if __name__ == "__main__":
     dest = Path(sys.argv[1])
-    rows = [json.loads(line) for line in (dest / "cells.jsonl").read_text().splitlines()]
+    rows = read_cells(dest / "cells.jsonl")
     output = report(rows, [int(os.environ[k]) for k in ("FIRST", "SECOND")])
     output.update(schema_version=1, suite="XOLT source comparison", status="PASS", arch=os.environ["ARCH"],
                   version=os.environ["VERSION"], profile=os.environ["PROFILE"], compiler=os.environ["COMPONENT"],

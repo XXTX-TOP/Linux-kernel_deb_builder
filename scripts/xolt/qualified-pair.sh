@@ -36,7 +36,7 @@ measure() {
     bash scripts/boot-test.sh "${deb[0]}" "$release" "$dest/boot.log"
     cp "$dir"/{build-info.json,SHA256SUMS,kernel.config} "$dest/"
     config_digest=$(sha256sum "$dest/kernel.config" | cut -d' ' -f1)
-    jq -n --argjson pair "$pair" --argjson position "$position" --arg config "$config_digest" --argjson seconds "$seconds" --argjson run "$run" --slurpfile source "$origin" --slurpfile build "$dest/build-info.json" \
+    jq -cn --argjson pair "$pair" --argjson position "$position" --arg config "$config_digest" --argjson seconds "$seconds" --argjson run "$run" --slurpfile source "$origin" --slurpfile build "$dest/build-info.json" \
         '{name:$source[0].optimization,status:"PASS",$seconds,detail:{source_run:$run,image:$source[0].image,
           pair:$pair,position:$position,config_sha256:$config,compiler:$build[0].compiler,package_seconds:$build[0].package_seconds,kernelrelease:$build[0].kernelrelease,booted:true}}' >> results/cells.jsonl
     rm -rf -- "$dir"
