@@ -24,6 +24,17 @@
 
 [Compare two qualified XOLT source builds](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/workflows/xolt-pair.yml) 接收两个已晋级的运行编号、相同 Linux 版本、架构和构建配置。它按实际签发工作流、签发尝试、提交与 OCI digest 验证两个镜像，在同一台 runner 依次执行完整编译和 QEMU 启动。Minimal 默认测两轮，顺序为 A、B、B、A。Balanced 和 Generic 默认各测一次，手动可选择 1–3 轮，单作业时间上限为 350 分钟。每轮保留原始 build-info、config、SHA256SUMS、串口日志、编译与打包时间。配置文件摘要或顺序不一致时对照失败。报告列出两组原始耗时、中位数和相对变化，单次测量的结果对应当次宿主。
 
+#### GCC 16.2.0 在 Linux 7.3.6 上的实测
+
+两组均在 amd64 原生运行器上以 4 个并发任务冷编译 Minimal，按 A、B、B、A 顺序完成。8 次构建使用相同的最终内核配置，8 个 DEB 内的内核均通过 QEMU 启动。下表列出每组的两次编译秒数，括号内为中位数。打包耗时单独记录于报告中。
+
+| 实验 | A 组编译秒数 | B 组编译秒数 | B 组中位数降幅 | 含启动检查的工作流总耗时 |
+| --- | --- | --- | ---: | ---: |
+| Standard → PGO | 286、286（286） | 241、240（240.5） | 15.91% | [22 分 08 秒](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46439447816) |
+| PGO → PGO + LTO | 205、204（204.5） | 201、200（200.5） | 1.96% | [17 分 04 秒](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46438902510) |
+
+两行分别来自不同宿主。每行的 A、B 可直接比较。工具链自身的自举时间、桌面 Generic 配置的构建时间及内核运行性能均需另外测量。
+
 ### 工具链更新事件
 
 `toolchain-updated` 通过生产运行编号解析本次实际产生的原生镜像。载荷示例为 `{"run_id":12345,"architecture":"arm64","component":"gcc"}`，架构与组件可省略。常规工具链通过该次运行的原生 digest 工件、build/index/measure 结果及镜像 revision 核验来源。kernel.org Clang 仅接受完成双架构发布的对照运行，验证原生 manifest、双启动报告记录的镜像配置 digest，以及镜像内的上游签名来源与归档 SHA-256。XOLT 源码镜像还须通过完整内核晋级、具体尝试的 OCI 来源签发核验及镜像自测。每个选中的 digest 在对应架构 runner 完整编译当前稳定版 Minimal，随后验证包、QEMU 启动和 Debian/Ubuntu 安装。报告关联生产运行、尝试、提交、工件 ID、工件摘要和实际 OCI 引用。[按生产运行复测](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/workflows/toolchain-retest.yml)

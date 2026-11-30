@@ -51,7 +51,7 @@ sudo apt install linux-xxtxtop-desktop
 | `amd64` | `ubuntu-24.04` | 仓库根目录的 [config](config)，沿用项目已有桌面配置 |
 | `arm64` | `ubuntu-24.04-arm` | 所选内核的 `arm64 defconfig`，叠加 [desktop.config](config-x/arm64/desktop.config) |
 
-另可选 `minimal`，为 VirtIO 虚拟机生成精简配置。两个配置均输出实际 Kconfig 能力清单 `config-features.tsv`。[版本和配置说明](docs/build-targets.md)
+表中是默认的 `generic` 配置。常见桌面和服务器可选 `balanced`，它在通用配置上精简部分外设驱动。使用 VirtIO 磁盘和网卡的虚拟机可选 `minimal`。已有整机配置可用 `config_path` 为单一架构构建。每个构建都附带最终生效的 `kernel.config` 和能力清单 `config-features.tsv`，可在更换内核前核对磁盘、网卡与文件系统驱动。[配置差异与自定义方法](docs/build-targets.md)
 
 为 ARM 开发板定制时，先按板卡要求确认驱动、设备树及启动方式，再将所需选项写入配置片段。两个架构共用 `config_setup.sh` 的调试信息和证书设置，执行 `make olddefconfig` 补齐新版选项，再通过 `make bindeb-pkg` 打包。脚本检查内核镜像、对应头文件和软件包声明的架构。`patch.d/` 保留供参考的设备专用示例。
 
