@@ -47,3 +47,7 @@ LoongArch 内核启用 128 位 LSX，满足 Debian loong64 用户态的 LA64 v1.
 | arm64 飞腾 / openKylin 3 用户态 | 原生编译、配置与包名一致、QEMU 启动、openKylin 3 原生容器安装验证；客户机报告 `7.3.6-arm64-xxtxtop-minimal-openkylin-3-phytium aarch64`。[原始作业](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46230846638) |
 
 同版 Generic 在一轮工作流里分别为 RISC-V 和 LoongArch 交叉编译、核对包内 ELF 并启动 QEMU。RISC-V 的玄铁和进迭配置也分别完成编译与 virt 客户机启动。上述记录覆盖虚拟处理器及项目配置，实体板卡的外设、功耗和固件仍需按具体机型测量。[双架构](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46292842255) · [玄铁](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46294378668/job/141444952680) · [进迭](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46294378721/job/141444968836)
+
+## Linux 7.3.7 通用配置
+
+两组均通过目标 ELF 检查和 QEMU 启动，整个工作流耗时 5 分 08 秒。RISC-V 作业耗时 4 分 52 秒，串口回报 `7.3.7-xxtx-riscv64-generic riscv64`；LoongArch 作业耗时 3 分 25 秒，串口回报 `7.3.7-xxtx-loong64-generic loongarch64`。[RISC-V 构建与启动](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46435111716/job/141905016104) · [LoongArch 构建与启动](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46435111716/job/141905016107)
