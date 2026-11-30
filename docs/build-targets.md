@@ -14,6 +14,7 @@ python3 get-newest-version.py mainline
 | 配置 | amd64 | arm64 | 主要用途 |
 | --- | --- | --- | --- |
 | Generic | 项目 `config` 或自选完整配置 | 上游 `defconfig` 加项目片段，或自选完整配置 | 通用硬件、原有系统配置迁移 |
+| Balanced | amd64 Generic 加通用精简片段 | arm64 Generic 加同一片段 | 常见桌面、NVMe/SCSI 服务器及虚拟机；具体外设取舍见下文 |
 | Minimal | Kconfig 默认值、公共虚拟机配置和 x86_64 片段 | Kconfig 默认值、公共虚拟机配置和 arm64 片段 | 使用 VirtIO 网卡和块设备的虚拟机 |
 
 Minimal 内建 VirtIO 块设备、VirtIO SCSI、网络、EXT4、initramfs 和对应串口，保留模块支持。具体云平台还需结合磁盘总线、启动固件、引导器和 initramfs 验证。云厂商专有网卡或存储控制器应先核对驱动，再选用对应配置。Minimal 的内核发行标识带有 `-amd64-xxtxtop-minimal` 或 `-arm64-xxtxtop-minimal`，便于与通用版并存。
@@ -33,3 +34,8 @@ Minimal 内建 VirtIO 块设备、VirtIO SCSI、网络、EXT4、initramfs 和对
 ### Balanced 与通用硬件
 
 `balanced` 从对应架构的 Generic 配置生成，保留网络、图形、声音和安全配置，内置 NVMe、SCSI 磁盘、VirtIO 磁盘与网卡、EXT4。该配置取消模拟电视、数字电视、无线电、FireWire、InfiniBand、工业数据采集和 staging 驱动。使用这些设备时请选择 Generic。两个架构均使用独立的 `-xxtxtop-balanced` 后缀，构建工件附带最终配置和功能清单。版本与压缩选项见 [构建实验](build-performance.md)。
+
+
+### 主线候选版的实际验证
+
+Linux 7.4-rc5 的 Minimal 配置已用 Clang 在两个架构编译。amd64 编译 Job 用时 4 分 38 秒，arm64 用时 3 分 02 秒；两者随后均通过了包内工具的 glibc 基线检查、QEMU 启动和 Debian/Ubuntu 安装验证。7.4 把 `gen_init_cpio` 放进头文件包，项目对这个宿主程序使用静态链接，以便在 Ubuntu 22.04 上使用。主线产物可以从该次运行下载，稳定版的滚动 APT 单独跟踪正式发布。[双架构构建与验证](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46438302473)
