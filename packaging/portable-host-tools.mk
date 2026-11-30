@@ -13,5 +13,7 @@ ifneq ($(filter %/tools/objtool,$(CURDIR)),)
 # final link. pkg-config supplies transitive dependencies of static libelf.
 override HOSTCFLAGS += -static
 override HOSTLDFLAGS += -static
+# Linux 6.12 links objtool with the older KBUILD_HOSTLDFLAGS variable.
+override KBUILD_HOSTLDFLAGS += -static
 override HOSTPKG_CONFIG := $(or $(firstword $(HOSTPKG_CONFIG)),pkg-config) --static
 endif
