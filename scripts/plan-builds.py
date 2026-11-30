@@ -18,7 +18,11 @@ COMMON = [
     "src/kernel_builder/upstream.py", "schemas/build-info.schema.json", "scripts/boot-init.c", "scripts/check-packages.sh", "scripts/audit-kconfig.py", "scripts/compat-container.sh", "scripts/compat-toolchain.sh", "scripts/boot-test.sh", "scripts/compat-test.sh",
     "scripts/check-header-abi.py", "packaging/portable-host-tools.mk", "scripts/validate-kernel.sh", "configs/common", "keys/release.asc",
 ]
-DISTRIBUTION = [".github/workflows/build.yml", ".github/workflows/kernel-selftest.yml", "scripts/lab", "packaging", "docs/xkernel.md",
+DISTRIBUTION = [".github/workflows/build.yml", ".github/workflows/kernel-selftest.yml", ".github/workflows/kernel-kunit.yml",
+                "scripts/validated_artifacts.py", "scripts/bench-fetch.sh", "scripts/lab/guest*",
+                "scripts/lab/compatibility.sh", "scripts/lab/distributions.txt", "scripts/lab/extended-images.tsv",
+                "scripts/lab/input.sh", "scripts/lab/report.py", "scripts/lab/copy-binary.py", "scripts/lab/stage-*",
+                "scripts/lab/kunit*", "packaging", "docs/xkernel.md",
                 "src/kernel_builder/published.py", "scripts/reuse-release.sh", "scripts/plan-builds.py"]
 
 

@@ -21,7 +21,18 @@ on:
       - build_action.sh
       - config
       - config-x/arm64/desktop.config
-      - scripts/lab/**
+      - scripts/lab/guest*
+      - scripts/lab/compatibility.sh
+      - scripts/lab/distributions.txt
+      - scripts/lab/extended-images.tsv
+      - scripts/lab/input.sh
+      - scripts/lab/report.py
+      - scripts/lab/copy-binary.py
+      - scripts/lab/stage-*
+      - scripts/lab/kunit*
+      - scripts/validated_artifacts.py
+      - scripts/bench-fetch.sh
+      - .github/workflows/kernel-kunit.yml
       - .github/workflows/kernel-selftest.yml
       - scripts/check-header-abi.py
       - scripts/kbuild-observe.py

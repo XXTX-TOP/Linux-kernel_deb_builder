@@ -1,3 +1,4 @@
+import fnmatch
 import importlib.util
 import unittest
 from pathlib import Path
@@ -51,6 +52,20 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(len(planner.plan("7.3.6", "all", incremental=True)["include"]), 2)
 
 class MatrixTests(unittest.TestCase):
+    def test_formal_release_tracks_gate_inputs_and_skips_independent_desktop_trials(self):
+        workflow = (ROOT / ".github/workflows/build.yml").read_text().split("  workflow_dispatch:", 1)[0]
+        triggers = [s.strip()[2:] for s in workflow.split("    paths:", 1)[1].splitlines() if s.strip()]
+        for paths in (triggers, planner.DISTRIBUTION):
+            def matches(name):
+                return any(fnmatch.fnmatchcase(name, pattern) or name.startswith(pattern.rstrip("/") + "/")
+                           for pattern in paths)
+
+            for name in ("scripts/lab/guest-init.sh", "scripts/lab/guest-xdp.c", "scripts/validated_artifacts.py",
+                         "scripts/lab/distributions.txt", "scripts/lab/report.py", "scripts/lab/kunit.config"):
+                self.assertTrue(matches(name), name)
+            for name in ("scripts/lab/installed-media.sh", "scripts/lab/distro-vm.sh"):
+                self.assertFalse(matches(name), name)
+
     def test_publication_transport_revalidates_packages_without_recompiling_them(self):
         files = ["src/kernel_builder/published.py", "scripts/reuse-release.sh"]
         self.assertTrue(set(files) <= set(planner.DISTRIBUTION))
