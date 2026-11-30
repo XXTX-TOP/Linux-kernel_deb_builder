@@ -44,7 +44,7 @@ password=@ByteArray($guest_password)
 autologin=0
 reboot=1
 ANSWERS
-        xorriso -indev media.iso -outdev install.iso -map ky-installer.cfg /ky-installer.cfg -boot_image any replay
+        # The initramfs exposes this answer above the unmodified Casper medium.
         ;;
     *) exit 2 ;;
 esac

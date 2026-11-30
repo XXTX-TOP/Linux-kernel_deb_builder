@@ -36,7 +36,7 @@ fi
 if [[ $mode == installed ]]; then
     [[ $id == deepin-25 || $id == openkylin-2 ]]
     bash "$scripts/installed-media.sh" "$family"
-    mv install.iso media.iso
+    if [[ $family == deepin ]]; then mv install.iso media.iso; fi
 fi
 mkdir -p extra/scripts/init-bottom extra/xxtx
 xorriso -osirrox on -indev media.iso -extract "$initrd" vendor-initrd
@@ -50,6 +50,7 @@ elif (( ${#orders[@]} > 1 )); then
 fi
 if [[ $mode == installed ]]; then
     cp "$scripts/installed-live-guest.sh" extra/xxtx/observe
+    if [[ $family == openkylin ]]; then mv ky-installer.cfg extra/xxtx/ky-installer.cfg; fi
 else
     cp "$scripts/distro-guest.sh" extra/xxtx/observe
 fi
@@ -59,6 +60,17 @@ case "$1" in prereqs) exit 0;; esac
 base=${rootmnt:-/root}
 test -d "$base/etc" || exit 1
 mkdir -p "$base/etc/xxtx-lab" "$base/etc/systemd/system/multi-user.target.wants"
+if test -s /xxtx/ky-installer.cfg; then
+    # Casper has already mounted the verified SquashFS. The installer reads its answer from /cdrom.
+    answers="$base/etc/xxtx-lab/answers"
+    lower="$base/etc/xxtx-lab/original-cdrom"
+    test -s "$base/cdrom/casper/filesystem.squashfs" || exit 1
+    mkdir -p "$answers" "$lower"
+    cp /xxtx/ky-installer.cfg "$answers/"
+    mount -o bind "$base/cdrom" "$lower" || exit 1
+    mount -t overlay -o "ro,lowerdir=$answers:$lower" overlay "$base/cdrom" || exit 1
+    cmp /xxtx/ky-installer.cfg "$base/cdrom/ky-installer.cfg" || exit 1
+fi
 if test -s /xxtx/runtime-modules.tar.gz; then
     release=$(cat /xxtx/project-release)
     mkdir -p "$base/lib/modules/$release"

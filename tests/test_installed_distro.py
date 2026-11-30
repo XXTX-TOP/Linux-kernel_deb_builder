@@ -32,18 +32,14 @@ class InstalledDistroEvidence(unittest.TestCase):
                     self.assertEqual(run.returncode, 0 if len(expected) == 2 else 1)
                     self.assertTrue((root / 'base-seconds.txt').read_text().strip().isdecimal())
 
-    def test_openkylin_answers_reach_the_root_of_the_installer_media(self):
+    def test_openkylin_answers_preserve_the_original_casper_medium(self):
         script = Path(__file__).resolve().parents[1] / 'scripts/lab/installed-media.sh'
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            fake = root / 'xorriso'
-            fake.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > mapped-arguments\n')
-            fake.chmod(0o755)
-            subprocess.run(['bash', str(script), 'openkylin'], cwd=root, check=True,
-                           env={**os.environ, 'PATH': tmp + os.pathsep + os.environ['PATH']})
-            args = (root / 'mapped-arguments').read_text().splitlines()
-            offset = args.index('-map')
-            self.assertEqual(args[offset + 1:offset + 3], ['ky-installer.cfg', '/ky-installer.cfg'])
+            (root / 'media.iso').write_bytes(b'verified publisher medium')
+            subprocess.run(['bash', str(script), 'openkylin'], cwd=root, check=True)
+            self.assertEqual((root / 'media.iso').read_bytes(), b'verified publisher medium')
+            self.assertFalse((root / 'install.iso').exists())
             cfg = (root / 'ky-installer.cfg').read_text().splitlines()
             for key in ('automatic-installation=1', 'ostree_value=true', 'devpath=/dev/vdb'):
                 self.assertIn(key, cfg)
