@@ -18,7 +18,13 @@ gpg --batch --dearmor -o key.gpg "$GITHUB_WORKSPACE/keys/release.asc"
 gpgv --keyring ./key.gpg SHA256SUMS.sig SHA256SUMS
 hash=$(sha256sum "input-$arch.json")
 grep -Fxq "$hash" SHA256SUMS
+version=$(jq -er --arg arch "$arch" 'select(.arch==$arch) | .version' "input-$arch.json")
 krel=$(jq -er .kernelrelease "input-$arch.json")
+[[ $tag == "formats-v$version-r"* && $version =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
+[[ $krel =~ ^[0-9][0-9a-zA-Z.+~-]+$ ]]
+if [[ -n ${GITHUB_OUTPUT:-} ]]; then
+    printf 'version=%s\nkernel=%s\n' "$version" "$krel" >> "$GITHUB_OUTPUT"
+fi
 printf '%s\n' "$krel" > kernelrelease
 if [[ $platform == pacman ]]; then
     [[ $arch == amd64 ]]

@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -16,6 +17,27 @@ LOOKUP = runpy.run_path(str(ROOT / "scripts/public-apt.py"))["public_release"]
 
 
 class FaultTests(unittest.TestCase):
+    @unittest.skipUnless(importlib.util.find_spec("yaml"), "Workflow tests use PyYAML")
+    def test_public_client_report_reaches_the_lab_on_success_and_failure(self):
+        import yaml
+
+        steps = yaml.safe_load((ROOT / ".github/workflows/formats-public.yml").read_text())["jobs"]["clients"]["steps"]
+        report = next(step for step in steps if step.get("name") == "Record the public client's outcome")
+        upload = steps[-1]["with"]
+        self.assertTrue(upload["name"].startswith("lab-report-"))
+        self.assertEqual(upload["path"], "report/report.json")
+        run = dict(id=1, sha="a" * 40, url="run", started_at="2026-12-01T00:00:00Z")
+        for outcome, version, expected in (("success", "7.3.7", "PASS"), ("failure", "", "FAIL"),
+                                            ("cancelled", "", "ERROR")):
+            with self.subTest(outcome=outcome), tempfile.TemporaryDirectory() as tmp:
+                env = dict(os.environ, ARCH="arm64", PLATFORM="openEuler", RESULT=outcome,
+                           STARTED="", TAG="formats-v7.3.7-r1", VERSION=version, KERNEL="")
+                subprocess.run(["bash", "-e", "-c", report["run"]], cwd=tmp, env=env, check=True)
+                files = {"report.json": (Path(tmp) / upload["path"]).read_text()}
+                row, = report_rows(files, run, {"url": "artifact"})
+                self.assertEqual((row["name"], row["arch"], row["version"], row["status"]),
+                                 ("openEuler", "arm64", version, expected))
+
     def test_api_backoff_before_a_second_get(self):
         limited = subprocess.CompletedProcess(["gh"], 1, stdout=b"HTTP/2 429 Limited\r\nRetry-After: 2\r\n\r\n{}")
         absent = subprocess.CompletedProcess(["gh"], 1, stdout=b"HTTP/2 404 Not found\r\n\r\n{}")

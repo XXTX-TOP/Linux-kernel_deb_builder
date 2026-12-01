@@ -1,4 +1,5 @@
 name: Verify public signed RPM and Pacman repositories
+run-name: Verify public clients · ${{ inputs.tag }}
 on:
   workflow_dispatch:
     inputs:
@@ -21,7 +22,36 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: {persist-credentials: false}
-      - env:
+      - id: client
+        env:
           TAG: ${{ inputs.tag }}
           PLATFORM: ${{ matrix.distro }}
-        run: bash scripts/formats/public-test.sh "$TAG" "$PLATFORM"
+        run: |
+          echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
+          bash scripts/formats/public-test.sh "$TAG" "$PLATFORM"
+      - name: Record the public client's outcome
+        if: always()
+        env:
+          ARCH: ${{ matrix.arch }}
+          PLATFORM: ${{ matrix.distro }}
+          RESULT: ${{ steps.client.outcome }}
+          STARTED: ${{ steps.client.outputs.started }}
+          VERSION: ${{ steps.client.outputs.version }}
+          KERNEL: ${{ steps.client.outputs.kernel }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          mkdir -p report
+          seconds=0
+          if [[ $STARTED =~ ^[0-9]+$ ]]; then seconds=$(( $(date +%s) - STARTED )); fi
+          jq -n --arg arch "$ARCH" --arg platform "$PLATFORM" --arg result "$RESULT" --arg tag "$TAG" \
+            --arg version "$VERSION" --arg kernel "$KERNEL" --argjson seconds "$seconds" \
+            '{schema_version:1,suite:"Public RPM and Pacman clients",$arch,$version,environment:$platform,
+              tests:[{name:$platform,$seconds,detail:([$tag,$kernel]|map(select(length>0))|join(" / ")),
+              status:(if $result=="success" then "PASS" elif $result=="failure" then "FAIL" else "ERROR" end)}]}' > report/report.json
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: lab-report-public-client-${{ matrix.distro }}-${{ matrix.arch }}-${{ github.run_attempt }}
+          path: report/report.json
+          if-no-files-found: error
+          retention-days: 30
