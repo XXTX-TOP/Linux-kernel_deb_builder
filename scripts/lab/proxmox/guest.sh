@@ -27,8 +27,8 @@ pveversion
 pvesh get /nodes/pvelab/status --output-format json > /run/proxmox-lab-status
 perl -MJSON::PP -0777 -ne 'exit !(decode_json($_)->{memory}->{total} > 0)' /run/proxmox-lab-status
 curl --silent --show-error --fail --retry 8 --retry-connrefused --retry-delay 2 \
-    --noproxy '*' --cacert /etc/pve/pve-root-ca.pem --resolve pvelab.example.test:8006:127.0.0.1 \
-    https://pvelab.example.test:8006/api2/json/access/domains > /run/proxmox-lab-domains
+    --noproxy '*' --cacert /etc/pve/pve-root-ca.pem --resolve pvelab:8006:127.0.0.1 \
+    https://pvelab:8006/api2/json/access/domains > /run/proxmox-lab-domains
 perl -MJSON::PP -0777 -ne 'exit !(grep { $_->{realm} eq "pam" } @{decode_json($_)->{data}})' /run/proxmox-lab-domains
 echo "PVE_LAB_BOOT $phase $kernel $(cat /proc/sys/kernel/random/boot_id)"
 if [[ $phase == 3 ]]; then
