@@ -18,6 +18,26 @@ openEuler 24.03 LTS SP3 的安装测试只读取提供所需二进制依赖的 O
 
 Linux 7.3.7 r1138 的两个架构沿用了已发布 DEB 的同一修订号。签发前，openEuler 和 Anolis 的两个架构以及 OpenCloudOS AMD64 均完成 initramfs 检查、外部模块编译和卸载。包含 17 个文件的签名发行版公开后，五个 DNF 客户端和一个 Arch Linux Pacman 客户端在 2 分 58 秒内完成了公开软件源的签名验证及安装和卸载。[正式发行](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/releases/tag/formats-v7.3.7-r46601251242) · [预发布验证](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46601251242) · [公开客户端](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46605410541)
 
+## 公开客户端实测
+
+2026-12-01 对签名发布的 Linux 7.3.7 r1138 完成了 20 项原生客户端检查。各任务从公开软件源解析并安装软件包，RPM 客户端核对软件包文件、dracut initramfs、外部模块编译及 vermagic，并检查卸载后的文件。下表为每个 GitHub Job 从开始到完成的实际时间，包含拉取基础镜像和安装依赖。[完整运行](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46660049029)
+
+| 客户端 | AMD64 | ARM64 |
+| --- | --- | --- |
+| AlmaLinux-10 | [1 分 08 秒](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46660049029/job/142686852236) | [0 分 50 秒](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46660049029/job/142686852253) |
+| Anolis-23 | [0 分 59 秒](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46660049029/job/142686851763) | [0 分 59 秒](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46660049029/job/142686851863) |
+| CentOS-Stream-10 | [0 分 53 秒](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46660049029/job/142686851275) | [0 分 44 秒](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46660049029/job/142686852423) |
+| Fedora-44 | [1 分 00 秒](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46660049029/job/142686852049) | [0 分 50 秒](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46660049029/job/142686851731) |
+| OpenCloudOS-9 | [1 分 07 秒](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46660049029/job/142686851648) | — |
+| Oracle-Linux-10 | [1 分 05 秒](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46660049029/job/142686852100) | [0 分 49 秒](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46660049029/job/142686852105) |
+| Red-Hat-UBI-10 | [0 分 59 秒](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46660049029/job/142686852082) | [0 分 54 秒](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46660049029/job/142686851859) |
+| Rocky-10 | [1 分 01 秒](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46660049029/job/142686852064) | [0 分 51 秒](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46660049029/job/142686852215) |
+| openEuler-24.03-LTS-SP3 | [3 分 28 秒](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46660049029/job/142686851540) | [1 分 32 秒](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46660049029/job/142686852303) |
+| openSUSE-Leap-16.0 | [0 分 49 秒](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46660049029/job/142686852538) | [0 分 51 秒](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46660049029/job/142686852112) |
+| pacman | [0 分 37 秒](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46660049029/job/142686851973) | — |
+
+Red Hat UBI 10 使用官方可公开分发的 RHEL 用户空间子集。完整订阅版 RHEL 的启动、原厂二进制驱动及 kABI 需要单独验证。[Red Hat UBI 范围](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/html-single/building_running_and_managing_containers/index)
+
 ## 公开软件源
 
 [发行版与硬件页面](https://xxtx-top.github.io/Linux-kernel_deb_builder/#/platforms) 提供每次已发布版本的独立 DNF .repo、Pacman 仓库段和软件包下载。Pages 部署时重新检查项目签名与仓库元数据；软件包从对应的固定 Release 下载。使用 DNF 时按照本机架构选择 .repo，保持 `gpgcheck=1` 和 `repo_gpgcheck=1`。Pacman 用户先导入并核对项目公钥指纹，再信任该公钥和启用仓库段中的包与数据库签名检查。
