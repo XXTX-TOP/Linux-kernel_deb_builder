@@ -21,7 +21,9 @@ for kernel in "$vendor" "$PROJECT_KERNEL"; do
     update-initramfs "$mode" -k "$kernel"
     test -s "/boot/initrd.img-$kernel"
 done
-dpkg-query -W proxmox-ve pve-manager "proxmox-kernel-$vendor*" "linux-image-$PROJECT_KERNEL" > /etc/proxmox-lab-packages
+owner=$(dpkg-query -S "/boot/vmlinuz-$vendor")
+dpkg-query -W -f='${Package}\t${Version}\t${db:Status-Status}\n' proxmox-ve pve-manager "${owner%%:*}" "linux-image-$PROJECT_KERNEL" > /etc/proxmox-lab-packages
+awk -F '\t' '$3 != "installed" {exit 1} END {if (NR != 4) exit 1}' /etc/proxmox-lab-packages
 apt-get clean
 rm -rf /var/lib/apt/lists/*
 install -m 0755 /checks/guest.sh /usr/local/sbin/proxmox-lab-guest
