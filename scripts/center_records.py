@@ -131,6 +131,13 @@ def compilation_record(info, ccache_log, sizes, source_kind, url):
             if total and count <= total:
                 hit_percent = round(100 * count / total, 2)
             break
+    cache = info.get("ccache")
+    if hit_percent is None and isinstance(cache, dict):
+        direct = integer(cache.get("direct_hits"), 0)
+        preprocessed = integer(cache.get("preprocessed_hits"), 0)
+        total = integer(cache.get("cacheable_calls"), 1)
+        if direct is not None and preprocessed is not None and total and direct + preprocessed <= total:
+            hit_percent = round(100 * (direct + preprocessed) / total, 2)
     image, headers = [integer(sizes.get(kind, info.get(kind + "_bytes")), 1) for kind in ("image", "headers")]
     return dict(version=info["version"], kernelrelease=info["kernelrelease"], deb_version=info["deb_version"],
                 arch=info["arch"], profile=info.get("profile", "generic"), commit=info.get("commit"), source_kind=source_kind,

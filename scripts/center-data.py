@@ -155,87 +155,101 @@ def artifact_files(api, a, directory, names):
     return selected_members(local, names)
 
 
+def native_artifacts(api, run):
+    index = RunIndex(api.removeprefix("repos/"), run["id"], run["sha"], run["attempt"],
+                     run["artifacts"], run["jobs"])
+    selected = {}
+    run["native_artifact_index"] = True
+    for asset in run["artifacts"]:
+        match = BUILD_ARTIFACT.fullmatch(asset["name"])
+        if not match or not asset["name"].startswith("linux-") or asset["expired"]:
+            continue
+        version, arch, profile = match.groups()
+        key = (version, arch, profile or "generic")
+        if key not in selected:
+            try:
+                selected[key] = index.select(arch, key[2], version)
+            except NoArtifact:
+                selected[key] = None
+            except (ValueError, KeyError) as exc:
+                print(f"Skipping unverifiable native artifact in run {run['id']}: {exc}", file=sys.stderr)
+                selected[key] = None
+        package = selected[key]
+        if package and asset["id"] == package["id"]:
+            asset.update(validated_job=package["validation_job_id"], validated_attempt=package["attempt"])
+    return index, selected
+
+
+def is_native_record(a, package, version, arch, profile, index):
+    name = a["name"]
+    if name.startswith("metadata-"):
+        suffix = f"-attempt-{package['attempt']}" if package["name"].endswith(f"-attempt-{package['attempt']}") else ""
+        if name != f"metadata-{version}-{arch}-{profile}{suffix}" or not any(
+            j["name"].split(" / ")[-1] == f"Validate {version} · {arch}" and j["conclusion"] == "success"
+            and j["id"] == package["validation_job_id"] and in_job(a, j) for j in index.jobs
+        ):
+            return False
+    elif a["id"] != package["id"]:
+        return False
+    return True
+
+
+def collect_native_record(api, run, a, directory, result, seen, key):
+    version, arch, profile = key
+    url = a["url"]
+    files = artifact_files(api, a, directory, {"build-info.json", "kernel.config", "compatibility.log", "ccache.txt", "SHA256SUMS"})
+    if not {"build-info.json", "kernel.config", "SHA256SUMS"} <= files.keys():
+        return
+    validate_bundle(files)
+    info = json.loads(files["build-info.json"])
+    if (info.get("arch") != arch or info.get("version") != version or
+            info.get("tested_commit") != run["sha"] or info.get("compatibility_passed") is not True or
+            info.get("profile", "generic") != profile):
+        return
+    seen.add((version, arch, profile))
+    sizes = archived_deb_sizes(directory / a["digest"][7:], info, files["SHA256SUMS"].decode().splitlines())
+    result["compile_records"].append(compilation_record(info, files.get("ccache.txt", b"").decode(),
+                                                        sizes, "validated_artifact", url))
+    result["configs"].append(dict(id=f"artifact-{a['id']}", name=info["kernelrelease"], arch=arch, profile=profile,
+                                  version=version, source_kind="validated_artifact", scope="complete", url=url,
+                                  values=config_values(files["kernel.config"].decode())))
+    result["compatibility"].extend(compatibility_rows(files.get("compatibility.log", b"").decode(),
+                                                    version, arch, profile, "validated_artifact", url))
+
+
+def collect_run_artifact(api, run, a, directory, result, index, selected, seen):
+    name, url = a["name"], a["url"]
+    if name.startswith("lab-report-") and Path(run["path"]).name in LAB_WORKFLOWS | {"build.yml"}:
+        files = artifact_files(api, a, directory, {"report.json"})
+        result["lab"].extend(report_rows(files, run, a))
+        return a["size"]
+    if run["path"].endswith("/benchmark.yml") and run["conclusion"] == "success" and re.fullmatch(r"qemu-benchmark-(amd64|arm64)", name):
+        files = artifact_files(api, a, directory, {"samples.csv", "baseline.json", "candidate.json"})
+        row = benchmark_row(files, name.split("-")[-1], run["id"], url)
+        if row:
+            result["benchmarks"].append(row)
+        return a["size"]
+    match = BUILD_ARTIFACT.fullmatch(name)
+    if match and run["path"].endswith("/build.yml"):
+        version, arch, profile = match.groups()
+        key = (version, arch, profile or "generic")
+        package = selected.get(key)
+        if key not in seen and package and is_native_record(a, package, *key, index):
+            collect_native_record(api, run, a, directory, result, seen, key)
+            return a["size"]
+    return 0
+
+
 def collect_artifacts(api, runs, directory, result):
     seen = set()
     downloaded = 0
     for run in runs:
         recovery_checks(api, run, result)
-        index = RunIndex(api.removeprefix("repos/"), run["id"], run["sha"], run["attempt"],
-                         run["artifacts"], run["jobs"])
-        selected = {}
-        run["native_artifact_index"] = True
-        for asset in run["artifacts"]:
-            match = BUILD_ARTIFACT.fullmatch(asset["name"])
-            if not match or not asset["name"].startswith("linux-") or asset["expired"]:
-                continue
-            version, arch, profile = match.groups()
-            key = (version, arch, profile or "generic")
-            if key not in selected:
-                try:
-                    selected[key] = index.select(arch, key[2], version)
-                except NoArtifact:
-                    selected[key] = None
-                except (ValueError, KeyError) as exc:
-                    print(f"Skipping unverifiable native artifact in run {run['id']}: {exc}", file=sys.stderr)
-                    selected[key] = None
-            package = selected[key]
-            if package and asset["id"] == package["id"]:
-                asset.update(validated_job=package["validation_job_id"], validated_attempt=package["attempt"])
+        index, selected = native_artifacts(api, run)
         for a in sorted(run["artifacts"], key=lambda record: not record["name"].startswith("metadata-")):
             if a["expired"] or not a["digest"] or a["size"] > 40_000_000 or downloaded + a["size"] > 140_000_000:
                 continue
-            name, url = a["name"], a["url"]
-            if name.startswith("lab-report-") and Path(run["path"]).name in LAB_WORKFLOWS | {"build.yml"}:
-                downloaded += a["size"]
-                files = artifact_files(api, a, directory, {"report.json"})
-                result["lab"].extend(report_rows(files, run, a))
-                continue
-            match = BUILD_ARTIFACT.fullmatch(name)
-            if run["path"].endswith("/benchmark.yml") and run["conclusion"] == "success" and re.fullmatch(r"qemu-benchmark-(amd64|arm64)", name):
-                downloaded += a["size"]
-                files = artifact_files(api, a, directory, {"samples.csv", "baseline.json", "candidate.json"})
-                row = benchmark_row(files, name.split("-")[-1], run["id"], url)
-                if row:
-                    result["benchmarks"].append(row)
-            elif match and run["path"].endswith("/build.yml"):
-                version, arch, profile = match.groups()
-                profile = profile or "generic"
-                key = (version, arch, profile)
-                if key in seen:
-                    continue
-                package = selected.get(key)
-                if not package:
-                    continue
-                if name.startswith("metadata-"):
-                    suffix = f"-attempt-{package['attempt']}" if package["name"].endswith(f"-attempt-{package['attempt']}") else ""
-                    if name != f"metadata-{version}-{arch}-{profile}{suffix}" or not any(
-                        j["name"].split(" / ")[-1] == f"Validate {version} · {arch}" and j["conclusion"] == "success"
-                        and j["id"] == package["validation_job_id"] and in_job(a, j) for j in index.jobs
-                    ):
-                        continue
-                elif a["id"] != package["id"]:
-                    continue
-                downloaded += a["size"]
-                files = artifact_files(api, a, directory, {"build-info.json", "kernel.config", "compatibility.log", "ccache.txt", "SHA256SUMS"})
-                if not {"build-info.json", "kernel.config", "SHA256SUMS"} <= files.keys():
-                    continue
-                validate_bundle(files)
-                info = json.loads(files["build-info.json"])
-                if (info.get("arch") != arch or info.get("version") != version or
-                        info.get("tested_commit") != run["sha"] or info.get("compatibility_passed") is not True or
-                        info.get("profile", "generic") != profile):
-                    continue
-                seen.add(key)
-                sizes = archived_deb_sizes(directory / a["digest"][7:], info, files["SHA256SUMS"].decode().splitlines())
-                result["compile_records"].append(compilation_record(info, files.get("ccache.txt", b"").decode(),
-                                                                    sizes, "validated_artifact", url))
-                result["configs"].append(dict(id=f"artifact-{a['id']}", name=info["kernelrelease"], arch=arch, profile=profile,
-                                              version=version, source_kind="validated_artifact", scope="complete", url=url,
-                                              values=config_values(files["kernel.config"].decode())))
-                result["compatibility"].extend(compatibility_rows(files.get("compatibility.log", b"").decode(),
-                                                                version, arch, profile, "validated_artifact", url))
-            else:
-                continue
+            downloaded += collect_run_artifact(api, run, a, directory, result, index, selected, seen)
 
 
 def release_evidence(repository, releases, directory, result):
@@ -264,31 +278,36 @@ def release_evidence(repository, releases, directory, result):
         files = {n: (dest / n).read_bytes() for n in wanted - {"SHA256SUMS.sig"}}
         validate_bundle(files)
         release["signature_verified"] = True
-        for arch in ARCHES:
-            cfg, log, record = f"kernel-{arch}.config", f"compatibility-{arch}.log", f"build-info-{arch}.json"
-            if record not in files:
-                continue
-            info = json.loads(files[record])
-            if info["arch"] != arch or info["version"] != release["version"]:
-                raise ValueError("Signed build record does not match release identity")
-            profile = info.get("profile", "generic")
-            sizes = {}
-            manifest = files["SHA256SUMS"].decode().splitlines()
-            for kind, filename in kernel_debs(info).items():
-                asset = names.get(filename)
-                if asset and asset.get("digest"):
-                    digest = asset["digest"].removeprefix("sha256:")
-                    if manifest.count(f"{digest}  {filename}") != 1:
-                        raise ValueError("Public Debian asset does not match signed release manifest")
-                    sizes[kind] = asset["size"]
-            result["compile_records"].append(compilation_record(info, "", sizes, "signed_release", names[record]["url"]))
-            if cfg in files:
-                result["configs"].append(dict(id=f"{tag}-{arch}", name=info["kernelrelease"], arch=arch,
-                                              profile=profile, version=info["version"], source_kind="signed_release",
-                                              scope="complete", url=names[cfg]["url"], values=config_values(files[cfg].decode())))
-            if log in files and info.get("compatibility_passed") is True:
-                result["compatibility"].extend(compatibility_rows(files[log].decode(), info["version"], arch,
-                                                                profile, "signed_release", names[log]["url"]))
+        append_signed_records(release, names, files, result)
+
+
+def append_signed_records(release, names, files, result):
+    tag = release["tag"]
+    for arch in ARCHES:
+        cfg, log, record = f"kernel-{arch}.config", f"compatibility-{arch}.log", f"build-info-{arch}.json"
+        if record not in files:
+            continue
+        info = json.loads(files[record])
+        if info["arch"] != arch or info["version"] != release["version"]:
+            raise ValueError("Signed build record does not match release identity")
+        profile = info.get("profile", "generic")
+        sizes = {}
+        manifest = files["SHA256SUMS"].decode().splitlines()
+        for kind, filename in kernel_debs(info).items():
+            asset = names.get(filename)
+            if asset and asset.get("digest"):
+                digest = asset["digest"].removeprefix("sha256:")
+                if manifest.count(f"{digest}  {filename}") != 1:
+                    raise ValueError("Public Debian asset does not match signed release manifest")
+                sizes[kind] = asset["size"]
+        result["compile_records"].append(compilation_record(info, "", sizes, "signed_release", names[record]["url"]))
+        if cfg in files:
+            result["configs"].append(dict(id=f"{tag}-{arch}", name=info["kernelrelease"], arch=arch,
+                                          profile=profile, version=info["version"], source_kind="signed_release",
+                                          scope="complete", url=names[cfg]["url"], values=config_values(files[cfg].decode())))
+        if log in files and info.get("compatibility_passed") is True:
+            result["compatibility"].extend(compatibility_rows(files[log].decode(), info["version"], arch,
+                                                            profile, "signed_release", names[log]["url"]))
 
 
 def previous_statistics(repository, name='statistics', limit=256*1024):
@@ -337,6 +356,27 @@ def analytics_snapshot(api, context, cache):
     return []
 
 
+def build_statistics(result, repository, repo, stamp):
+    runs = [r for r in result["builds"] if r["path"].endswith("/build.yml")]
+    result["statistics"] = [dict(runs=len(runs), success=sum(r["conclusion"] == "success" for r in runs),
+                                 failed=sum(r["conclusion"] in ("failure", "timed_out") for r in runs),
+                                 cancelled=sum(r["conclusion"] == "cancelled" for r in runs),
+                                 skipped=sum(r["conclusion"] == "skipped" for r in runs),
+                                 in_progress=sum(r["status"] != "completed" for r in runs), releases=len(result["releases"]),
+                                 downloads=sum(a["downloads"] for r in result["releases"] for a in r["assets"]))]
+    stats = result["statistics"][0]
+    stats["architectures"] = arch_statistics(runs)
+    stats["compile_records"] = []
+    observed = set()
+    for record in result.pop("compile_records"):
+        key = (record["arch"], record["deb_version"], record["kernelrelease"], record["commit"])
+        if key not in observed:
+            observed.add(key)
+            stats["compile_records"].append(record)
+    stats["download_history"] = download_history(previous_statistics(repository), repo,
+                                                 datetime.fromisoformat(stamp).date(), stats["downloads"])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repository", required=True)
@@ -382,24 +422,7 @@ def main():
     result["lab"].extend(historical_rows(result["compatibility"], result["benchmarks"]))
     kev = gh_api("repos/cisagov/kev-data/contents/known_exploited_vulnerabilities.json", raw=True)
     result["security"] = security_rows(kev)
-    runs = [r for r in result["builds"] if r["path"].endswith("/build.yml")]
-    result["statistics"] = [dict(runs=len(runs), success=sum(r["conclusion"] == "success" for r in runs),
-                                 failed=sum(r["conclusion"] in ("failure", "timed_out") for r in runs),
-                                 cancelled=sum(r["conclusion"] == "cancelled" for r in runs),
-                                 skipped=sum(r["conclusion"] == "skipped" for r in runs),
-                                 in_progress=sum(r["status"] != "completed" for r in runs), releases=len(result["releases"]),
-                                 downloads=sum(a["downloads"] for r in result["releases"] for a in r["assets"]))]
-    stats = result["statistics"][0]
-    stats["architectures"] = arch_statistics(runs)
-    stats["compile_records"] = []
-    observed = set()
-    for record in result.pop("compile_records"):
-        key = (record["arch"], record["deb_version"], record["kernelrelease"], record["commit"])
-        if key not in observed:
-            observed.add(key)
-            stats["compile_records"].append(record)
-    stats["download_history"] = download_history(previous_statistics(args.repository), repo,
-                                                 datetime.fromisoformat(stamp).date(), stats["downloads"])
+    build_statistics(result, args.repository, repo, stamp)
     sources = dict(lab=repo + "/actions", versions=UPSTREAM, releases=repo + "/releases", builds=repo + "/actions", statistics=repo,
                    security=CISA, configs=repo, compatibility=repo + "/actions", benchmarks=repo + "/actions/workflows/benchmark.yml")
     sources["actions-analytics"] = repo + "/actions/workflows/actions-analytics.yml"
