@@ -23,10 +23,23 @@ def find_release(run, releases):
 
 
 def package_set(release):
-    result = {a['name']:a['digest'] for a in release['assets']
-              if a['name'].startswith(('linux-image-', 'linux-headers-')) and a['name'].endswith('.deb')}
-    if len(result) != 4 or any(not re.fullmatch(r'sha256:[a-f0-9]{64}', h or '') for h in result.values()):
-        raise ValueError('Expected four public native image and header package digests')
+    pairs = {"amd64": {}, "arm64": {}}
+    result = {}
+    for asset in release["assets"]:
+        name = asset["name"]
+        if not name.startswith(("linux-image-", "linux-headers-")) or not name.endswith(".deb"):
+            continue
+        match = re.fullmatch(r"linux-(image|headers)-([A-Za-z0-9.+~_-]+)_(amd64|arm64)\.deb", name)
+        if not match or asset["state"] != "uploaded" or not re.fullmatch(r"sha256:[a-f0-9]{64}", asset.get("digest") or ""):
+            raise ValueError("Invalid public native image or header package")
+        kind, identity, arch = match.groups()
+        if kind in pairs[arch]:
+            raise ValueError(f"Duplicated {kind} package for {arch}")
+        pairs[arch][kind] = identity
+        result[name] = asset["digest"]
+    for arch, parts in pairs.items():
+        if set(parts) != {"image", "headers"} or parts["image"] != parts["headers"]:
+            raise ValueError(f"Expected matching public image and header packages for {arch}")
     return result
 
 
