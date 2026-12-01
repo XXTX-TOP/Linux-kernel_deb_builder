@@ -33,10 +33,12 @@ jobs:
         env: {GH_TOKEN: '${{ github.token }}'}
         run: LAB_BUNDLE_DIR="$PWD/bundle" bash scripts/bench-fetch.sh "$INPUT_REF" "$ARCH" verified "$PROFILE"
       - id: install
+        shell: bash
         run: |
           mkdir -p results products
           date +%s > results/start
           bash scripts/ecosystems/build.sh "$ECOSYSTEM" bundle products 2>&1 | tee results/build.log
+          (cd products && sha256sum --check --strict SHA256SUMS)
       - if: always()
         env: {RESULT: '${{ steps.install.outcome }}'}
         run: |

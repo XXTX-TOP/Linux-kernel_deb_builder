@@ -71,6 +71,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: {pattern: 'xolt-digest-*', merge-multiple: true}
       - name: Publish the validated multi-architecture PGO toolchain
+        shell: bash
         env: {GH_TOKEN: '${{ github.token }}', LLVM_VERSION: '${{ inputs.llvm_version }}'}
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}-toolchain-clang-kernel"

@@ -1,6 +1,9 @@
 import importlib.util
+import os
 import runpy
+import subprocess
 import sys
+import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
@@ -39,6 +42,25 @@ class ResourceTests(unittest.TestCase):
         self.assertEqual(select(row, now, 7), 42)
         for change in ({"key": "unrelated"}, {"ref": "refs/heads/triple"}, {"last_accessed_at": now.isoformat()}):
             self.assertIsNone(select(dict(row, **change), now, 7))
+
+    @unittest.skipUnless(importlib.util.find_spec("yaml"), "Workflow tests use PyYAML")
+    def test_logged_ecosystem_install_propagates_the_original_failure(self):
+        import yaml
+
+        workflow = SCRIPTS.parents[1] / ".github/workflows/ecosystems.yml"
+        job = yaml.safe_load(workflow.read_text())["jobs"]["validate"]
+        step = next(step for step in job["steps"] if step.get("id") == "install")
+        args = ["bash", "-e"]
+        if step.get("shell") == "bash":
+            args.extend(["-o", "pipefail"])
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp, "scripts/ecosystems/build.sh")
+            script.parent.mkdir(parents=True)
+            script.write_text("echo failed-at-installation; exit 19\n")
+            result = subprocess.run([*args, "-c", step["run"]], cwd=tmp,
+                                    env=dict(os.environ, ECOSYSTEM="alpine"), capture_output=True)
+            self.assertEqual(result.returncode, 19)
+            self.assertEqual(Path(tmp, "results/build.log").read_text(), "failed-at-installation\n")
 
     @unittest.skipUnless(importlib.util.find_spec("yaml"), "PyYAML required by the workflow lint job")
     def test_native_steps_are_checked_before_flattening(self):
