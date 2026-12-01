@@ -9,6 +9,8 @@
 | Gentoo | 带 Manifest 的 Portage overlay 和对应架构的 distfile | 由 Portage 合并内核镜像和模块，检查包数据库、depmod 生成结果及卸载。建立 initramfs 和引导菜单需使用目标系统自己的 Gentoo 引导配置。 |
 | bootc | 基于 Fedora 44 bootc 的 OCI archive | 镜像包含替换后的内核、模块和 dracut initramfs。CI 运行 bootc 容器校验并从导出归档核对架构。主机切换和 OSTree 回滚需要在已安装的 bootc 主机另作验证。 |
 
+Linux 7.3.7 r1138 在 amd64 和 arm64 上分别验收了四种格式。Nix 完成构建、导出和离线导入，Gentoo 完成合并及卸载。Alpine 修复了 initramfs 检查工具后，两个架构都实际编译了外部模块并完成卸载。Fedora 44 bootc 换用仍在官方仓库提供的双架构镜像摘要，两个派生镜像均通过容器检查和 OCI 导出验证。[Nix 与 Gentoo 作业](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46601744233) · [Alpine 复验](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46602431283) · [Fedora bootc 复验](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46602122583)
+
 **Alpine 安装。** 在可信渠道核对整套产物的来源后，可将本次构建的 `.rsa.pub` 放到 `/etc/apk/keys/`，再执行 `apk add ./*.apk`。启动菜单指向 `/boot/vmlinuz-<发行标识>` 与 `/boot/initramfs-<发行标识>`。测试仓库每次生成临时 RSA 签名密钥，包与索引使用同一公钥。公开、长期订阅的 Alpine 仓库需要持久保管的 APK 签名密钥。
 
 **Nix 安装。** 保持下载目录中文件在一起，运行 `nix-build default.nix`，或运行 `nix-store --import < kernel.nix-export` 后对输出路径执行 `nix-store --verify-path`。输出中可找到 `boot/vmlinuz-<发行标识>` 与 `lib/modules/<发行标识>`。用于复核 derivation 的 nixpkgs 提交记录在 `nixpkgs-revision`。

@@ -9,12 +9,14 @@
 | TAR | 提供一致的归档顺序、时间、UID/GID，逐文件比较解包内容。版本化内核、模块和头文件可用于系统集成；启动器和 initramfs 由目标系统准备。 |
 
 ```bash
-gh workflow run formats.yml -R XXTX-TOP/Linux-kernel_deb_builder --ref triple -f source_ref=kernel-v7.3.6-r1079 -f architecture=all -f profile=generic -f format=all
+gh workflow run formats.yml -R XXTX-TOP/Linux-kernel_deb_builder --ref triple -f source_ref=kernel-v7.3.7-r1138 -f architecture=all -f profile=generic -f format=all
 ```
 
 **Publish verified distribution formats** 对一个已完成的双架构全格式运行进行签发。签发前逐个下载并核对目标发行版的原生安装报告，检查镜像摘要、内核版本及外部模块和卸载测试的完成记录。旧作业缺少完成记录时，需要先重新运行打包与安装验证。RPM 包和 DNF repomd、Pacman 包与仓库数据库、总 SHA256SUMS 分别有项目签名。源码构建证据和每一架构的原始内核修订保存在发行资产的 input JSON 中。分发使用独立 `formats-v…` 标签，DEB 的滚动 APT 地址继续指向稳定内核发行。
 
 openEuler 24.03 LTS SP3 的安装测试只读取提供所需二进制依赖的 OS 和 update 仓库。DNF 可以在 Berkeley OCF、xTom Düsseldorf 和上游仓库之间重试，并用发行版镜像配置的公钥校验 RPM。公开客户端还会用项目公钥校验内核包和仓库索引。[openEuler 镜像目录](https://www.openeuler.org/en/mirror/list/)
+
+Linux 7.3.7 r1138 的两个架构沿用了已发布 DEB 的同一修订号。签发前，openEuler 和 Anolis 的两个架构以及 OpenCloudOS AMD64 均完成 initramfs 检查、外部模块编译和卸载。包含 17 个文件的签名发行版公开后，五个 DNF 客户端和一个 Arch Linux Pacman 客户端在 2 分 58 秒内完成了公开软件源的签名验证及安装和卸载。[正式发行](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/releases/tag/formats-v7.3.7-r46601251242) · [预发布验证](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46601251242) · [公开客户端](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46605410541)
 
 ## 公开软件源
 
