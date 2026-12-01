@@ -13,7 +13,7 @@ from urllib.parse import quote, unquote
 from urllib.request import Request, urlopen
 
 FILENAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_~.+-]*")
-TAG = re.compile(r"(?:kernel|formats|openwrt(?:-feed)?)-v[0-9][0-9a-z.+-]*-r[1-9][0-9]*")
+TAG = re.compile(r"(?:kernel|formats|alpine|openwrt(?:-feed)?)-v[0-9][0-9a-z.+-]*-r[1-9][0-9]*")
 PROJECT = Path(__file__).resolve().parents[2]
 
 
@@ -197,7 +197,39 @@ def kernel_archive(file):
     return name, version, arch, fmt
 
 
+def alpine_packages(root, signed):
+    image = "alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2"
+    key = "xxtx-alpine.rsa.pub"
+    if key not in signed or (root / key).read_bytes() != (PROJECT / "keys" / key).read_bytes():
+        raise ValueError("Alpine public key differs from the pinned project key")
+    entries = {}
+    for arch in ("x86_64", "aarch64"):
+        index = f"Packages-{arch}.adb"
+        if index not in signed:
+            raise ValueError(f"Missing Alpine package index: {index}")
+        rows = json.loads(subprocess.check_output([
+            "docker", "run", "--rm", "--network=none", "--read-only",
+            "-v", f"{PROJECT / 'keys' / key}:/keys/{key}:ro",
+            "-v", f"{root.resolve()}:/assets:ro", "-v", f"{PROJECT / 'scripts/alpine/audit.sh'}:/audit.sh:ro",
+            image, "sh", "/audit.sh", arch,
+        ], text=True))
+        if len(rows) != 3:
+            raise ValueError(f"Expected image, development and metapackage for {arch}")
+        for row in rows:
+            name, version = row["name"], row["version"]
+            filename = f"{name}-{version}-{arch}.apk"
+            if row["arch"] != arch or filename not in signed or filename in entries:
+                raise ValueError("Alpine native index and signed release assets disagree")
+            entries[filename] = dict(file=filename, name=name, version=version, arch=arch,
+                                     format="apk", sha256=signed[filename])
+    if entries.keys() != {n for n in signed if n.endswith(".apk")}:
+        raise ValueError("Alpine release contains an unindexed package")
+    return sorted(entries.values(), key=lambda row: row["file"])
+
+
 def inventory(root, signed, tag):
+    if tag.startswith("alpine-v"):
+        return alpine_packages(root, signed)
     entries = []
     family = tag.partition("-v")[0]
     firmware = json.loads((root / "firmware.json").read_text()) if (root / "firmware.json").exists() else {}
@@ -356,7 +388,9 @@ def main():
         github_assets=len(release["assets"]),
         signed_assets=len(signed),
         signers=signers,
-        native_signatures=native_signatures(out / "assets", signed),
+        native_signatures=([dict(file=n, format="Alpine APK signature") for n in sorted(signed)
+                            if n.endswith((".apk", ".adb"))] if args.tag.startswith("alpine-v")
+                           else native_signatures(out / "assets", signed)),
         subjects=entries,
         manifest_sha256=sha(out / "assets/SHA256SUMS"),
         inventory_components=len(records),
