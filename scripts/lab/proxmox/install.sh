@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
+# Debian slim omits documentation, but pve-manager configures its appliance
+# catalog from a package-owned data file under /usr/share/doc.
+printf 'path-include=/usr/share/doc/pve-manager/*\n' > /etc/dpkg/dpkg.cfg.d/zz-proxmox-lab
 install -m 0644 /archive-key /usr/share/keyrings/proxmox-archive-keyring.gpg
 echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/proxmox-archive-keyring.gpg] http://download.proxmox.com/debian/pve trixie pve-no-subscription' > /etc/apt/sources.list.d/proxmox.list
 apt-get -o Acquire::Retries=4 update
