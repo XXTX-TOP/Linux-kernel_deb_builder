@@ -35,3 +35,22 @@
 ## Proxmox VE 主机
 
 在 **Boot installed Proxmox VE with a project kernel** 指定 amd64 Generic 正式发行标签。工作流从 Proxmox 的 trixie 软件源安装完整的 `proxmox-ve` 元包和原厂内核，用项目签名清单核对候选内核，在一块独立可写磁盘上依次启动原厂、候选和原厂内核。三次启动均检查独立的启动 ID、pmxcfs 挂载、pve-cluster、pvedaemon、pveproxy、本机节点状态及 HTTPS 登录域接口。保留软件包清单、安装日志、三个启动的串口输出和结果。测试范围为单节点、传统 BIOS 与 ext4；集群、ZFS、Ceph 和直通硬件需要独立环境验证。[Proxmox 软件源和签名密钥](https://pve.proxmox.com/pve-docs/pve-admin-guide.pdf)
+
+## 统信 UOS 和银河麒麟的本地验收
+
+在持有相应商业版的测试机或独立虚拟机上保留原厂内核，安装对应架构的项目内核并从启动菜单选择它。把正式 Release 的 `SHA256SUMS`、`SHA256SUMS.sig`、本架构的 `build-info-架构.json` 和对应的 `linux-image-*.deb` 放入同一目录。运行以下命令收集该次启动的证据。银河麒麟使用参数 `kylin`，统信使用 `uos`。只读采集器检查本机发行版 ID、版本、根文件系统、运行内核和 dpkg 状态，将磁盘上的启动内核与签名清单所列包内的字节比对，输出 JSON。测试员复核后可随硬件报告附上结果。采集过程无需提交授权码、整盘镜像或机器标识。[统信官方介质入口](https://www.chinauos.com/resource/download-professional) · [银河麒麟官方试用入口](https://www.kylinos.cn/support/trial/download/)
+
+```bash
+python3 scripts/lab/vendor-installed.py uos kernel-v7.3.7-r1138 ./release > boot-receipt.json
+```
+
+回退验收另附同一测试机关机前后的引导菜单、原厂运行内核版本和发行版原生回退记录。实际机型、系统版本、测试日期和证据决定适用范围。
+
+## 已安装桌面系统的项目内核回退
+
+在 **Boot and roll back installed immutable desktop systems** 填入正式标签 `project_release`。工作流核验项目签名和软件包，安装并启动发行版，切换到项目内核，再恢复原厂部署。2026 年 12 月 1 日，两个 amd64 安装盘均启动了 `7.3.7-amd64-xxtxtop-desktop`。下表用时取自各阶段的 QEMU 运行计时，包含当次启动内执行的操作。
+
+| 系统 | 原厂启动及准备更新 | 项目内核启动及准备回退 | 回退后的原厂启动 |
+| --- | --- | --- | --- |
+| [deepin 25](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46657065054/job/142676293708) | 6.18.56-amd64-desktop-rolling，162 秒 | 44 秒 | 6.18.56-amd64-desktop-rolling，19 秒 |
+| [openKylin 2.0](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46657065054/job/142676294309) | 6.6.0-25-generic，152 秒 | 15 秒 | 6.6.0-25-generic，7 秒 |
