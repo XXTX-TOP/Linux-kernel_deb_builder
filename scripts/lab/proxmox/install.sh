@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+install -m 0644 /archive-key /usr/share/keyrings/proxmox-archive-keyring.gpg
+echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/proxmox-archive-keyring.gpg] http://download.proxmox.com/debian/pve trixie pve-no-subscription' > /etc/apt/sources.list.d/proxmox.list
+apt-get -o Acquire::Retries=4 update
+echo 'postfix postfix/main_mailer_type select Local only' | debconf-set-selections
+mkdir -p /etc/initramfs-tools/conf.d
+printf 'COMPRESS=gzip\n' > /etc/initramfs-tools/conf.d/compression
+apt-get -y -o Acquire::Retries=4 --no-install-recommends install proxmox-ve systemd-sysv initramfs-tools grub2-common iproute2 curl ca-certificates /input/linux-image-*.deb
+shopt -s nullglob
+vendors=(/boot/vmlinuz-*-pve)
+(( ${#vendors[@]} >= 1 ))
+vendor=$(printf '%s\n' "${vendors[@]#/boot/vmlinuz-}" | sort -V | tail -1)
+echo "$vendor" > /etc/proxmox-lab-vendor
+for kernel in "$vendor" "$PROJECT_KERNEL"; do
+    if [[ -s /boot/initrd.img-$kernel ]]; then mode=-u; else mode=-c; fi
+    update-initramfs "$mode" -k "$kernel"
+    test -s "/boot/initrd.img-$kernel"
+done
+dpkg-query -W proxmox-ve pve-manager "proxmox-kernel-$vendor*" "linux-image-$PROJECT_KERNEL" > /etc/proxmox-lab-packages
+apt-get clean
+rm -rf /var/lib/apt/lists/*
+install -m 0755 /checks/guest.sh /usr/local/sbin/proxmox-lab-guest
+install -m 0644 /checks/guest.service /etc/systemd/system/proxmox-lab.service
+systemctl enable proxmox-lab.service

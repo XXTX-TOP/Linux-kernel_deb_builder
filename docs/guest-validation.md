@@ -31,3 +31,7 @@
 | UOS、银河麒麟 | SKIP。没有为这些商业版本选定可重新分发的测试基础镜像。 |
 
 只有对应报告中真实完成的测试才会标记 PASS。镜像架构、发行版身份、可用模块、来宾资源或外部软件缺失时，请结合该行的状态和原始日志判断。
+
+## Proxmox VE 主机
+
+在 **Boot installed Proxmox VE with a project kernel** 指定 amd64 Generic 正式发行标签。工作流从 Proxmox 的 trixie 软件源安装完整的 `proxmox-ve` 元包和原厂内核，用项目签名清单核对候选内核，在一块独立可写磁盘上依次启动原厂、候选和原厂内核。三次启动均检查独立的启动 ID、pmxcfs 挂载、pve-cluster、pvedaemon、pveproxy、本机节点状态及 HTTPS 登录域接口。保留软件包清单、安装日志、三个启动的串口输出和结果。测试范围为单节点、传统 BIOS 与 ext4；集群、ZFS、Ceph 和直通硬件需要独立环境验证。[Proxmox 软件源和签名密钥](https://pve.proxmox.com/pve-docs/pve-admin-guide.pdf)

@@ -1,0 +1,14 @@
+[Unit]
+Description=Record kernel and locally installed Proxmox VE services
+After=pve-cluster.service pvedaemon.service pveproxy.service
+Wants=pve-cluster.service pvedaemon.service pveproxy.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/proxmox-lab-guest
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/ttyS0
+
+[Install]
+WantedBy=multi-user.target
