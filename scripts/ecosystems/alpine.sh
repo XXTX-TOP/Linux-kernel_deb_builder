@@ -2,7 +2,7 @@
 # Run inside the pinned native Alpine environment, with no Docker socket.
 set -euo pipefail
 apk add --no-cache alpine-sdk bash bc bison flex kmod mkinitfs elfutils-dev openssl-dev linux-headers \
-    perl python3 rsync jq libelf elfutils zstd coreutils findutils
+    perl python3 rsync jq libelf elfutils zstd coreutils findutils libarchive-tools
 release=$(jq -er .kernelrelease /stage/input.json)
 version=$(jq -er .version /stage/input.json)
 profile=$(jq -er .profile /stage/input.json)
@@ -48,7 +48,8 @@ mkdir -p "$repo/$(apk --print-arch)"
 cp "$repodir"/* "$repo/$(apk --print-arch)/"
 apk add --repository "$repo" "$pkg=$version-r$revision" "$pkg-dev=$version-r$revision"
 test -s "/boot/initramfs-$release"
-lsinitfs "/boot/initramfs-$release" | sed -n '1,10p'
+bsdtar -tf "/boot/initramfs-$release" > /work/initramfs.list
+grep -Ex '(\./)?init' /work/initramfs.list
 mkdir /work/mod
 printf 'obj-m := probe.o\n' > /work/mod/Kbuild
 printf '#include <linux/module.h>\nMODULE_LICENSE("GPL");\n' > /work/mod/probe.c
