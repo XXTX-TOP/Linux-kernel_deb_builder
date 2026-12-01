@@ -54,3 +54,40 @@ class HardwareReportTests(unittest.TestCase):
         self.assertNotEqual(report['environment'], 'physical_self_reported')
         self.assertTrue(report['boot']['running_kernel_observed'])
         self.assertIsInstance(report['cpu']['online'], int)
+
+    def test_physical_receipt_cli_requires_linux_target_and_expected_kernel(self):
+        from contextlib import redirect_stderr, redirect_stdout
+        import io
+        import pathlib
+        import subprocess
+        import sys
+        from unittest.mock import patch
+
+        script = ROOT / "scripts/hardware-report.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "proc").mkdir()
+            (root / "proc/cpuinfo").write_text("processor: 0\nmodel name: Fixture CPU\n")
+            (root / "usr/bin").mkdir(parents=True)
+            (root / "usr/bin/systemd-detect-virt").touch()
+            def path(name):
+                if str(name).startswith("/"):
+                    return root / str(name).lstrip("/")
+                return Path(name)
+            with patch.object(pathlib, "Path", side_effect=path), patch.object(platform, "system", return_value="Linux"), \
+                    patch.object(platform, "release", return_value="7.3.7-fixture"), patch.object(platform, "machine", return_value="aarch64"), \
+                    patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 1, "none\n")) as detect:
+                args = [str(script), "--expected-kernel", "7.3.7-fixture", "--attest-physical"]
+                with patch.object(sys, "argv", args), redirect_stdout(io.StringIO()) as out:
+                    runpy.run_path(str(script), run_name="__main__")
+                    report = json.loads(out.getvalue())
+                self.assertEqual(("physical_self_reported", "7.3.7-fixture", "aarch64"),
+                                 (report["environment"], report["kernel_release"], report["architecture"]))
+                detect.return_value = subprocess.CompletedProcess([], 0, "kvm\n")
+                with patch.object(sys, "argv", args), redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
+                    runpy.run_path(str(script), run_name="__main__")
+                self.assertIn("Virtualization was detected", err.getvalue())
+                with patch.object(sys, "argv", [str(script), "--attest-physical"]), redirect_stderr(io.StringIO()) as err, \
+                        self.assertRaises(SystemExit):
+                    runpy.run_path(str(script), run_name="__main__")
+                self.assertIn("requires --expected-kernel", err.getvalue())
