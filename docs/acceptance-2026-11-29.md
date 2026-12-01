@@ -1,6 +1,6 @@
 # 工程验收记录 · 2026-11-29 至 2026-12-01
 
-取数时间为北京时间 2026-12-01 16:20。表中流水线耗时从 Actions 开始到该次运行最后一次更新，包含任务间排队。展开任务明细可查看对应运行器实际执行耗时。失败的历史记录保留，修复后的验证另列。
+取数时间为北京时间 2026-12-01 16:35。表中流水线耗时从 Actions 开始到该次运行最后一次更新，包含任务间排队。展开任务明细可查看对应运行器实际执行耗时。失败的历史记录保留，修复后的验证另列。
 
 早期 RPM 预发布任务使用 `tee` 记录日志时，Actions 可能显示通过，容器却已提前退出。新签发逐项核对带内核标识的完整安装、外部模块编译和卸载记录。公开 DNF 客户端运行使用独立工作流。
 
@@ -19,6 +19,7 @@
 | [r1138 双架构多格式构建、外部模块及卸载完整复验](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46601251242) | 12-01 15:47:20 | 20分09秒 | 通过 |
 | [r1138 RPM/Pacman/TAR 完整证据门禁与签名发布](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46604229896) | 12-01 16:08:18 | 1分56秒 | 通过 |
 | [r1138 已公开软件源的六个 DNF 与 Pacman 安装客户端](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46605410541) | 12-01 16:16:19 | 2分58秒 | 通过 |
+| [r1138 六个公开客户端逐项生成实验室报告](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46606768059) | 12-01 16:25:17 | 7分17秒 | 通过 |
 | [r1138 公开多格式签名清单、SBOM 与证明](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46604639733) | 12-01 16:11:07 | 1分16秒 | 通过 |
 
 ## 全部运行记录
@@ -226,6 +227,8 @@
 | [r1138 已公开软件源的六个 DNF 与 Pacman 安装客户端](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46605410541) | 12-01 16:16:19 | 2分58秒 | 通过 |
 | [ARM64 LLVM 复测误用修复前提交 · 首次](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46504384214) | 12-01 04:16:48 | 79分02秒 | 失败 |
 | [ARM64 LLVM 复测误用修复前提交 · 第二次](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46504384868) | 12-01 04:16:49 | 33分05秒 | 失败 |
+| [r1138 六个公开客户端逐项生成实验室报告](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46606768059) | 12-01 16:25:17 | 7分17秒 | 通过 |
+| [下载中心自动更新公开客户端的六条结果](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46607906098) | 12-01 16:32:38 | 2分37秒 | 通过 |
 
 ## 验收范围
 
@@ -2341,5 +2344,27 @@
 | [plan](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46504384868/job/142150618608) | 04:16:54 | 0分06秒 | 通过 |
 | [candidate](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46504384868/job/142150718343) | 04:17:06 | 0分12秒 | 通过 |
 | [kernel](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46504384868/job/142150901854) | 04:17:23 | 32分30秒 | 失败 |
+
+</details>
+
+<details><summary>r1138 六个公开客户端逐项生成实验室报告</summary>
+
+| 实际任务 | 开始时间 | 任务耗时 | 结果 |
+| --- | --- | --- | --- |
+| [clients (amd64, Anolis-23)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46606768059/job/142501432392) | 16:25:21 | 1分05秒 | 通过 |
+| [clients (amd64, OpenCloudOS-9)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46606768059/job/142501432772) | 16:25:23 | 1分15秒 | 通过 |
+| [clients (amd64, openEuler-24.03-LTS-SP3)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46606768059/job/142501432785) | 16:25:22 | 7分12秒 | 通过 |
+| [clients (amd64, pacman)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46606768059/job/142501432870) | 16:25:23 | 0分39秒 | 通过 |
+| [clients (arm64, openEuler-24.03-LTS-SP3)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46606768059/job/142501432874) | 16:25:24 | 3分28秒 | 通过 |
+| [clients (arm64, Anolis-23)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46606768059/job/142501433099) | 16:25:24 | 0分42秒 | 通过 |
+
+</details>
+
+<details><summary>下载中心自动更新公开客户端的六条结果</summary>
+
+| 实际任务 | 开始时间 | 任务耗时 | 结果 |
+| --- | --- | --- | --- |
+| [render](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46607906098/job/142505287287) | 16:32:41 | 2分17秒 | 通过 |
+| [deploy](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46607906098/job/142506502022) | 16:35:04 | 0分10秒 | 通过 |
 
 </details>

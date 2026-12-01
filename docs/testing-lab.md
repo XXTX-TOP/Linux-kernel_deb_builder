@@ -2,6 +2,8 @@
 
 [查看已记录的实验](https://xxtx-top.github.io/Linux-kernel_deb_builder/#/lab)。页面支持按架构、测试项目和结果筛选。每条结果保留来源链接。单个 GitHub Actions 工件有保留期限，正式包与签名保存在对应的 GitHub Release。
 
+在测试项目中选择 `Public RPM and Pacman clients`，可查看固定发行标签在各发行版、架构上的签名源安装和卸载结果。版本来自验签后的构建记录，失败或中断保留各自状态。Linux 7.3.7 r1138 的六条记录分别关联原始作业及报告，计时从客户端开始下载到检查结束。[本次六客户端运行](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46606768059)
+
 | 等级 | 执行时机 | 实际检查 |
 | --- | --- | --- |
 | L1 Quick | 代码推送、PR | 单元测试、Ruff、mypy、ShellCheck、actionlint、zizmor、凭据扫描和管理工具打包检查 |
