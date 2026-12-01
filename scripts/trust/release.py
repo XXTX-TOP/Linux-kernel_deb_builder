@@ -197,7 +197,13 @@ def kernel_archive(file):
     return name, version, arch, fmt
 
 
-def alpine_packages(root, signed):
+def firmware_package(file, obj, digest, firmware, record):
+    if record["sha256"] != digest or record["bytes"] != obj.stat().st_size:
+        raise ValueError(f"Firmware manifest disagrees with the signed asset: {file}")
+    return file, firmware["version"], firmware["target"], "firmware"
+
+
+def alpine_packages(root, signed, tag):
     image = "alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2"
     key = "xxtx-alpine.rsa.pub"
     if key not in signed or (root / key).read_bytes() != (PROJECT / "keys" / key).read_bytes():
@@ -213,7 +219,9 @@ def alpine_packages(root, signed):
             "-v", f"{root.resolve()}:/assets:ro", "-v", f"{PROJECT / 'scripts/alpine/audit.sh'}:/audit.sh:ro",
             image, "sh", "/audit.sh", arch,
         ], text=True))
-        if len(rows) != 3:
+        version = tag.removeprefix("alpine-v").rsplit("-r", 1)[0]
+        kernel = "linux-xxtx-" + version.replace(".", "-") + "-generic"
+        if {r["name"] for r in rows} != {kernel, kernel + "-dev", "linux-xxtxtop"} or len(rows) != 3:
             raise ValueError(f"Expected image, development and metapackage for {arch}")
         for row in rows:
             name, version = row["name"], row["version"]
@@ -229,7 +237,7 @@ def alpine_packages(root, signed):
 
 def inventory(root, signed, tag):
     if tag.startswith("alpine-v"):
-        return alpine_packages(root, signed)
+        return alpine_packages(root, signed, tag)
     entries = []
     family = tag.partition("-v")[0]
     firmware = json.loads((root / "firmware.json").read_text()) if (root / "firmware.json").exists() else {}
@@ -255,12 +263,7 @@ def inventory(root, signed, tag):
             name, version, arch = (fields[k] for k in ("pkgname", "pkgver", "arch"))
             fmt = "alpm"
         elif file in firmware_files:
-            if (
-                firmware_files[file]["sha256"] != digest
-                or firmware_files[file]["bytes"] != obj.stat().st_size
-            ):
-                raise ValueError(f"Firmware manifest disagrees with the signed asset: {file}")
-            name, version, arch, fmt = file, firmware["version"], firmware["target"], "firmware"
+            name, version, arch, fmt = firmware_package(file, obj, digest, firmware, firmware_files[file])
         elif file.endswith(".tar.zst") and family == "formats":
             name, version, arch, fmt = kernel_archive(file)
         elif file.endswith((".apk", ".ipk")) and family == "openwrt-feed":

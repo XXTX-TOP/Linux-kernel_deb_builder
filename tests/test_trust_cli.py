@@ -192,7 +192,7 @@ class AlpineReleaseAudit(unittest.TestCase):
             for arch in ("aarch64", "x86_64"):
                 signed["Packages-" + arch + ".adb"] = "a" * 64
                 catalogs[arch] = []
-                for name in ("linux-xxtxtop", "linux-7-3-7", "linux-7-3-7-dev"):
+                for name in ("linux-xxtxtop", "linux-xxtx-7-3-7-generic", "linux-xxtx-7-3-7-generic-dev"):
                     row = dict(name=name, version="7.3.7-r3", arch=arch)
                     catalogs[arch].append(row)
                     signed[f"{name}-7.3.7-r3-{arch}.apk"] = "b" * 64

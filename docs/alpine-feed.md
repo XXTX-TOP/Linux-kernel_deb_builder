@@ -29,3 +29,5 @@ apk add linux-xxtxtop
 | 公开滚动仓库 | 56 秒 | 27 秒 |
 
 该次签名至滚动验收共 5 分 06 秒，安装在 Alpine 3.23 容器内执行。[签名和安装日志](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46658569891) · [不可变的内核包、索引与签名](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/releases/tag/alpine-v7.3.7-r1138)
+
+同一发行的 6 个 APK 和 2 个索引通过独立原生验签。公开的 13 个附件经项目 GPG 清单或相应签名验证，6 个包都列入 SPDX 2.3 和 CycloneDX 物料清单。两种清单的签署身份与公开 SHA256SUMS 可通过 GitHub 证明核验。[公开附件审计及双格式证明](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46661763832)
