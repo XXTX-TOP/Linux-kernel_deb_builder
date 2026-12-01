@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       source: {description: 'Trusted build run:ID or signed release tag', type: string, required: true}
+      secure_boot: {description: Enroll a one-run UEFI key and require enforcing Secure Boot, type: boolean, default: false}
       arch: {description: Native target, type: choice, options: [amd64, arm64, all]}
       profile: {description: Configuration of the verified kernel, type: choice, options: [generic, balanced, minimal]}
 permissions: {contents: read, actions: read}
@@ -17,6 +18,7 @@ jobs:
     env:
       ARCH: ${{ matrix.arch }}
       PROFILE: ${{ inputs.profile }}
+      SECURE_BOOT: ${{ inputs.secure_boot && 'true' || 'false' }}
       SOURCE_REF: ${{ inputs.source }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -25,7 +27,7 @@ jobs:
         run: |
           if [[ "$ARCH" == amd64 ]]; then firmware=(ovmf qemu-system-x86); else firmware=(qemu-efi-aarch64 qemu-system-arm); fi
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends "${firmware[@]}" systemd-ukify systemd-boot-efi \
+          sudo apt-get install -y --no-install-recommends "${firmware[@]}" systemd-ukify systemd-boot-efi python3-virt-firmware sbsigntool \
             e2fsprogs gdisk dosfstools mtools qemu-utils python3-jsonschema
       - name: Verify previously tested kernel
         env: {GH_TOKEN: '${{ github.token }}'}
@@ -66,6 +68,7 @@ jobs:
           path: |
             results/*.efi
             results/*.qcow2
+            results/test-certificate.pem
             results/SHA256SUMS
           compression-level: 0
           if-no-files-found: error

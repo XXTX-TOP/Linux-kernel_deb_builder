@@ -15,6 +15,8 @@ case "$arch" in
         fw=/usr/share/AAVMF/AAVMF_CODE.fd; vars=/usr/share/AAVMF/AAVMF_VARS.fd; cpu=cortex-a72 ;;
     *) exit 2 ;;
 esac
+secure=${SECURE_BOOT:-false}
+[[ $secure == true || $secure == false ]]
 work=$(mktemp -d)
 container='' pid=''
 cleanup() {
@@ -53,6 +55,16 @@ sudo install -m 600 -o "$(id -u)" -g "$(id -g)" "root/boot/initrd.img-$release" 
 "$ukify" build --linux="$kernel" --initrd="$work/initramfs" \
     --cmdline="root=LABEL=xxtx-root rw console=$console,115200" --os-release="@$work/root/usr/lib/os-release" \
     --uname="$release" --output="$out/$base.efi"
+if [[ $secure == true ]]; then
+    # This identity belongs to this disposable firmware instance alone.
+    (umask 077; openssl req -new -x509 -newkey rsa:3072 -nodes -sha256 -days 2 \
+        -subj '/CN=XXTX ephemeral Secure Boot lab/' -keyout db.key -out db.pem)
+    sbsign --key db.key --cert db.pem --output signed.efi "$out/$base.efi"
+    sbverify --cert db.pem signed.efi
+    if sbverify --cert db.pem "$out/$base.efi"; then exit 1; fi
+    mv signed.efi "$out/$base.efi"
+    cp db.pem "$out/test-certificate.pem"
+fi
 "$ukify" inspect "$out/$base.efi" > "$out/uki-sections.txt"
 for section in .linux .initrd .cmdline .uname .osrel; do grep -Fq "$section" "$out/uki-sections.txt"; done
 esp_mb=$((32 + $(du -m "$out/$base.efi" | cut -f1)))
@@ -76,16 +88,28 @@ qemu-img convert -f raw -O qcow2 -c disk.raw "$out/$base.qcow2"
 qemu-img check "$out/$base.qcow2"
 qemu-img info --output=json "$out/$base.qcow2" > "$out/qcow2-info.json"
 qemu-img create -f qcow2 -F qcow2 -b "$out/$base.qcow2" boot-overlay.qcow2
-cp "$vars" vars.fd
+extra=()
+if [[ $secure == true ]]; then
+    owner=$(cat /proc/sys/kernel/random/uuid)
+    virt-fw-vars -i "$vars" -o vars.fd --set-pk "$owner" db.pem --add-kek "$owner" db.pem \
+        --add-db "$owner" db.pem --sb
+    if [[ $arch == amd64 ]]; then
+        fw=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd
+        board=q35,smm=on
+        extra=(-global 'driver=cfi.pflash01,property=secure,value=on')
+    fi
+else
+    cp "$vars" vars.fd
+fi
 accel=tcg
 if [[ -r /dev/kvm && -w /dev/kvm ]]; then accel=kvm; cpu=host; fi
-"$qemu" -machine "$board" -accel "$accel" -cpu "$cpu" -m 2048 -smp 2 -display none \
+"$qemu" -machine "$board" "${extra[@]}" -accel "$accel" -cpu "$cpu" -m 2048 -smp 2 -display none \
     -nic none -monitor none -no-reboot -serial file:"$out/boot.log" \
     -drive if=pflash,format=raw,readonly=on,file="$fw" -drive if=pflash,format=raw,file=vars.fd \
     -drive if=virtio,format=qcow2,file=boot-overlay.qcow2 -device virtio-serial-pci \
     -chardev socket,path="$work/guest.sock",server=on,wait=off,id=guest \
     -device virtserialport,chardev=guest,name=org.qemu.guest_agent.0 &
 pid=$!
-python3 "$repo/scripts/images/boot-probe.py" "$work/guest.sock" "$release" "$machine" "$out/guest.json"
+python3 "$repo/scripts/images/boot-probe.py" "$work/guest.sock" "$release" "$machine" "$out/guest.json" --secure-boot "$secure"
 cp "$bundle/build-info.json" "$out/input.json"
 (cd "$out" && sha256sum "$base.efi" "$base.qcow2" > SHA256SUMS)

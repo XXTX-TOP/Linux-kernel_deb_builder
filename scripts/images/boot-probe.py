@@ -48,12 +48,26 @@ def guest(stream, path, args):
     raise TimeoutError(path)
 
 
+def verify_secure_boot(stream):
+    guid = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
+    values = {}
+    for name, expected in (("SecureBoot", 1), ("SetupMode", 0)):
+        path = f"/sys/firmware/efi/efivars/{name}-{guid}"
+        encoded = guest(stream, "/usr/bin/base64", ["-w0", path])
+        raw = base64.b64decode(encoded, validate=True)
+        if len(raw) != 5 or raw[4] != expected:
+            raise ValueError(f"Unexpected UEFI variable {name}")
+        values[name] = raw[4]
+    return values
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("socket", type=Path)
     p.add_argument("release")
     p.add_argument("machine")
     p.add_argument("output", type=Path)
+    p.add_argument("--secure-boot", choices=("true", "false"), default="false")
     args = p.parse_args()
     conn, stream = wait_for_agent(args.socket, time.monotonic() + 420)
     with conn, stream:
@@ -69,6 +83,8 @@ def main():
                 args.release, args.machine, "systemd", "ext4", "installed"]:
             raise ValueError(f"Unexpected guest: {results}")
         results["firmware"] = "UEFI"
+        if args.secure_boot == "true":
+            results["firmware_variables"] = verify_secure_boot(stream)
         args.output.write_text(json.dumps(results, indent=2) + "\n")
         print(json.dumps(results))
         # The disk is a test-only overlay; use a normal guest shutdown.
