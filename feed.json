@@ -1,0 +1,22 @@
+{
+  "tag": "alpine-v7.3.7-r1138",
+  "repository": "XXTX-TOP/Linux-kernel_deb_builder",
+  "source_run": "46602431283",
+  "kernel_tag": "kernel-v7.3.7-r1138",
+  "architectures": {
+    "amd64": {
+      "artifact": 15464498280,
+      "digest": "sha256:ea9f7b2249004d329d23c403f22543e4936cdbeff8afa7a11d6c52df040c2077",
+      "job": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46602431283/job/142486760504",
+      "commit": "f1afa2a28d940c40fdd47d381cfb2a86fa0c2ae9",
+      "kernelrelease": "7.3.7-amd64-xxtxtop-desktop"
+    },
+    "arm64": {
+      "artifact": 15465130539,
+      "digest": "sha256:7067608510af881ebb33afcce8f4c65942fb8b0c5b59f71bc5c0049828a0e67c",
+      "job": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46602431283/job/142486760071",
+      "commit": "f1afa2a28d940c40fdd47d381cfb2a86fa0c2ae9",
+      "kernelrelease": "7.3.7-arm64-xxtxtop"
+    }
+  }
+}
