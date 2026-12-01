@@ -7,12 +7,21 @@ import os
 import re
 import subprocess
 import tempfile
+import time
 import sys
 from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import quote
 
 ARCHITECTURES = ("amd64", "arm64")
+
+
+def fetch_public_asset(url: str, destination: Path, limit: int) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["curl", "--disable", "--proto", "=https", "--proto-redir", "=https",
+                                 "--fail", "--silent", "--show-error", "--location", "--retry", "3",
+                                 "--connect-timeout", "15", "--max-time", "300", "--max-filesize", str(limit),
+                                 "--output", str(destination), "--write-out", "%{http_code}", url],
+                                stdout=subprocess.PIPE, text=True)
 
 
 def download_records(repository: str, tag: str, directory: Path, names: list[str]) -> None:
@@ -25,11 +34,10 @@ def download_records(repository: str, tag: str, directory: Path, names: list[str
             raise ValueError("Expected an exact release asset filename")
         limit = 1024**3 if name.endswith(".deb") else 4*1024**2
         url = f"https://github.com/{repository}/releases/download/{tag}/{quote(name, safe='')}"
-        result = subprocess.run(["curl", "--disable", "--proto", "=https", "--proto-redir", "=https",
-                                 "--fail", "--silent", "--show-error", "--location", "--retry", "3",
-                                 "--connect-timeout", "15", "--max-time", "300", "--max-filesize", str(limit),
-                                 "--output", str(directory/name), "--write-out", "%{http_code}", url],
-                                stdout=subprocess.PIPE, text=True)
+        result = fetch_public_asset(url, directory / name, limit)
+        if result.returncode and result.stdout == "618":
+            # Expired signed CDN redirects may persist in an intermediary cache.
+            result = fetch_public_asset(f"{url}?refresh={time.time_ns()}", directory / name, limit)
         if result.returncode and result.stdout == "404" and subprocess.check_output(
             ["gh", "repo", "view", repository, "--json", "visibility", "--jq", ".visibility"], text=True
         ).strip() in {"PRIVATE", "INTERNAL"}:

@@ -27,6 +27,14 @@ class ReleaseIndexTests(unittest.TestCase):
                     published.download_records("test/repo", "kernel-v7.3.6-r4", Path("."), [name])
             self.assertEqual(fetch.call_count, 1)
 
+    def test_expired_redirect_retries_the_same_exact_file_with_a_fresh_url(self):
+        replies = [subprocess.CompletedProcess([], 22, "618"), subprocess.CompletedProcess([], 0, "200")]
+        with patch.object(subprocess, "run", side_effect=replies) as fetch:
+            published.download_records("test/repo", "kernel-v7.3.6-r4", Path("."), ["kernel-amd64.config"])
+        first, retry = [call.args[0] for call in fetch.call_args_list]
+        self.assertEqual(first[:-1], retry[:-1])
+        self.assertTrue(retry[-1].startswith(first[-1] + "?refresh="))
+
     def index(self, root, tested_commit=SHA):
         digests = {}
         for name in ["Packages", "Packages.gz", "Release", "Release.gpg", "InRelease",
