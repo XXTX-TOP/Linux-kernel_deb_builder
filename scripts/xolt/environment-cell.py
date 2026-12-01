@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import runpy
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -71,9 +72,9 @@ def reset_cache(cc):
 
 def measure(case, variant, cmd, recorded):
     if case == "diagnostic":
-        cmd = (["perf", "stat", "-o", "/evidence/counters.txt", "-e",
+        cmd = (["perf", "stat", "-o", str(recorded / "counters.txt"), "-e",
                 "task-clock,cycles,instructions,context-switches", "--"] if variant == "perf"
-               else ["strace", "-f", "-c", "-o", "/evidence/syscalls.txt", "--"]) + cmd
+               else ["strace", "-f", "-c", "-o", str(recorded / "syscalls.txt"), "--"]) + cmd
     start = time.monotonic()
     if case == "diagnostic":
         with (recorded / "diagnostic.log").open("w") as log:
@@ -94,23 +95,20 @@ def measure(case, variant, cmd, recorded):
     return elapsed
 
 
-def main():
-    case, variant = sys.argv[1:3]
-    recorded = Path("/evidence")
-    obj = Path("/work/out")
+def measure_build(case, variant, work, source, config, recorded, cache_dir):
+    obj = work / "out"
     obj.mkdir(parents=True)
     arch = os.environ["ARCH"]
     n = os.environ["JOBS"]
     os.environ.update(KBUILD_BUILD_USER="xxtx", KBUILD_BUILD_HOST="xolt", KBUILD_BUILD_VERSION="1",
                       KBUILD_BUILD_TIMESTAMP="1970-01-01 00:00:00 UTC", SOURCE_DATE_EPOCH="0",
-                      CCACHE_COMPILERCHECK="content", CCACHE_DIR="/cache/ccache", CCACHE_MAXSIZE="512M",
-                      SCCACHE_DIR="/cache/sccache", SCCACHE_CACHE_SIZE="512M", SCCACHE_IDLE_TIMEOUT="0")
+                      CCACHE_COMPILERCHECK="content", CCACHE_DIR=str(cache_dir / "ccache"), CCACHE_MAXSIZE="512M",
+                      SCCACHE_DIR=str(cache_dir / "sccache"), SCCACHE_CACHE_SIZE="512M", SCCACHE_IDLE_TIMEOUT="0")
     make, cc, options, extra = toolchain(case, variant, n)
     old = "/opt/bookworm/bin/"
-    common = [make, "--no-print-directory", "-C", "/source", f"O={obj}", "ARCH=" +
+    common = [make, "--no-print-directory", "-C", str(source), f"O={obj}", "ARCH=" +
               ("arm64" if arch == "arm64" else "x86_64"), f"-j{n}", "CC=" + cc, *options]
-    import shutil
-    shutil.copy2("/inputs/kernel.config", obj / ".config")
+    shutil.copy2(config, obj / ".config")
     run([*common, "olddefconfig", "prepare"])
     cmd = [*common, *TARGETS]
     if case == "T12":
@@ -122,7 +120,7 @@ def main():
     scope = "BTF encoding of init/main.o" if case == "T12" else "Kbuild init/main.o and kernel/time/"
     extra.update(make_version=output([make, "--version"]).splitlines()[0],
                  compiler=output([cc.split()[-1] if cc.startswith(("ccache", "sccache")) else cc.split()[0], "--version"]).splitlines()[0],
-                 workload=scope, jobs=int(n), filesystem=output(["stat", "-f", "-c", "%T", "/work"]))
+                 workload=scope, jobs=int(n), filesystem=output(["stat", "-f", "-c", "%T", str(work)]))
     if case == "T13":
         linker = old + "ld.bfd" if variant == "bookworm" else "ld.bfd"
         extra["binutils"] = output([linker, "--version"]).splitlines()[0]
@@ -154,4 +152,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    measure_build(*sys.argv[1:3], Path("/work"), Path("/source"), Path("/inputs/kernel.config"),
+                  Path("/evidence"), Path("/cache"))

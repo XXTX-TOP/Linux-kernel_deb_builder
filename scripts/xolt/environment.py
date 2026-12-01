@@ -109,6 +109,23 @@ def cell(args, suite, variant, rep, temp, jobs):
             subprocess.run(["docker", "volume", "rm", volume], check=True, stdout=subprocess.DEVNULL)
 
 
+def summarize_samples(suite, observations):
+    seconds = sum(row["seconds"] for row in observations)
+    for state in ("ERROR", "FAIL", "SKIP"):
+        incomplete = next((row for row in observations if row["status"] == state), None)
+        if incomplete:
+            return dict(name=suite, status=state, seconds=seconds, detail=str(incomplete["detail"])), {}
+    if not observations or any(row["status"] != "PASS" for row in observations):
+        raise ValueError("Missing or invalid benchmark observation")
+    try:
+        validate(suite, observations)
+    except ValueError as exc:
+        return dict(name=suite, status="ERROR", seconds=seconds, detail=str(exc)), {}
+    medians = {variant: statistics.median(row["seconds"] for row in observations if row["variant"] == variant)
+               for variant in VARIANTS[suite]}
+    return dict(name=suite, status="PASS", seconds=seconds, detail=json.dumps(medians)), medians
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("repo", "inputs", "source", "output"):
@@ -138,21 +155,14 @@ def main():
                     result = cell(args, suite, variant, repetition, Path(temporary), jobs)
                     selected.append(dict(suite=suite, variant=variant, repetition=repetition + 1, **result))
             report["observations"].extend(selected)
-            failure = next((str(row["detail"]) for row in selected if row["status"] == "ERROR"), "")
-            try:
-                validate(suite, selected)
-            except ValueError as exc:
-                failure = str(exc)
             if suite == "diagnostic":
                 for row in selected:
                     report["tests"].append(dict(name=row["variant"], status=row["status"], seconds=0,
                         detail=str(row["detail"])[:1400] if row["status"] != "PASS" else "Raw diagnostic trace stored; excluded from timings"))
             else:
-                medians = {key: statistics.median([r["seconds"] for r in selected if r["variant"] == key])
-                           for key in VARIANTS[suite]} if not failure else {}
+                summary, medians = summarize_samples(suite, selected)
                 report["medians_seconds"][suite] = medians
-                report["tests"].append(dict(name=suite, status="ERROR" if failure else "PASS", seconds=sum(r["seconds"] for r in selected),
-                                           detail=failure or json.dumps(medians)))
+                report["tests"].append(summary)
             (args.output / "report.json").write_text(json.dumps(report, indent=2) + "\n")
     return any(row["status"] in ("ERROR", "FAIL") for row in report["tests"])
 
