@@ -162,7 +162,12 @@ def main():
             data.update(source_files=entries, source_status="indexed" if entries else "exact source absent from signed Sources")
         else:
             mode, directory = cmd.args
-            for name, expected in data["source_files"].items():
+            if mode not in {"inspect", "build"}:
+                raise ValueError(f"Unknown source verification mode: {mode}")
+            files = data["source_files"]
+            if len(files) < 2 or sum(name.endswith(".dsc") for name in files) != 1:
+                raise ValueError("Missing complete signed source file list")
+            for name, expected in files.items():
                 if mode == "inspect" and not name.endswith(".dsc"):
                     continue
                 path = Path(directory) / name
