@@ -21,3 +21,35 @@ Linux 7.3.7 r1138 的两个架构沿用了已发布 DEB 的同一修订号。签
 ## 公开软件源
 
 [发行版与硬件页面](https://xxtx-top.github.io/Linux-kernel_deb_builder/#/platforms) 提供每次已发布版本的独立 DNF .repo、Pacman 仓库段和软件包下载。Pages 部署时重新检查项目签名与仓库元数据；软件包从对应的固定 Release 下载。使用 DNF 时按照本机架构选择 .repo，保持 `gpgcheck=1` 和 `repo_gpgcheck=1`。Pacman 用户先导入并核对项目公钥指纹，再信任该公钥和启用仓库段中的包与数据库签名检查。
+
+openSUSE Leap 16 的 Zypper 可以读取签名索引。软件包实际存放在 GitHub Release，Leap 的下载器会按 Pages 域名解析包路径。首次安装时先把对应架构的两个 RPM 放到 Zypper 的项目缓存目录，再从该仓库安装。以下示例在已检出项目的 openSUSE 主机运行；`TAG` 选择公开的格式发行，项目公钥指纹为 `F80FA41A60A38A65F3FA5C15E2CA2BED04CC7B7D`。
+
+```bash
+set -euo pipefail
+TAG=formats-v7.3.7-r46601251242
+case "$(uname -m)" in x86_64) arch=amd64 ;; aarch64) arch=arm64 ;; *) exit 1 ;; esac
+base="https://github.com/XXTX-TOP/Linux-kernel_deb_builder/releases/download/$TAG"
+site="https://xxtx-top.github.io/Linux-kernel_deb_builder/repos/$TAG"
+key=$(realpath keys/release.asc)
+work=$(mktemp -d)
+cd "$work"
+curl --fail --location --remote-name "$base/SHA256SUMS" --remote-name "$base/SHA256SUMS.sig"
+gpg --batch --dearmor -o key.gpg "$key"
+gpgv --keyring ./key.gpg SHA256SUMS.sig SHA256SUMS
+sudo rpm --import "$key"
+curl -fsSLo project.repo "$site/xxtx-$arch.repo"
+printf 'pkg_gpgcheck=1\nkeeppackages=1\n' >> project.repo
+sudo install -m 0644 project.repo "/etc/zypp/repos.d/xxtx-$arch.repo"
+sudo zypper refresh "xxtx-$arch"
+cache="/var/cache/zypp/packages/xxtx-$arch"
+sudo install -d "$cache"
+while read -r digest file; do
+    [[ $file == kernel-xxtxtop-*."$(uname -m)".rpm && $file =~ ^[a-zA-Z0-9.+~-]+\.rpm$ ]] || continue
+    curl -fsSLo "$file" "$base/$file"
+    printf '%s  %s\n' "$digest" "$file" | sha256sum --strict -c -
+    sudo install -m 0644 "$file" "$cache/$file"
+done < SHA256SUMS
+mapfile -t names < <(rpm -qp --queryformat '%{NAME}\n' ./*.rpm)
+[[ ${#names[@]} == 2 ]]
+sudo zypper install --from "xxtx-$arch" "${names[@]}"
+```

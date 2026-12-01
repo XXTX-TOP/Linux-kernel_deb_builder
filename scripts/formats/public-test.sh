@@ -11,8 +11,15 @@ case "$arch" in amd64|arm64) ;; *) exit 2 ;; esac
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 cd "$dir"
+# GitHub's CDN can return HTTP 618 for a cached, expired asset redirect.
+download_release() {
+    local name=$1 dest=$2
+    local url="$release/$name"
+    curl --retry 3 --proto '=https' --proto-redir '=https' -fsSLo "$dest" "$url" ||
+        curl --retry 3 --retry-all-errors --proto '=https' --proto-redir '=https' -fsSLo "$dest" "$url?fresh=$(date +%s)-$$"
+}
 for file in "input-$arch.json" SHA256SUMS SHA256SUMS.sig; do
-    curl --retry 4 --proto '=https' --proto-redir '=https' -fsSLo "$file" "$release/$file"
+    download_release "$file" "$file"
 done
 gpg --batch --dearmor -o key.gpg "$GITHUB_WORKSPACE/keys/release.asc"
 gpgv --keyring ./key.gpg SHA256SUMS.sig SHA256SUMS
@@ -67,7 +74,7 @@ else
         while read -r digest name; do
             [[ $name == "kernel-xxtxtop-$krel-"*".$machine.rpm" ]] || continue
             [[ $name =~ ^[0-9a-zA-Z.+~-]+\.rpm$ ]]
-            curl --retry 4 --proto '=https' --proto-redir '=https' -fsSLo "packages/$name" "$release/$name"
+            download_release "$name" "packages/$name"
             printf '%s  %s\n' "$digest" "packages/$name" | sha256sum --strict -c -
             count=$((count + 1))
         done < SHA256SUMS
