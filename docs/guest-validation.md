@@ -36,6 +36,8 @@
 
 在 **Boot installed Proxmox VE with a project kernel** 指定 amd64 Generic 正式发行标签。工作流从 Proxmox 的 trixie 软件源安装完整的 `proxmox-ve` 元包和原厂内核，用项目签名清单核对候选内核，在一块独立可写磁盘上依次启动原厂、候选和原厂内核。三次启动均检查独立的启动 ID、pmxcfs 挂载、pve-cluster、pvedaemon、pveproxy、本机节点状态及 HTTPS 登录域接口。保留软件包清单、安装日志、三个启动的串口输出和结果。测试范围为单节点、传统 BIOS 与 ext4；集群、ZFS、Ceph 和直通硬件需要独立环境验证。[Proxmox 软件源和签名密钥](https://pve.proxmox.com/pve-docs/pve-admin-guide.pdf)
 
+2026-12-01 在已安装的 Proxmox VE 9.3.0（pve-manager 9.3.1）上实测通过。串口记录了三个不同启动 ID，顺序为原厂 `7.0.14-31-pve`、项目 `7.3.7-amd64-xxtxtop-desktop`、原厂 `7.0.14-31-pve`。三次均通过pmxcfs 挂载、三个 Proxmox 服务、节点状态与 TLS 接口检查。三次引导合计 72 秒，系统安装及检查 5 分 10 秒，整条工作流 5 分 58 秒。[原始作业及工件](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46660987126)
+
 ## 统信 UOS 和银河麒麟的本地验收
 
 在持有相应商业版的测试机或独立虚拟机上保留原厂内核，安装对应架构的项目内核并从启动菜单选择它。把正式 Release 的 `SHA256SUMS`、`SHA256SUMS.sig`、本架构的 `build-info-架构.json` 和对应的 `linux-image-*.deb` 放入同一目录。运行以下命令收集该次启动的证据。银河麒麟使用参数 `kylin`，统信使用 `uos`。只读采集器检查本机发行版 ID、版本、根文件系统、运行内核和 dpkg 状态，将磁盘上的启动内核与签名清单所列包内的字节比对，输出 JSON。测试员复核后可随硬件报告附上结果。采集过程无需提交授权码、整盘镜像或机器标识。[统信官方介质入口](https://www.chinauos.com/resource/download-professional) · [银河麒麟官方试用入口](https://www.kylinos.cn/support/trial/download/)
