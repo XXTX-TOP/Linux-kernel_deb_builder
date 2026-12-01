@@ -1,6 +1,7 @@
 """Install a trial observer in the writable configuration of a disposable guest disk."""
 import argparse
 import json
+import os
 import re
 from pathlib import Path
 
@@ -32,6 +33,15 @@ def install_observer(g, etc, args):
     g.mkdir_p(files)
     g.upload(str(Path(__file__).with_name("installed-observe.sh")), files + "/installed-observe")
     g.upload(str(Path("xxtx-lab-marker.deb").resolve()), files + "/marker.deb")
+    if os.environ.get("PROJECT_BUNDLE"):
+        bundle = Path(os.environ["PROJECT_BUNDLE"])
+        image, = bundle.glob("linux-image-*.deb")
+        release = json.loads((bundle / "build-info.json").read_text())["kernelrelease"]
+        if args.stage == "base":
+            g.upload(str(image), files + "/image.deb")
+        g.write(files + "/project-release", (release + "\n").encode())
+        g.upload(str(Path(__file__).with_name("installed-project-ostree.sh")), files + "/project-ostree")
+        (args.output / "expected-project-release").write_text(release + "\n")
     g.write(files + "/stage", f"{args.stage} {args.family}\n".encode())
     g.write(units + "/" + UNIT, UNIT_TEXT)
     wants = units + "/multi-user.target.wants"

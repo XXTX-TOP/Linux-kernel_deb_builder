@@ -2,12 +2,13 @@ name: Boot and roll back installed immutable desktop systems
 on:
   workflow_dispatch:
     inputs:
+      project_release: {description: 'Signed kernel-v tag to install and roll back (empty uses the marker-only trial)', type: string, required: false}
       distribution:
         description: Official desktop installer to run
         type: choice
         options: [all, deepin-25, openkylin-2]
         default: all
-permissions: {contents: read}
+permissions: {contents: read, actions: read}
 cache-mode: none
 jobs:
   installed:
@@ -18,10 +19,11 @@ jobs:
       matrix:
         distro: ${{ fromJSON(inputs.distribution == 'all' && '["deepin-25","openkylin-2"]' || format('["{0}"]', inputs.distribution)) }}
     env:
+      PROJECT_RELEASE: ${{ inputs.project_release }}
       DISTRO: ${{ matrix.distro }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with: {persist-credentials: false}
+        with: {persist-credentials: false, fetch-depth: 0}
       - name: Install UEFI and disk inspection tools on the hosted runner
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet
@@ -30,6 +32,14 @@ jobs:
             acl xorriso cpio initramfs-tools-core mtools dosfstools gdisk kmod lz4 zstd python3-guestfs supermin linux-image-virtual
           if [[ -c /dev/kvm ]]; then sudo setfacl -m "u:$(id -u):rw" /dev/kvm; fi
           if compgen -G '/boot/vmlinuz-*' >/dev/null; then sudo chmod a+r /boot/vmlinuz-*; fi
+      - if: inputs.project_release != ''
+        name: Authenticate the exact project kernel before attaching it to the test guest
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          [[ $PROJECT_RELEASE =~ ^kernel-v[0-9]+\.[0-9]+(\.[0-9]+)?-r[1-9][0-9]*$ ]]
+          sudo apt-get install --no-install-recommends -y python3-jsonschema
+          LAB_BUNDLE_DIR="$PWD/bundle" bash scripts/bench-fetch.sh "$PROJECT_RELEASE" amd64 verified generic
+          echo "PROJECT_BUNDLE=$PWD/bundle" >> "$GITHUB_ENV"
       - id: trial
         name: Run the publisher installer and boot its independent persistent disk
         run: bash scripts/lab/distro-vm.sh "$DISTRO" installed results

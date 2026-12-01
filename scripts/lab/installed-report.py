@@ -9,6 +9,9 @@ def report(distro, directory):
     family, major = {"deepin-25":("deepin","25"), "openkylin-2":("openkylin","2")}[distro]
     tests = []
     verified = True
+    expected = directory / "expected-project-release"
+    project = expected.read_text().strip() if expected.exists() else ""
+    vendor = ""
     version = ""
     for stage, name in (("base","installed-system-boot"),("updated","atomic-update-boot"),("rollback","vendor-rollback-boot")):
         path = directory / f"{stage}.log"
@@ -19,6 +22,13 @@ def report(distro, directory):
         # An updated boot proves its revision by checking the marker. A rollback additionally requires its absence.
         if stage=="updated" and "XXTX_UPDATED_MARKER_OK" in data.splitlines() and booted:
             passed=True
+        if project:
+            kernel = matches[0][1] if booted else ""
+            if stage == "base":
+                vendor = kernel
+            identity = (kernel == project) if stage == "updated" else (kernel == vendor and vendor != project)
+            passed = passed and identity and f"XXTX_KERNEL_IDENTITY {stage} {kernel}" in data.splitlines()
+            passed = passed and f"XXTX_PHASE_DONE {stage} {family}" in data.splitlines()
         if not verified:
             status, detail = "SKIP", "An earlier installed-system prerequisite did not pass"
         elif passed:
@@ -31,7 +41,7 @@ def report(distro, directory):
         tests.append(dict(name=name, status=status, seconds=int(elapsed) if elapsed.isdecimal() else None, detail=detail))
         verified = verified and passed
     tests.append(dict(name="physical-hardware",status="SKIP",seconds=None,detail="This test uses a disposable QEMU machine"))
-    return dict(schema_version=1,suite="installed-immutable",arch="amd64",version=version,profile=distro,compiler="vendor",
+    return dict(schema_version=1,suite="installed-immutable",arch="amd64",version=project or version,profile=distro,compiler="project" if project else "vendor",
                 baseline=None,environment="UEFI QEMU; offline publisher installation on an isolated persistent virtual disk",tests=tests)
 
 

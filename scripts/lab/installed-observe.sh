@@ -21,6 +21,16 @@ if [[ $family == deepin ]]; then
 else
     ostree admin status | tee "/boot/xxtx-status-$stage"
 fi
+project=""
+if [[ -s /etc/xxtx-lab/project-release ]]; then
+    project=$(cat /etc/xxtx-lab/project-release)
+    case "$stage" in
+        base) [[ $(uname -r) != "$project" ]]; uname -r > /boot/xxtx-vendor-release ;;
+        updated) [[ $(uname -r) == "$project" ]] ;;
+        rollback) [[ $(uname -r) == "$(cat /boot/xxtx-vendor-release)" && $(uname -r) != "$project" ]] ;;
+    esac
+    echo "XXTX_KERNEL_IDENTITY $stage $(uname -r)"
+fi
 case "$stage" in
     base)
         [[ ! -e $marker ]]
@@ -38,6 +48,11 @@ print(snapshot)' < /boot/xxtx-snapshots.json)
             # Allow APT's local file acquisition while keeping all network repositories disabled.
             DEBIAN_FRONTEND=noninteractive apt-get -y -o Dir::Etc::sourcelist=/dev/null \
                 -o Dir::Etc::sourceparts=- install /etc/xxtx-lab/marker.deb
+            if [[ -n $project ]]; then
+                dpkg -i /etc/xxtx-lab/image.deb
+                update-initramfs -u -k "$project"
+                update-grub
+            fi
             "${ctl[@]}" admin deploy --refresh
         else
             # The vendor's OSTree performs the deployment. The additive local commit gives
@@ -50,8 +65,12 @@ print(snapshot)' < /boot/xxtx-snapshots.json)
             dpkg-deb -x /etc/xxtx-lab/marker.deb /run/xxtx-update/payload
             repo=/sysroot/ostree/repo
             [[ -d $repo ]] || repo=/ostree/repo
-            ostree --repo="$repo" commit --branch=xxtx-lab-offline --subject="Disposable test update" \
+            if [[ -n $project ]]; then
+                bash /etc/xxtx-lab/project-ostree "$repo" "$commit" "$project" /run/xxtx-update/payload
+            else
+                ostree --repo="$repo" commit --branch=xxtx-lab-offline --subject="Disposable test update" \
                 --tree="ref=$commit" --tree=dir=/run/xxtx-update/payload
+            fi
             ostree admin deploy --os="$osname" --retain xxtx-lab-offline
             printf '%s %s\n' "$osname" "$ref" >/boot/xxtx-original-deployment
         fi
