@@ -59,17 +59,19 @@ lintian --profile debian --fail-on error "$stage/xkernel_1.0-1_all.deb"
 
 ## Python 覆盖率与圈复杂度
 
-独立的 **Python coverage and complexity** 工作流在 PR、默认分支代码推送和手动运行时执行。它使用 Coverage.py 记录单元测试进程及 Python 子进程的语句覆盖率，以各文件实际执行语句数加权计算。Git 跟踪的每个 Python 源文件及无扩展名的 Python 命令都进入分母，包括未导入的脚本。测试本身和字节归档 `legacy/history/` 不属于业务源码。
+独立的 **Python coverage and complexity** 工作流在 PR、默认分支代码推送和手动运行时执行。它使用 Coverage.py 记录单元测试、故障恢复夹具、MCP 本地协议测试及 Python 子进程的语句覆盖率，以各文件实际执行语句数加权计算。Git 跟踪的每个 Python 源文件及无扩展名的 Python 命令都进入分母，包括未导入的脚本。测试本身和字节归档 `legacy/history/` 不属于业务源码。
 
 通过条件为 `src/kernel_builder/` 语句覆盖率至少 90%、全部维护中的 Python 语句覆盖率至少 80%、每个 Python 函数的 McCabe 复杂度至多 10。可信发布和内核构建继续执行原有的 Project checks。独立工作流有任何一项未达标就返回失败，附件保留逐文件语句结果和 Ruff C901 函数位置。静态语句覆盖率由自动测试测量，外部环境的启动及硬件验证仍按实际作业记录。
 
-在已装好贡献指南所列依赖的虚拟环境中执行以下命令，生成与 Actions 相同的两份 JSON。
+在 Ubuntu 安装 `ccache`、`qemu-system-x86`、`apt-utils`，进入贡献指南所列虚拟环境后执行以下命令，生成与 Actions 相同的两份 JSON。
 
 ```bash
-python -m pip install --require-hashes --only-binary=:all: -r .github/quality/coverage-requirements.txt
+python -m pip install --require-hashes --only-binary=:all: -r .github/quality/coverage-requirements.txt -r scripts/kernel-mcp/requirements.txt
 quality_output=$(mktemp -d)
 export COVERAGE_FILE="$quality_output/.coverage" COVERAGE_RCFILE="$PWD/.coveragerc"
 coverage run -m unittest discover -v -s tests
+coverage run scripts/kernel-mcp/smoke.py --server-coverage "$COVERAGE_FILE"
+coverage run scripts/lab/faults.py "$quality_output/faults"
 coverage combine
 python .github/quality/python_metrics.py "$quality_output"
 ```

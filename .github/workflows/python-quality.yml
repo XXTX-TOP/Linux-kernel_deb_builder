@@ -18,16 +18,18 @@ jobs:
       - name: Install measurement tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends python3-venv python3-apt python3-yaml ccache
+          sudo apt-get install -y --no-install-recommends python3-venv python3-apt python3-yaml ccache qemu-system-x86 apt-utils
           /usr/bin/python3 -m venv --system-site-packages "$RUNNER_TEMP/quality"
           "$RUNNER_TEMP/quality/bin/pip" install --require-hashes --only-binary=:all: \
-            -r .github/quality/requirements.txt -r .github/quality/coverage-requirements.txt
+            -r .github/quality/requirements.txt -r .github/quality/coverage-requirements.txt -r scripts/kernel-mcp/requirements.txt
           echo "COVERAGE_FILE=$RUNNER_TEMP/python-coverage/.coverage" >> "$GITHUB_ENV"
           echo "$RUNNER_TEMP/quality/bin" >> "$GITHUB_PATH"
       - name: Run tests with subprocess coverage
         run: |
           mkdir -p "$(dirname "$COVERAGE_FILE")"
           coverage run -m unittest discover -v -s tests
+          coverage run scripts/kernel-mcp/smoke.py --server-coverage "$COVERAGE_FILE"
+          coverage run scripts/lab/faults.py "$RUNNER_TEMP/lab-faults"
           coverage combine
       - name: Check the three quality targets
         run: python .github/quality/python_metrics.py "$RUNNER_TEMP/metrics"

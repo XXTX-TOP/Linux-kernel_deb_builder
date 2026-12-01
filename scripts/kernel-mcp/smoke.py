@@ -11,8 +11,12 @@ from mcp import Client, StdioServerParameters
 DIRECTORY = Path(__file__).resolve().parent
 
 
-async def check(public):
-    args = StdioServerParameters(command=sys.executable, args=[str(DIRECTORY/"server.py")])
+async def check(public, server_coverage=None):
+    arguments = [str(DIRECTORY/"server.py")]
+    if server_coverage:
+        arguments = ["-m", "coverage", "run", "--parallel-mode", "--data-file", str(server_coverage),
+                     "--rcfile", str(DIRECTORY.parents[1]/".coveragerc"), *arguments]
+    args = StdioServerParameters(command=sys.executable, args=arguments)
     async with Client(args, read_timeout_seconds=45) as client:
         listed = await client.list_tools()
         names = sorted(tool.name for tool in listed.tools)
@@ -57,4 +61,6 @@ async def check(public):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--public", action="store_true")
-    asyncio.run(check(p.parse_args().public))
+    p.add_argument("--server-coverage", type=Path, help="Collect subprocess-side coverage in this data file")
+    options = p.parse_args()
+    asyncio.run(check(options.public, options.server_coverage))
