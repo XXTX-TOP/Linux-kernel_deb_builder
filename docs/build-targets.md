@@ -39,3 +39,7 @@ Minimal 内建 VirtIO 块设备、VirtIO SCSI、网络、EXT4、initramfs 和对
 ### 主线候选版的实际验证
 
 Linux 7.4-rc5 的 Minimal 配置已用 Clang 在两个架构编译。amd64 编译 Job 用时 4 分 38 秒，arm64 用时 3 分 02 秒；两者随后均通过了包内工具的 glibc 基线检查、QEMU 启动和 Debian/Ubuntu 安装验证。7.4 把 `gen_init_cpio` 放进头文件包，项目对这个宿主程序使用静态链接，以便在 Ubuntu 22.04 上使用。主线产物可以从该次运行下载，稳定版的滚动 APT 单独跟踪正式发布。[双架构构建与验证](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46438302473)
+
+### 锁定 LTS 系列的实际验证
+
+锁定 `longterm`、`lts_series=6.12` 后，工作流在 2026-11-30 选中 6.12.120。Minimal 的 amd64 和 arm64 均完成原生编译、包内宿主程序 ABI 检查、QEMU 启动与安装验证。amd64 编译作业耗时 3 分 53 秒，arm64 为 1 分 25 秒；此次运行使用了编译缓存。两个架构的验证作业分别耗时 2 分 42 秒和 1 分 08 秒。[锁定 6.12 的完整运行](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46446995846)

@@ -20,3 +20,14 @@ QEMU 通过 OVMF 加载临时 UKI 中的内核，挂载原始只读 ISO，使用
 在 [Boot and roll back installed immutable desktop systems](../.github/workflows/distro-installed.yml) 选择 deepin 25 或 openKylin 2。两者均从已核对摘要的 ISO 运行厂商安装器，在独立的临时虚拟磁盘上安装。取下安装介质后依次验证首次启动、离线标记包更新后的启动，以及恢复原版本后的启动。串口记录实际发行版、内核和部署状态，各阶段另存运行秒数。项目的 xkernel 安装许可由其发行版策略控制。
 
 deepin 保存更新前的磐石快照，再按快照 ID 恢复。openKylin 走 OSTree 的提交、保留旧部署和选择原部署流程。每轮必须核对更新标记的出现与消失；下载 ISO、生成分区以及进入 Live 桌面的结果各自独立记录。[deepin 磐石说明](https://www.deepin.org/en/qa-deepin-25-qa-2/) · [磐石命令说明](https://faq.uniontech.com/desktopv25/f5d5/f957/bfb0)
+
+### 已安装系统实测
+
+两次实验都移除了安装介质，由厂商 UEFI 加载器启动同一块虚拟系统盘。先写入离线更新标记，在更新后的启动中读取标记，再恢复原部署并验证标记消失。时间为对应 QEMU 进程的墙钟耗时。
+
+| amd64 安装介质 | 厂商内核 | 安装器 | 首次启动与提交更新 | 更新后启动与选择回退 | 回退后启动与核对 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| [deepin 25.3](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46445426284) | 6.18.56-amd64-desktop-rolling | 4 分 23 秒 | 84 秒 | 124 秒 | 18 秒 |
+| [openKylin 2.0 SP2](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46451909023) | 6.6.0-25-generic | 8 分 56 秒 | 53 秒 | 13 秒 | 7 秒 |
+
+deepin 通过磐石快照 ID 回退，openKylin 核对回退后正在运行的 OSTree 操作系统名、提交摘要和部署序号。两次均使用厂商内核，物理机驱动兼容性和将项目内核接入厂商原子升级仍须独立验证。

@@ -1,6 +1,6 @@
-# 工程验收记录 · 2026-11-29
+# 工程验收记录 · 2026-11-29 至 2026-12-01
 
-取数时间为北京时间 2026-11-30 22:52。表中流水线耗时从 Actions 开始到该次运行最后一次更新，包含任务间排队。展开任务明细可查看对应运行器实际执行耗时。失败的历史记录保留，修复后的验证另列。
+取数时间为北京时间 2026-12-01 14:59。表中流水线耗时从 Actions 开始到该次运行最后一次更新，包含任务间排队。展开任务明细可查看对应运行器实际执行耗时。失败的历史记录保留，修复后的验证另列。
 
 | 功能 | 开始时间（北京） | 流水线耗时 | 结果 |
 | --- | --- | --- | --- |
@@ -158,20 +158,38 @@
 | [openKylin 安装器读取 ISO 自动答案](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46434488944) | 11-30 22:01:58 | 5分53秒 | 失败 |
 | [deepin 实际 QEMU 权限回退复测](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46435032097) | 11-30 22:05:04 | 5分06秒 | 失败 |
 | [Linux 7.3.7 初次质量门禁](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46433945099) | 11-30 21:58:55 | 0分52秒 | 失败 |
-| [Linux 7.3.7 双架构正式发布](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46434379831) | 11-30 22:01:21 | 待结束 | 进行中 |
+| [Linux 7.3.7 双架构正式发布](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46434379831) | 11-30 22:01:21 | 140分25秒 | 通过 |
 | [Linux 7.3.7 RISC-V 和 LoongArch 交叉编译及启动](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46435111716) | 11-30 22:05:29 | 5分08秒 | 通过 |
 | [7.4-rc5 Clang Minimal 双架构](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46435447803) | 11-30 22:07:22 | 17分41秒 | 失败 |
 | [openKylin KVM 启动器复测](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46435700153) | 11-30 22:08:46 | 5分14秒 | 失败 |
 | [国产桌面在受限 KVM 环境装盘与多次启动](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46436203432) | 11-30 22:11:30 | 18分06秒 | 失败 |
-| [7.3.7 双架构正式发布 r1133](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46438300544) | 11-30 22:22:51 | 待结束 | 进行中 |
+| [7.3.7 双架构正式发布 r1133](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46438300544) | 11-30 22:22:51 | 98分46秒 | 通过 |
 | [7.4-rc5 宿主工具 ABI 修复后的双架构编译与启动](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46438302473) | 11-30 22:22:52 | 10分15秒 | 通过 |
 | [GCC Standard 与 PGO 同宿主四轮编译启动](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46439447816) | 11-30 22:29:03 | 22分08秒 | 通过 |
 | [GCC PGO 与 PGO+LTO 同宿主四轮编译启动](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46438902510) | 11-30 22:26:06 | 17分04秒 | 通过 |
-| [ARM64 LLVM 相同训练数据的 PGO+ThinLTO 对照](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46440859837) | 11-30 22:36:34 | 待结束 | 进行中 |
-| [ARM64 LLVM BOLT 正确 Ninja 目标复测](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46443031753) | 11-30 22:48:15 | 待结束 | 进行中 |
-| [openKylin 2 原始 Casper 安装介质复测](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46438377338) | 11-30 22:23:16 | 待结束 | 进行中 |
+| [ARM64 LLVM 相同训练数据的 PGO+ThinLTO 对照](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46440859837) | 11-30 22:36:34 | 87分56秒 | 失败 |
+| [ARM64 LLVM BOLT 正确 Ninja 目标复测](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46443031753) | 11-30 22:48:15 | 75分49秒 | 失败 |
+| [openKylin 2 原始 Casper 安装介质复测](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46438377338) | 11-30 22:23:16 | 39分40秒 | 失败 |
 | [deepin 已安装系统启动与独立服务验证](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46440147889) | 11-30 22:32:45 | 12分17秒 | 失败 |
-| [deepin 独立串口与磐石事务复测](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46443212261) | 11-30 22:49:14 | 待结束 | 进行中 |
+| [deepin 独立串口与磐石事务复测](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46443212261) | 11-30 22:49:14 | 10分44秒 | 失败 |
+| [稳定版 7.3.7 r1137 签名与发布](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46452049984) | 11-30 23:35:21 | 100分29秒 | 通过 |
+| [固定与滚动 APT 四客户端 r1137](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46471340789) | 12-01 01:15:53 | 3分43秒 | 通过 |
+| [稳定版 7.3.7 r1138 签名与发布](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46510148559) | 12-01 04:49:14 | 27分52秒 | 通过 |
+| [固定与滚动 APT 四客户端 r1138](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46515104168) | 12-01 05:17:10 | 3分54秒 | 通过 |
+| [6.12.120 LTS 首轮 ABI 检查](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46444964448) | 11-30 22:58:46 | 8分12秒 | 失败 |
+| [6.12.120 LTS 双架构回归](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46446995846) | 11-30 23:09:19 | 7分48秒 | 通过 |
+| [deepin 25.3 安装更新与回退](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46445426284) | 11-30 23:01:11 | 16分37秒 | 通过 |
+| [openKylin 2.0 SP2 原生更新后启动](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46445981983) | 11-30 23:04:04 | 18分36秒 | 失败 |
+| [openKylin 2.0 SP2 精确部署回退](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46451909023) | 11-30 23:34:38 | 18分59秒 | 通过 |
+| [ARM64 LLVM BOLT 完整资格测试](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46510148943) | 12-01 04:49:14 | 81分22秒 | 通过 |
+| [ARM64 LLVM PGO + ThinLTO 完整资格测试](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46510147687) | 12-01 04:49:13 | 31分44秒 | 通过 |
+| [ARM64 LLVM BOLT 同宿主 ABBA](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46594300819) | 12-01 14:56:04 | 待结束 | 进行中 |
+| [7.3.7 r1137 多格式构建](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46472214253) | 12-01 01:20:31 | 9分18秒 | 通过 |
+| [7.3.7 r1137 多格式签发](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46491716741) | 12-01 03:07:16 | 2分55秒 | 通过 |
+| [7.3.7 r1137 六个公开 DNF 与 Pacman 客户端](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46518993457) | 12-01 05:39:15 | 2分48秒 | 通过 |
+| [7.3.7 r1138 多格式构建](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46594537474) | 12-01 14:57:54 | 待结束 | 进行中 |
+| [7.3.7 r1138 发布后检查上游](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46594538143) | 12-01 14:57:54 | 0分14秒 | 通过 |
+| [7.3.7 r1138 供应链证明](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46594538599) | 12-01 14:57:55 | 1分15秒 | 通过 |
 
 ## 验收范围
 
@@ -1776,9 +1794,15 @@
 | [quality / check](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46434379831/job/141902296914) | 22:01:24 | 1分00秒 | 通过 |
 | [candidate](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46434379831/job/141902952659) | 22:02:27 | 0分05秒 | 通过 |
 | [kernel / resolve](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46434379831/job/141903040779) | 22:02:36 | 0分18秒 | 通过 |
-| [kernel / amd64 / Compile 7.3.7 · amd64](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46434379831/job/141903265458) | 22:02:57 | 待结束 | 进行中 |
+| [kernel / amd64 / Compile 7.3.7 · amd64](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46434379831/job/141903265458) | 22:02:57 | 133分27秒 | 通过 |
 | [kernel / arm64 / Compile 7.3.7 · arm64](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46434379831/job/141903265590) | 22:02:59 | 35分27秒 | 通过 |
 | [kernel / arm64 / Validate 7.3.7 · arm64](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46434379831/job/141926424259) | 22:38:31 | 1分23秒 | 通过 |
+| [kernel / amd64 / Validate 7.3.7 · amd64](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46434379831/job/141993134860) | 00:16:28 | 1分48秒 | 通过 |
+| [release-tests / validate (amd64, kernel-selftest)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46434379831/job/141994464088) | 00:18:20 | 1分24秒 | 通过 |
+| [release-tests / validate (amd64, compatibility)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46434379831/job/141994464116) | 00:18:20 | 3分25秒 | 通过 |
+| [release-tests / validate (arm64, kernel-selftest)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46434379831/job/141994464139) | 00:18:22 | 1分29秒 | 通过 |
+| [release-tests / validate (arm64, compatibility)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46434379831/job/141994464148) | 00:18:22 | 3分19秒 | 通过 |
+| [snapshots](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46434379831/job/141994464305) | 00:18:19 | 0分05秒 | 通过 |
 
 </details>
 
@@ -1827,8 +1851,15 @@
 | [quality / check](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46438300544/job/141916149673) | 22:22:54 | 0分52秒 | 通过 |
 | [candidate](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46438300544/job/141916737875) | 22:23:49 | 0分14秒 | 通过 |
 | [kernel / resolve](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46438300544/job/141916933539) | 22:24:07 | 0分11秒 | 通过 |
-| [kernel / amd64 / Compile 7.3.7 · amd64](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46438300544/job/141917089201) | 22:24:21 | 待结束 | 进行中 |
-| [kernel / arm64 / Compile 7.3.7 · arm64](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46438300544/job/141917089252) | 22:24:23 | 待结束 | 进行中 |
+| [kernel / amd64 / Compile 7.3.7 · amd64](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46438300544/job/141917089201) | 22:24:21 | 91分47秒 | 通过 |
+| [kernel / arm64 / Compile 7.3.7 · arm64](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46438300544/job/141917089252) | 22:24:23 | 36分26秒 | 通过 |
+| [kernel / arm64 / Validate 7.3.7 · arm64](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46438300544/job/141941175967) | 23:00:54 | 1分35秒 | 通过 |
+| [kernel / amd64 / Validate 7.3.7 · amd64](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46438300544/job/141979064534) | 23:56:11 | 2分29秒 | 通过 |
+| [release-tests / validate (amd64, kernel-selftest)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46438300544/job/141980798653) | 23:58:43 | 1分25秒 | 通过 |
+| [release-tests / validate (arm64, kernel-selftest)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46438300544/job/141980798658) | 23:58:45 | 1分05秒 | 通过 |
+| [release-tests / validate (arm64, compatibility)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46438300544/job/141980798769) | 23:58:45 | 2分45秒 | 通过 |
+| [release-tests / validate (amd64, compatibility)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46438300544/job/141980798790) | 23:58:43 | 2分53秒 | 通过 |
+| [snapshots](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46438300544/job/141980799060) | 23:58:43 | 0分14秒 | 通过 |
 
 </details>
 
@@ -1866,7 +1897,8 @@
 | 实际任务 | 开始时间 | 任务耗时 | 结果 |
 | --- | --- | --- | --- |
 | [plan](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46440859837/job/141925181156) | 22:36:39 | 0分10秒 | 通过 |
-| [candidate](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46440859837/job/141925335477) | 22:36:55 | 待结束 | 进行中 |
+| [candidate](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46440859837/job/141925335477) | 22:36:55 | 55分41秒 | 通过 |
+| [kernel](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46440859837/job/141963020716) | 23:32:42 | 31分47秒 | 失败 |
 
 </details>
 
@@ -1875,7 +1907,7 @@
 | 实际任务 | 开始时间 | 任务耗时 | 结果 |
 | --- | --- | --- | --- |
 | [plan](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46443031753/job/141932903611) | 22:48:20 | 0分05秒 | 通过 |
-| [candidate](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46443031753/job/141932990809) | 22:48:30 | 待结束 | 进行中 |
+| [candidate](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46443031753/job/141932990809) | 22:48:30 | 75分33秒 | 失败 |
 
 </details>
 
@@ -1883,7 +1915,7 @@
 
 | 实际任务 | 开始时间 | 任务耗时 | 结果 |
 | --- | --- | --- | --- |
-| [installed (openkylin-2)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46438377338/job/141916432024) | 22:23:20 | 待结束 | 进行中 |
+| [installed (openkylin-2)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46438377338/job/141916432024) | 22:23:20 | 39分35秒 | 失败 |
 
 </details>
 
@@ -1899,6 +1931,219 @@
 
 | 实际任务 | 开始时间 | 任务耗时 | 结果 |
 | --- | --- | --- | --- |
-| [installed (deepin-25)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46443212261/job/141933545714) | 22:49:19 | 待结束 | 进行中 |
+| [installed (deepin-25)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46443212261/job/141933545714) | 22:49:19 | 10分38秒 | 失败 |
+
+</details>
+
+<details><summary>稳定版 7.3.7 r1137 签名与发布</summary>
+
+| 实际任务 | 开始时间 | 任务耗时 | 结果 |
+| --- | --- | --- | --- |
+| [quality / check](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46452049984/job/141964904078) | 23:35:25 | 1分08秒 | 通过 |
+| [candidate](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46452049984/job/141965705536) | 23:36:36 | 0分16秒 | 通过 |
+| [kernel / resolve](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46452049984/job/141965927088) | 23:36:56 | 0分10秒 | 通过 |
+| [kernel / amd64 / Compile 7.3.7 · amd64](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46452049984/job/141966084229) | 23:37:09 | 89分09秒 | 通过 |
+| [kernel / arm64 / Compile 7.3.7 · arm64](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46452049984/job/141966084779) | 23:37:12 | 3分37秒 | 通过 |
+| [kernel / arm64 / Validate 7.3.7 · arm64](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46452049984/job/141968616392) | 23:40:54 | 2分49秒 | 通过 |
+| [kernel / amd64 / Validate 7.3.7 · amd64](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46452049984/job/142027180440) | 01:06:21 | 1分58秒 | 通过 |
+| [release-tests / validate (amd64, compatibility)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46452049984/job/142028555564) | 01:08:22 | 3分37秒 | 通过 |
+| [release-tests / validate (amd64, kernel-selftest)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46452049984/job/142028555704) | 01:08:22 | 1分16秒 | 通过 |
+| [release-tests / validate (arm64, compatibility)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46452049984/job/142028555855) | 01:08:24 | 2分54秒 | 通过 |
+| [release-tests / validate (arm64, kernel-selftest)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46452049984/job/142028555859) | 01:08:25 | 1分13秒 | 通过 |
+| [snapshots](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46452049984/job/142028555953) | 01:08:23 | 0分12秒 | 通过 |
+| [sign](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46452049984/job/142031046173) | 01:12:06 | 0分49秒 | 通过 |
+| [apt (ubuntu-24.04)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46452049984/job/142031664350) | 01:12:58 | 2分16秒 | 通过 |
+| [apt (ubuntu-24.04-arm)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46452049984/job/142031664532) | 01:13:00 | 2分21秒 | 通过 |
+| [publish](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46452049984/job/142033331269) | 01:15:26 | 0分23秒 | 通过 |
+
+</details>
+
+<details><summary>固定与滚动 APT 四客户端 r1137</summary>
+
+| 实际任务 | 开始时间 | 任务耗时 | 结果 |
+| --- | --- | --- | --- |
+| [select](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46471340789/job/142033689653) | 01:15:57 | 0分15秒 | 通过 |
+| [Public APT · arm64 · rolling](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46471340789/job/142033902937) | 01:16:18 | 3分04秒 | 通过 |
+| [Public APT · amd64 · rolling](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46471340789/job/142033902973) | 01:16:15 | 2分35秒 | 通过 |
+| [Public APT · arm64 · fixed](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46471340789/job/142033903028) | 01:16:17 | 2分44秒 | 通过 |
+| [Public APT · amd64 · fixed](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46471340789/job/142033903077) | 01:16:15 | 3分20秒 | 通过 |
+
+</details>
+
+<details><summary>稳定版 7.3.7 r1138 签名与发布</summary>
+
+| 实际任务 | 开始时间 | 任务耗时 | 结果 |
+| --- | --- | --- | --- |
+| [quality / check](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46510148559/job/142170969588) | 04:49:17 | 0分54秒 | 通过 |
+| [candidate](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46510148559/job/142171540605) | 04:50:14 | 0分11秒 | 通过 |
+| [kernel / resolve](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46510148559/job/142171683042) | 04:50:28 | 0分12秒 | 通过 |
+| [kernel / arm64 / Compile 7.3.7 · arm64](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46510148559/job/142171842174) | 04:50:45 | 3分46秒 | 通过 |
+| [kernel / amd64 / Compile 7.3.7 · amd64](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46510148559/job/142171842327) | 04:50:43 | 17分05秒 | 通过 |
+| [kernel / arm64 / Validate 7.3.7 · arm64](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46510148559/job/142174192763) | 04:54:36 | 1分40秒 | 通过 |
+| [kernel / amd64 / Validate 7.3.7 · amd64](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46510148559/job/142182473593) | 05:07:51 | 2分00秒 | 通过 |
+| [release-tests / validate (amd64, kernel-selftest)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46510148559/job/142183768674) | 05:09:54 | 1分11秒 | 通过 |
+| [release-tests / validate (amd64, compatibility)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46510148559/job/142183768723) | 05:09:54 | 2分58秒 | 通过 |
+| [release-tests / validate (arm64, compatibility)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46510148559/job/142183768799) | 05:09:56 | 2分49秒 | 通过 |
+| [release-tests / validate (arm64, kernel-selftest)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46510148559/job/142183768902) | 05:09:56 | 1分05秒 | 通过 |
+| [snapshots](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46510148559/job/142183769055) | 05:09:56 | 0分13秒 | 通过 |
+| [sign](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46510148559/job/142185701690) | 05:12:58 | 0分29秒 | 通过 |
+| [apt (ubuntu-24.04)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46510148559/job/142186069755) | 05:13:30 | 3分12秒 | 通过 |
+| [apt (ubuntu-24.04-arm)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46510148559/job/142186070310) | 05:13:33 | 2分42秒 | 通过 |
+| [publish](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46510148559/job/142188157851) | 05:16:45 | 0分21秒 | 通过 |
+
+</details>
+
+<details><summary>固定与滚动 APT 四客户端 r1138</summary>
+
+| 实际任务 | 开始时间 | 任务耗时 | 结果 |
+| --- | --- | --- | --- |
+| [select](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46515104168/job/142188455935) | 05:17:13 | 0分08秒 | 通过 |
+| [Public APT · amd64 · rolling](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46515104168/job/142188571047) | 05:17:24 | 2分31秒 | 通过 |
+| [Public APT · arm64 · fixed](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46515104168/job/142188571102) | 05:17:26 | 2分44秒 | 通过 |
+| [Public APT · amd64 · fixed](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46515104168/job/142188571214) | 05:17:24 | 3分39秒 | 通过 |
+| [Public APT · arm64 · rolling](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46515104168/job/142188571283) | 05:17:26 | 2分47秒 | 通过 |
+
+</details>
+
+<details><summary>6.12.120 LTS 首轮 ABI 检查</summary>
+
+| 实际任务 | 开始时间 | 任务耗时 | 结果 |
+| --- | --- | --- | --- |
+| [quality / check](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46444964448/job/141939828319) | 22:58:51 | 1分00秒 | 通过 |
+| [kernel / resolve](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46444964448/job/141940521627) | 22:59:55 | 0分10秒 | 通过 |
+| [kernel / arm64 / Compile 6.12.120 · arm64](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46444964448/job/141940676088) | 23:00:10 | 5分01秒 | 通过 |
+| [kernel / amd64 / Compile 6.12.120 · amd64](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46444964448/job/141940676117) | 23:00:08 | 6分48秒 | 失败 |
+| [kernel / arm64 / Validate 6.12.120 · arm64](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46444964448/job/141944142395) | 23:05:16 | 1分16秒 | 通过 |
+
+</details>
+
+<details><summary>6.12.120 LTS 双架构回归</summary>
+
+| 实际任务 | 开始时间 | 任务耗时 | 结果 |
+| --- | --- | --- | --- |
+| [quality / check](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46446995846/job/141946984947) | 23:09:24 | 0分40秒 | 通过 |
+| [kernel / resolve](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46446995846/job/141947480079) | 23:10:07 | 0分14秒 | 通过 |
+| [kernel / arm64 / Compile 6.12.120 · arm64](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46446995846/job/141947670761) | 23:10:26 | 1分25秒 | 通过 |
+| [kernel / amd64 / Compile 6.12.120 · amd64](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46446995846/job/141947670904) | 23:10:24 | 3分53秒 | 通过 |
+| [kernel / arm64 / Validate 6.12.120 · arm64](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46446995846/job/141948696509) | 23:11:56 | 1分08秒 | 通过 |
+| [kernel / amd64 / Validate 6.12.120 · amd64](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46446995846/job/141950390707) | 23:14:23 | 2分42秒 | 通过 |
+
+</details>
+
+<details><summary>deepin 25.3 安装更新与回退</summary>
+
+| 实际任务 | 开始时间 | 任务耗时 | 结果 |
+| --- | --- | --- | --- |
+| [installed (deepin-25)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46445426284/job/141941458313) | 23:01:17 | 16分30秒 | 通过 |
+
+</details>
+
+<details><summary>openKylin 2.0 SP2 原生更新后启动</summary>
+
+| 实际任务 | 开始时间 | 任务耗时 | 结果 |
+| --- | --- | --- | --- |
+| [installed (openkylin-2)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46445981983/job/141943407690) | 23:04:09 | 18分31秒 | 失败 |
+
+</details>
+
+<details><summary>openKylin 2.0 SP2 精确部署回退</summary>
+
+| 实际任务 | 开始时间 | 任务耗时 | 结果 |
+| --- | --- | --- | --- |
+| [installed (openkylin-2)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46451909023/job/141964412795) | 23:34:42 | 18分54秒 | 通过 |
+
+</details>
+
+<details><summary>ARM64 LLVM BOLT 完整资格测试</summary>
+
+| 实际任务 | 开始时间 | 任务耗时 | 结果 |
+| --- | --- | --- | --- |
+| [plan](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46510148943/job/142170979225) | 04:49:19 | 0分06秒 | 通过 |
+| [candidate](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46510148943/job/142171083540) | 04:49:31 | 50分29秒 | 通过 |
+| [kernel](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46510148943/job/142202735503) | 05:40:05 | 30分14秒 | 通过 |
+| [promote](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46510148943/job/142221202980) | 06:10:25 | 0分11秒 | 通过 |
+
+</details>
+
+<details><summary>ARM64 LLVM PGO + ThinLTO 完整资格测试</summary>
+
+| 实际任务 | 开始时间 | 任务耗时 | 结果 |
+| --- | --- | --- | --- |
+| [plan](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46510147687/job/142170975366) | 04:49:18 | 0分09秒 | 通过 |
+| [candidate](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46510147687/job/142171103088) | 04:49:33 | 0分08秒 | 通过 |
+| [kernel](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46510147687/job/142171247977) | 04:49:47 | 30分46秒 | 通过 |
+| [promote](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46510147687/job/142190594303) | 05:20:39 | 0分17秒 | 通过 |
+
+</details>
+
+<details><summary>ARM64 LLVM BOLT 同宿主 ABBA</summary>
+
+| 实际任务 | 开始时间 | 任务耗时 | 结果 |
+| --- | --- | --- | --- |
+| [measure](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46594300819/job/142459494421) | 14:56:11 | 待结束 | 进行中 |
+
+</details>
+
+<details><summary>7.3.7 r1137 多格式构建</summary>
+
+| 实际任务 | 开始时间 | 任务耗时 | 结果 |
+| --- | --- | --- | --- |
+| [plan](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46472214253/job/142036823155) | 01:20:36 | 0分12秒 | 通过 |
+| [build (arm64)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46472214253/job/142036999375) | 01:20:53 | 1分48秒 | 通过 |
+| [build (amd64)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46472214253/job/142036999491) | 01:20:51 | 4分18秒 | 通过 |
+| [rpm-install (Anolis-23, arm64, openanolis/anolisos](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46472214253/job/142039920853) | 01:25:14 | 1分03秒 | 通过 |
+| [rpm-install (Anolis-23, amd64, openanolis/anolisos](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46472214253/job/142039920913) | 01:25:12 | 1分18秒 | 通过 |
+| [rpm-install (openEuler-24.03-LTS-SP3, amd64, openeuler/openeuler](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46472214253/job/142039920953) | 01:25:12 | 3分19秒 | 通过 |
+| [rpm-install (OpenCloudOS-9, amd64, opencloudos/opencloudos](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46472214253/job/142039921020) | 01:25:13 | 2分04秒 | 通过 |
+| [rpm-install (openEuler-24.03-LTS-SP3, arm64, openeuler/openeuler](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46472214253/job/142039921060) | 01:25:14 | 4分35秒 | 通过 |
+
+</details>
+
+<details><summary>7.3.7 r1137 多格式签发</summary>
+
+| 实际任务 | 开始时间 | 任务耗时 | 结果 |
+| --- | --- | --- | --- |
+| [sign](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46491716741/job/142105767079) | 03:07:23 | 1分49秒 | 通过 |
+| [publish](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46491716741/job/142107013843) | 03:09:15 | 0分55秒 | 通过 |
+
+</details>
+
+<details><summary>7.3.7 r1137 六个公开 DNF 与 Pacman 客户端</summary>
+
+| 实际任务 | 开始时间 | 任务耗时 | 结果 |
+| --- | --- | --- | --- |
+| [clients (amd64, Anolis-23)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46518993457/job/142202296701) | 05:39:19 | 1分11秒 | 通过 |
+| [clients (amd64, OpenCloudOS-9)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46518993457/job/142202297156) | 05:39:19 | 1分09秒 | 通过 |
+| [clients (arm64, Anolis-23)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46518993457/job/142202297241) | 05:39:21 | 0分52秒 | 通过 |
+| [clients (amd64, pacman)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46518993457/job/142202297274) | 05:39:20 | 0分37秒 | 通过 |
+| [clients (arm64, openEuler-24.03-LTS-SP3)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46518993457/job/142202297276) | 05:39:22 | 2分40秒 | 通过 |
+| [clients (amd64, openEuler-24.03-LTS-SP3)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46518993457/job/142202297303) | 05:39:20 | 2分07秒 | 通过 |
+
+</details>
+
+<details><summary>7.3.7 r1138 多格式构建</summary>
+
+| 实际任务 | 开始时间 | 任务耗时 | 结果 |
+| --- | --- | --- | --- |
+| [plan](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46594537474/job/142460277880) | 14:57:58 | 0分09秒 | 通过 |
+| [build (arm64)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46594537474/job/142460363462) | 14:58:13 | 待结束 | 进行中 |
+| [build (amd64)](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46594537474/job/142460363505) | 14:58:11 | 待结束 | 进行中 |
+
+</details>
+
+<details><summary>7.3.7 r1138 发布后检查上游</summary>
+
+| 实际任务 | 开始时间 | 任务耗时 | 结果 |
+| --- | --- | --- | --- |
+| [stable / schedule](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46594538143/job/142460280651) | 14:57:59 | 0分08秒 | 通过 |
+
+</details>
+
+<details><summary>7.3.7 r1138 供应链证明</summary>
+
+| 实际任务 | 开始时间 | 任务耗时 | 结果 |
+| --- | --- | --- | --- |
+| [audit](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46594538599/job/142460281708) | 14:58:00 | 0分44秒 | 通过 |
+| [attest](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46594538599/job/142460633874) | 14:58:47 | 0分22秒 | 通过 |
 
 </details>
