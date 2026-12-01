@@ -74,3 +74,40 @@ class SignedCatalog(unittest.TestCase):
         with patch.dict(module, fetch=lambda url,dest:dest.write_bytes(b'wrong upstream content')):
             with self.assertRaisesRegex(ValueError,'Checksum mismatch'):
                 module['tool_archive'](URL,{name:expected},'sdk',self.temp,cache)
+
+    def test_release_requires_matching_firmware_and_unambiguous_network_checks(self):
+        firmware=self.temp/'firmware'
+        network=self.temp/'network'
+        firmware.mkdir()
+        network.mkdir()
+        profile=json.loads(self.files['profiles.json'])
+        img=next(i for i in profile['profiles']['generic']['images'] if i.get('type')=='combined')
+        name=img['name']
+        content=b'local test image'
+        (firmware/name).write_bytes(content)
+        (firmware/'upstream-profiles.json').write_bytes(self.files['profiles.json'])
+        (firmware/'upstream-sha256sums').write_bytes(self.files['sha256sums'])
+        sha=hashlib.sha256(content).hexdigest()
+        data=dict(version=VERSION,target=TARGET,device='generic',mode='imagebuilder',signer=BUILD.__globals__['BUILDSIGNER'],
+                  kernel=profile['linux_kernel'],edition='virtual',features=[],seconds=15, files=[dict(name=name,bytes=len(content),sha256=sha)])
+        (firmware/'firmware.json').write_text(json.dumps(data))
+        (network/'network-complete').touch()
+        (network/'passed.tsv').write_text(''.join(n+'\t3\n' for n in
+            ('LAN DHCP','IPv4 NAT forwarding','Forwarded DNS','tcp throughput','udp throughput')))
+        for protocol in ('tcp','udp'):
+            (network/(protocol+'.json')).write_text('{"end":{"sum":{"bits_per_second":15000000}}}')
+        import subprocess
+        subprocess.run([sys.executable,ROOT/'openwrt/report.py',firmware,network,TARGET,VERSION,'imagebuilder','success'],check=True)
+        head=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
+        args=[sys.executable,ROOT/'openwrt/release.py',firmware,network,'3',head,'owner/project']
+        subprocess.run(args,check=True,cwd=ROOT)
+        manifest=json.loads((firmware/'upgrade.json').read_text())
+        self.assertEqual(manifest['images'][0]['sha256'],sha)
+        self.assertEqual((manifest['run_id'],manifest['build_commit']), (3,head))
+        (firmware/'upgrade.json').unlink()
+        report=json.loads((network/'report.json').read_text())
+        report['tests'].insert(0,dict(name='LAN DHCP',status='FAIL',seconds=0,detail='lease timed out'))
+        (network/'report.json').write_text(json.dumps(report))
+        err=subprocess.run(args,cwd=ROOT,capture_output=True,text=True)
+        self.assertNotEqual(err.returncode,0)
+        self.assertIn('duplicate network test',err.stderr)

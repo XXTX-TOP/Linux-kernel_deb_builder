@@ -1,6 +1,7 @@
 """Read proposed kernel patches as data from the selected PR or trusted workspace."""
 import argparse
 import base64
+import hashlib
 import json
 import re
 import subprocess
@@ -33,7 +34,11 @@ def read_pr(args):
         blob=json.loads(subprocess.check_output(['gh','api',base+'/git/blobs/'+row['sha']]))
         if blob['sha']!=row['sha'] or not 0<blob['size']<=MAX or blob['encoding']!='base64':
             raise ValueError('Invalid Git blob')
-        write(args.out,row['filename'],base64.b64decode(blob['content']))
+        data = base64.b64decode("".join(blob["content"].splitlines()), validate=True)
+        header = f"blob {len(data)}\0".encode("ascii")
+        if len(data) != blob["size"] or hashlib.sha1(header + data, usedforsecurity=False).hexdigest() != row["sha"]:
+            raise ValueError("Patch bytes differ from the requested Git blob")
+        write(args.out, row["filename"], data)
 
 
 def main():
@@ -44,7 +49,7 @@ def main():
     p.add_argument('--fixture',action='store_true')
     args=p.parse_args()
     args.out.mkdir()
-    if args.pr:
+    if args.pr is not None:
         read_pr(args)
     elif args.fixture:
         write(args.out,'patch.d/fixture.patch',Path('tests/fixtures/kernel-doc-example.patch').read_bytes())

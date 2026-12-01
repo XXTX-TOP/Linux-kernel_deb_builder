@@ -18,6 +18,8 @@ def validated(firmware, lab, run_id, commit, repository):
         or report['suite'] != 'OpenWrt' or (report['arch'], report['version']) != (target, version)):
         raise ValueError('Production firmware requires a matching virtual device and a bootable firmware build')
     results = {row['name']: row['status'] for row in report['tests']}
+    if len(results) != len(report["tests"]):
+        raise ValueError("Ambiguous duplicate network test result")
     required = {info['mode'], 'LAN DHCP', 'IPv4 NAT forwarding', 'Forwarded DNS', 'tcp throughput',
                 'udp throughput', 'QEMU network validation'}
     if any(results.get(name) != 'PASS' for name in required) or any(v in ('FAIL','ERROR') for v in results.values()):
