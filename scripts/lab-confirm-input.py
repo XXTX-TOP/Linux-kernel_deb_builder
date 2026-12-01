@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -35,9 +36,12 @@ def recommendation(report, run, digest):
     choices = []
     for r in report["recommendations"]:
         setting = production_setting(r["dimension"], r["setting"])
-        if r["status"] == "PASS" and setting and r["next_median_seconds"] > 0:
-            improvement = 1 - r["median_seconds"] / r["next_median_seconds"]
-            choices.append((improvement, setting, r["dimension"], r["setting"]))
+        median, baseline = r.get("median_seconds"), r.get("next_median_seconds")
+        if (r["status"] != "PASS" or not setting or type(median) not in (int, float)
+                or type(baseline) not in (int, float) or not math.isfinite(baseline) or not 0 < median < baseline):
+            continue
+        improvement = 1 - median / baseline
+        choices.append((improvement, setting, r["dimension"], r["setting"]))
     if choices:
         score, (key, value), dimension, setting = max(choices)
         return dict(key=key, value=value, dimension=dimension, setting=setting, observed_gain=score,
