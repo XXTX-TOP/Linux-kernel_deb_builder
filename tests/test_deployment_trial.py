@@ -3,7 +3,8 @@ import unittest
 from pathlib import Path
 
 
-verify = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/deployments/verify.py"))["verify"]
+lib = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/deployments/verify.py"))
+verify = lib["verify"]
 
 
 class DeploymentTrialTests(unittest.TestCase):
@@ -18,3 +19,10 @@ class DeploymentTrialTests(unittest.TestCase):
                         template.replace("updated", "base"), template[:-7], template + "\n" + template):
                 with self.assertRaises(ValueError):
                     verify(log, "7.3", kind)
+
+    def test_reporting_does_not_assign_a_boot_or_phase_timing_when_no_receipts_exist(self):
+        failed = lib["report"]([], "7.3", "bootc", None)
+        self.assertEqual([(t["status"], t["seconds"]) for t in failed["tests"]], [("ERROR", None)])
+        complete = lib["report"]([("base", "6.1", "original"), ("updated", "7.3", "candidate"),
+                                  ("rollback", "6.1", "original")], "7.3", "nixos", 149)
+        self.assertEqual([t["seconds"] for t in complete["tests"]], [None, None, None, 149])

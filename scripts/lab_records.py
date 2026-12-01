@@ -3,7 +3,7 @@ import json
 import math
 
 STATUS = {"PASS", "FAIL", "SKIP", "ERROR"}
-WORKFLOWS = {"proxmox-host.yml", "distro-installed.yml", "network-services.yml", "toolchain-retest.yml", "resource-benchmark.yml", "cache-prewarm.yml", "xolt-pair.yml", "xolt-compare.yml", "xolt-source.yml", "xolt-environment.yml", "ecosystems.yml", "immortalwrt.yml", "formats-public.yml", "boot-images.yml", "openwrt-build.yml", "build-benchmark.yml", "kernel-selftest.yml", "kernel-kunit.yml", "kernel-reproducibility.yml",
+WORKFLOWS = {"deployment-trials.yml", "proxmox-host.yml", "distro-installed.yml", "network-services.yml", "toolchain-retest.yml", "resource-benchmark.yml", "cache-prewarm.yml", "xolt-pair.yml", "xolt-compare.yml", "xolt-source.yml", "xolt-environment.yml", "ecosystems.yml", "immortalwrt.yml", "formats-public.yml", "boot-images.yml", "openwrt-build.yml", "build-benchmark.yml", "kernel-selftest.yml", "kernel-kunit.yml", "kernel-reproducibility.yml",
              "kernel-stress.yml", "kernel-security.yml", "fault-injection.yml", "distribution-packages.yml", "vendor-kernel.yml", "cross-kernel.yml", "formats.yml", "distro-vm.yml", "grub-trial.yml", "reproducibility.yml", "toolchains.yml"}
 
 
