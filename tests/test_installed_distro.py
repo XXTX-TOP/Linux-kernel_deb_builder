@@ -103,3 +103,22 @@ class InstalledDistroEvidence(unittest.TestCase):
             result = REPORT('deepin-25',root)
             self.assertEqual([row['seconds'] for row in result['tests'][:3]], [None,72,None])
             self.assertEqual([row['status'] for row in result['tests'][:3]], ['PASS','PASS','ERROR'])
+
+    def test_project_trial_requires_exact_kernel_and_explicit_completion_on_every_boot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "expected-project-release").write_text("7.3-project")
+            def receipt(stage, kernel):
+                return (f"XXTX_INSTALLED {stage} deepin 25.3 {kernel}\n"
+                        f"XXTX_KERNEL_IDENTITY {stage} {kernel}\nXXTX_PHASE_DONE {stage} deepin\n")
+            for stage, kernel in (("base", "6.12"), ("updated", "7.3-project"), ("rollback", "6.12")):
+                (root / (stage + ".log")).write_text(receipt(stage, kernel))
+            def statuses():
+                return [row["status"] for row in REPORT("deepin-25", root)["tests"][:3]]
+            self.assertEqual(statuses(), ["PASS"] * 3)
+            (root / "rollback.log").write_text(receipt("rollback", "6.13"))
+            self.assertEqual(statuses(), ["PASS", "PASS", "ERROR"])
+            (root / "updated.log").write_text(receipt("updated", "6.12") + "XXTX_UPDATED_MARKER_OK\n")
+            self.assertEqual(statuses(), ["PASS", "ERROR", "SKIP"])
+            (root / "base.log").write_text("XXTX_INSTALLED base deepin 25.3 6.12\n")
+            self.assertEqual(statuses(), ["ERROR", "SKIP", "SKIP"])
