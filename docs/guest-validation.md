@@ -28,7 +28,7 @@
 | Deepin 25 | 按架构使用项目各自发布的 Crimson 标签，核对 `deepin` 用户空间身份。[镜像发布定义](https://github.com/deepin-community/deepin-docker/blob/master/.github/workflows/build-docker.yml) |
 | Kali Linux | 两个架构使用项目维护的 `kalilinux/kali-rolling`，只安装执行普通 Debian 包验证所需的依赖。[官方容器文档](https://www.kali.org/docs/containers/using-kali-docker-images/) |
 | Proxmox VE | amd64 进入下方的独立 Proxmox VE 主机测试，记录项目内核试启动及原厂回退。 |
-| UOS、银河麒麟 | SKIP。没有为这些商业版本选定可重新分发的测试基础镜像。 |
+| UOS、银河麒麟 | 待实测。当前没有具体商业版的已安装测试机或经核验的介质。下方给出了按实际产品和内核版本采集启动记录的方法。 |
 
 只有对应报告中真实完成的测试才会标记 PASS。镜像架构、发行版身份、可用模块、来宾资源或外部软件缺失时，请结合该行的状态和原始日志判断。
 
