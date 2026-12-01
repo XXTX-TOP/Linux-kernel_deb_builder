@@ -13,7 +13,7 @@ ARG BASE
 FROM ${BASE}
 COPY guest.sh release /usr/share/kernel-trial/
 COPY bootc.service /usr/lib/systemd/system/kernel-trial.service
-RUN systemctl enable kernel-trial.service
+RUN if ! command -v skopeo; then dnf -y install skopeo && dnf clean all; fi && systemctl enable kernel-trial.service
 IMAGE
 vendor=localhost/kernel-trial-vendor:v1
 candidate=localhost/kernel-trial-project:v1

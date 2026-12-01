@@ -41,7 +41,9 @@ jobs:
           release=$(jq -r .kernelrelease bundle/build-info.json 2>/dev/null || echo unavailable)
           seconds=()
           if [[ -s results/start ]]; then seconds=(--seconds "$(( $(date +%s) - $(<results/start) ))"); fi
-          python3 scripts/deployments/verify.py results/boot.log "$release" "$SYSTEM" --report results/report.json "${seconds[@]}"
+          log=results/boot.log
+          if [[ $SYSTEM == bootc ]]; then log=results/observer.log; fi
+          python3 scripts/deployments/verify.py "$log" "$release" "$SYSTEM" --report results/report.json "${seconds[@]}"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: {name: 'lab-report-installed-${{ matrix.system }}-${{ github.run_attempt }}', path: results/, if-no-files-found: error}

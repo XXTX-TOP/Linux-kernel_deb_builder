@@ -5,8 +5,7 @@ FailureAction=poweroff
 [Service]
 Type=oneshot
 ExecStart=/usr/share/kernel-trial/guest.sh
-StandardOutput=tty
-StandardError=tty
-TTYPath=/dev/ttyS0
+StandardOutput=journal
+StandardError=journal
 [Install]
 WantedBy=multi-user.target
