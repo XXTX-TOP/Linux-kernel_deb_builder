@@ -18,7 +18,7 @@ def identity(info, repository, commit, arch, component):
         or not re.fullmatch(re.escape(base)+r'[a-f0-9]{64}', image)):
         raise ValueError('Qualified toolchain identity mismatch')
     tests = {r['name']:r['status'] for r in info['tests']}
-    if any(tests.get(k) != 'PASS' for k in REQUIRED):
+    if len(tests) != len(info['tests']) or any(tests.get(k) != 'PASS' for k in REQUIRED):
         raise ValueError('Incomplete toolchain validation')
     return image
 
@@ -54,6 +54,8 @@ def qualify(repository, run, dest, arch, component):
     pages = get('--paginate','--slurp',f'{api}/actions/runs/{run}/artifacts?per_page=100')
     artifacts = [a for page in pages for a in page['artifacts'] if a['name']==f'lab-report-xolt-source-{component}-{arch}'
                  and not a['expired'] and a['workflow_run']['id']==run and a['workflow_run']['head_sha']==sha
+                 and a['workflow_run'].get('repository_id') == repo['id']
+                 and a['workflow_run'].get('head_repository_id') == repo['id']
                  and 0 < a['size_in_bytes'] <= 256*1024**2]
     if len(artifacts) != 1:
         raise ValueError('No unique current toolchain qualification artifact')

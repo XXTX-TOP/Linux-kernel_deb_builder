@@ -51,7 +51,8 @@ def recover(run_id, component, opt, arch, version):
     name = f'lab-report-xolt-source-{component}-{arch}'
     matches = [a for a in api(repo, f'/actions/runs/{run_id}/artifacts?per_page=100')['artifacts']
                if not a['expired'] and a['name'] == name and a['workflow_run']['id'] == run_id
-               and a['workflow_run']['head_sha'] == sha and a['workflow_run']['repository_id'] == meta['id']]
+               and a['workflow_run']['head_sha'] == sha and a['workflow_run']['repository_id'] == meta['id'] and
+               a['workflow_run'].get('head_repository_id') == meta['id']]
     if len(matches) != 1 or not 0 < matches[0]['size_in_bytes'] <= 100_000_000:
         raise ValueError('Expected one bounded source validation artifact')
     artifact = matches[0]

@@ -107,7 +107,8 @@ def recover(run_id, arch, version, out):
     entries = api(base, f"/actions/runs/{run_id}/artifacts?per_page=100")["artifacts"]
     matches = [a for a in entries if a["name"] == f"xolt-compiler-profile-{arch}" and not a["expired"]]
     matches = [a for a in matches if a["workflow_run"]["id"] == run_id and
-               a["workflow_run"]["head_sha"] == sha and a["workflow_run"]["repository_id"] == meta["id"]]
+               a["workflow_run"]["head_sha"] == sha and a["workflow_run"]["repository_id"] == meta["id"] and
+               a["workflow_run"].get("head_repository_id") == meta["id"]]
     if len(matches) != 1 or not 0 < matches[0]["size_in_bytes"] <= 380_050_000:
         raise ValueError("expected a single bounded training profile artifact")
     item = matches[0]
