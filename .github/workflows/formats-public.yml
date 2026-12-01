@@ -16,6 +16,10 @@ jobs:
           - {arch: amd64, distro: Anolis-23}
           - {arch: arm64, distro: Anolis-23}
           - {arch: amd64, distro: OpenCloudOS-9}
+          - {arch: amd64, distro: CentOS-Stream-10}
+          - {arch: arm64, distro: CentOS-Stream-10}
+          - {arch: amd64, distro: Oracle-Linux-10}
+          - {arch: arm64, distro: Oracle-Linux-10}
           - {arch: amd64, distro: Fedora-44}
           - {arch: arm64, distro: Fedora-44}
           - {arch: amd64, distro: Rocky-10}

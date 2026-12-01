@@ -3,9 +3,17 @@
     "amd64": "quay.io/almalinuxorg/almalinux@sha256:f1846ccee6d9fc8d4a544ac29e5c4a3d8d0c00a8d5c1b6ea23ebe2e6898aa578",
     "arm64": "quay.io/almalinuxorg/almalinux@sha256:b010919b54b90d0de6809a2455c545e4d5bb39a89707d225229a1b382d3ae3d1"
   },
+  "CentOS-Stream-10": {
+    "amd64": "quay.io/centos/centos@sha256:7425e78c14220527a40d90423349b45de4eeec3edfa42e02c96b2aabbd71f37e",
+    "arm64": "quay.io/centos/centos@sha256:35894d96607bc1001be29c9983b30dd14c9b2b6f56a6e858106dad904a9ceab3"
+  },
   "Fedora-44": {
     "amd64": "quay.io/fedora/fedora@sha256:af29a17808b9054b871db988171f0c6c6186306d5817bc2e60c3d257564634e4",
     "arm64": "quay.io/fedora/fedora@sha256:9d4aca7003ce5aa7a4db4986e172c1dd4eb3fe8884db2f90571efa7caf56cba8"
+  },
+  "Oracle-Linux-10": {
+    "amd64": "docker.io/library/oraclelinux@sha256:24bacd7b2208d9390277f236843d9b552260ca129fbf314eacce264ad711fe99",
+    "arm64": "docker.io/library/oraclelinux@sha256:06d9720e1cbdca4c3ca0bcd7c5b5428b18350e9c54d771f875f6876549ec4078"
   },
   "Red-Hat-UBI-10": {
     "amd64": "registry.access.redhat.com/ubi10/ubi@sha256:3105d9ef9be88f1777f84cafd48d454f5ae36357225ce95b894a8360e6644908",
