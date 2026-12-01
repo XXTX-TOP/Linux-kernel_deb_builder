@@ -6,10 +6,18 @@ let
   runtime = import ./default.nix { inherit pkgs; };
   # NixOS applies module overrides to the kernel package. This trial uses the
   # signed binary unchanged and allows no patch that would require recompiling it.
+  metadata = pkgs.linuxKernel.manualConfig {
+    pname = "linux-xxtx";
+    inherit (info) version;
+    modDirVersion = info.kernelrelease;
+    configfile = ./kernel.config;
+    # Only the package metadata is evaluated. The signed runtime provides all bytes.
+    src = pkgs.emptyDirectory;
+  };
   binary = lib.makeOverridable ({ kernelPatches ? [], ... }:
     assert kernelPatches == [];
     runtime.overrideAttrs (old: {
-      passthru = old.passthru // { features = {}; inherit (pkgs) stdenv; };
+      passthru = metadata.passthru // old.passthru;
     })
   ) {};
   eval = modules: (import <nixpkgs/nixos/lib/eval-config.nix> {
