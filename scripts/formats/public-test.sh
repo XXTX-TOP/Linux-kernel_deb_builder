@@ -73,7 +73,7 @@ else
         count=0
         while read -r digest name; do
             [[ $name == "kernel-xxtxtop-$krel-"*".$machine.rpm" ]] || continue
-            [[ $name =~ ^[0-9a-zA-Z.+~-]+\.rpm$ ]]
+            [[ $name =~ ^[0-9a-zA-Z._+~-]+\.rpm$ ]]
             download_release "$name" "packages/$name"
             printf '%s  %s\n' "$digest" "packages/$name" | sha256sum --strict -c -
             count=$((count + 1))

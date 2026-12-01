@@ -44,7 +44,7 @@ sudo zypper refresh "xxtx-$arch"
 cache="/var/cache/zypp/packages/xxtx-$arch"
 sudo install -d "$cache"
 while read -r digest file; do
-    [[ $file == kernel-xxtxtop-*."$(uname -m)".rpm && $file =~ ^[a-zA-Z0-9.+~-]+\.rpm$ ]] || continue
+    [[ $file == kernel-xxtxtop-*."$(uname -m)".rpm && $file =~ ^[a-zA-Z0-9._+~-]+\.rpm$ ]] || continue
     curl -fsSLo "$file" "$base/$file"
     printf '%s  %s\n' "$digest" "$file" | sha256sum --strict -c -
     sudo install -m 0644 "$file" "$cache/$file"
