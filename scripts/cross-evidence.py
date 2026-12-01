@@ -69,11 +69,19 @@ def check_package(package, arch, kind):
     print(f'{package.name}: {len(checked)} {arch} ELF files; verified {expected}')
 
 
+PHASES = ("upstream signature and version", "effective Kconfig and hardware fragments",
+          "cross compilation and Debian packaging", "Debian control and target ELF identity",
+          "boot packaged image on QEMU virt using target PID 1")
+
+
 def report(out, result):
     rows = []
     for line in (out / 'steps.tsv').read_text().splitlines():
         name, state, seconds = line.split('\t')
         rows.append(dict(name=name, status=state, seconds=int(seconds), detail='cross-build.log'))
+    complete = [(row["name"], row["status"]) for row in rows] == [(name, "PASS") for name in PHASES]
+    if result == 0 and not complete:
+        raise ValueError("Cross-build success requires all five ordered, successful phase records")
     rows.append(dict(name='Vendor hardware', status='SKIP', detail='No physical system used in this job'))
     data = dict(schema_version=1, suite='cross-kernel', status='PASS' if result == 0 else 'FAIL',
                 run_id=int(os.environ['GITHUB_RUN_ID']), commit=os.environ['GITHUB_SHA'], arch=os.environ['TARGET_ARCH'],

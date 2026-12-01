@@ -11,10 +11,19 @@ from validated_artifacts import NoArtifact, RunIndex, pages
 tracks = json.loads(os.environ["TRACKS"])
 if not isinstance(tracks, list) or len(tracks) > 8:
     raise SystemExit("KERNEL_TRACKS must be a JSON array of at most 8 channels")
+def resolve_track(track):
+    if track == "mainline":
+        return "mainline", "", ["mainline"]
+    if isinstance(track, str) and re.fullmatch(r"[1-9][0-9]*\.[0-9]+", track):
+        return "longterm", track, ["longterm", "--lts-series", track]
+    raise SystemExit(f"Invalid maintenance track: {track!r}")
+
+
+selected = [resolve_track(track) for track in tracks]
 repository = os.environ["GITHUB_REPOSITORY"]
 head = os.environ["GITHUB_SHA"]
 query = urlencode({"head_sha": head, "branch": os.environ["GITHUB_REF_NAME"], "status": "success", "per_page": 100})
-producer_runs = [r for r in pages(f"repos/{repository}/actions/runs?{query}", "workflow_runs")
+producer_runs = [r for r in (pages(f"repos/{repository}/actions/runs?{query}", "workflow_runs") if selected else [])
                  if r["path"] in (".github/workflows/build.yml", ".github/workflows/maintenance.yml")
                  and r["event"] in ("push", "workflow_dispatch", "schedule") and r["head_sha"] == head
                  and r.get("head_repository") and r["head_repository"]["id"] == r["repository"]["id"]]
@@ -35,13 +44,7 @@ def already_built(version, arch):
 
 
 jobs = []
-for track in tracks:
-    if track == "mainline":
-        channel, series, args = "mainline", "", ["mainline"]
-    elif isinstance(track, str) and re.fullmatch(r"[1-9][0-9]*\.[0-9]+", track):
-        channel, series, args = "longterm", track, ["longterm", "--lts-series", track]
-    else:
-        raise SystemExit(f"Invalid maintenance track: {track!r}")
+for channel, series, args in selected:
     version = subprocess.check_output(["python3", "get-newest-version.py", *args], text=True).split()[0]
     for arch in ("amd64", "arm64"):
         if already_built(version, arch):
