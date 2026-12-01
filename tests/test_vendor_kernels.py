@@ -59,7 +59,6 @@ class VendorCommands(unittest.TestCase):
         import hashlib
         import json
         import tempfile
-        from types import SimpleNamespace
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -80,7 +79,7 @@ class VendorCommands(unittest.TestCase):
             files = {"linux_7.0.0.dsc": b"control", "linux_7.0.0.tar.xz": b"tar data"}
             sources = ("Package: linux\nVersion: 7.0.0-1\nChecksums-Sha256:\n" + "".join(
                 f" {hashlib.sha256(blob).hexdigest()} {len(blob)} {file}\n" for file, blob in files.items()))
-            with patch.object(vendor.subprocess, "run", return_value=SimpleNamespace(stdout=sources)):
+            with patch.object(vendor, "apt", return_value=sources):
                 self.cli(record, "source")
             (root / "linux_7.0.0.dsc").write_bytes(files["linux_7.0.0.dsc"])
             self.cli(record, "verify", "inspect", temp)
@@ -119,3 +118,33 @@ class VendorCommands(unittest.TestCase):
                 vendor.binary("deepin-25", "amd64")
             with self.assertRaisesRegex(ValueError, "No matching native"):
                 vendor.binary("openkylin-3", "amd64")
+
+    def test_broken_apt_index_never_overwrites_the_signed_source_record(self):
+        import json
+        import subprocess
+        import tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            record = Path(temp, "record.json")
+            data = {"source_package": "linux", "source_version": "7.0.0-1", "source_status": "indexed"}
+            record.write_text(json.dumps(data))
+            with patch.object(vendor.subprocess, "check_output", side_effect=subprocess.CalledProcessError(100, "apt-cache")):
+                with self.assertRaises(subprocess.CalledProcessError):
+                    self.cli(record, "source")
+            self.assertEqual(json.loads(record.read_text()), data)
+            with patch.object(vendor, "apt", return_value=""):
+                self.cli(record, "source")
+            self.assertEqual(json.loads(record.read_text())["source_status"], "exact source absent from signed Sources")
+
+    def test_deepin_rejects_ambiguous_meta_dependencies_and_malformed_sources(self):
+        from unittest.mock import patch
+        name = "linux-image-7.0.0-amd64-desktop"
+        other = name + "-rolling"
+        meta = f"Package: linux-image-deepin-amd64\nVersion: 1\nDepends: {name}, {other}\n"
+        with patch.object(vendor, "apt", side_effect=[name + "\n" + other, meta]):
+            with self.assertRaisesRegex(ValueError, "one native"):
+                vendor.binary("deepin-25", "amd64")
+        deb = f"Package: {name}\nVersion: 1\nArchitecture: amd64\nSHA256: " + "a"*64 + "\nSource: invalid()"
+        with patch.object(vendor, "apt", side_effect=[name, meta.replace(", " + other, ""), deb]):
+            with self.assertRaisesRegex(ValueError, "source identity"):
+                vendor.binary("deepin-25", "amd64")

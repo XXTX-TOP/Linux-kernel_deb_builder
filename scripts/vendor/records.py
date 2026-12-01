@@ -157,8 +157,8 @@ def main():
             print(source_url(data, cmd.args[0]))
             return
         if cmd.op == "source":
-            query = subprocess.run(["apt-cache", "showsrc", "--only-source", data["source_package"]], capture_output=True, text=True)
-            entries = source_files(query.stdout, data["source_package"], data["source_version"])
+            records = apt("showsrc", "--only-source", data["source_package"])
+            entries = source_files(records, data["source_package"], data["source_version"])
             data.update(source_files=entries, source_status="indexed" if entries else "exact source absent from signed Sources")
         else:
             mode, directory = cmd.args
