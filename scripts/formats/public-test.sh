@@ -45,23 +45,23 @@ if [[ $platform == pacman ]]; then
         pacman -Rns --noconfirm "$name" "$name-headers"
         test ! -e "/usr/lib/modules/$KREL/vmlinuz"'
 else
-    image=$(jq -er --arg distro "$platform" --arg arch "$arch" '.[$distro][$arch]|strings' "$GITHUB_WORKSPACE/scripts/formats/rpm-targets.json")
+    formats="$GITHUB_WORKSPACE/scripts/formats"
+    image=$(jq -ser --arg distro "$platform" --arg arch "$arch" 'add | .[$distro][$arch]|strings' \
+        "$formats/rpm-targets.json" "$formats/public-rpm-targets.json")
     curl --retry 4 -fsSLo xxtx.repo "$site/xxtx-$arch.repo"
     grep -Fxq 'repo_gpgcheck=1' xxtx.repo
     grep -Fxq 'gpgcheck=1' xxtx.repo
     grep -Fxq "baseurl=$site/rpm/$arch/" xxtx.repo
     # Establish the project key from the checked-out repository for this independent client.
     sed -i 's@^gpgkey=.*@gpgkey=file:///project-key.asc@' xxtx.repo
-    docker run --rm -v "$GITHUB_WORKSPACE/keys/release.asc:/project-key.asc:ro" -v "$PWD/xxtx.repo:/etc/yum.repos.d/xxtx.repo:ro" \
-        -v "$GITHUB_WORKSPACE/scripts/formats/dnf-install.sh:/dnf-install.sh:ro" -e "DISTRO=$platform" \
-        -v "$GITHUB_WORKSPACE/scripts/formats/rpm-verify.sh:/verify.sh:ro" -e "ARCH=$arch" -e "KREL=$krel" "$image" bash -ec '
-        rpm --import /project-key.asc
-        dnf -y --disablerepo="*" --enablerepo="xxtx-$ARCH" makecache
-        bash /dnf-install.sh "$DISTRO" "xxtx-$ARCH" install "kernel-xxtxtop-$KREL" "kernel-xxtxtop-$KREL-devel"
-        bash /verify.sh "$KREL"
-        test -s "/boot/initramfs-$KREL.img"
-        # dracut can bring systemd-udev into a minimal container on first install.
-        # Leave its distro-protected dependencies in place when retiring the kernel.
-        dnf -y --disablerepo="*" --setopt=clean_requirements_on_remove=False remove "kernel-xxtxtop-$KREL" "kernel-xxtxtop-$KREL-devel"
-        test ! -e "/boot/vmlinuz-$KREL"'
+    repodir=/etc/yum.repos.d
+    if [[ $platform == openSUSE-* ]]; then
+        repodir=/etc/zypp/repos.d
+        printf 'pkg_gpgcheck=1\n' >> xxtx.repo
+    fi
+    docker pull --platform "linux/$arch" "$image"
+    [[ $(docker image inspect "$image" --format '{{.Architecture}}') == "$arch" ]]
+    docker run --rm -v "$GITHUB_WORKSPACE/keys/release.asc:/project-key.asc:ro" -v "$PWD/xxtx.repo:$repodir/xxtx.repo:ro" \
+        -v "$formats:/checks:ro" -e "DISTRO=$platform" -e "ARCH=$arch" -e "KREL=$krel" \
+        "$image" bash /checks/public-rpm-client.sh
 fi

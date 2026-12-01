@@ -1,0 +1,22 @@
+{
+  "AlmaLinux-10": {
+    "amd64": "quay.io/almalinuxorg/almalinux@sha256:f1846ccee6d9fc8d4a544ac29e5c4a3d8d0c00a8d5c1b6ea23ebe2e6898aa578",
+    "arm64": "quay.io/almalinuxorg/almalinux@sha256:b010919b54b90d0de6809a2455c545e4d5bb39a89707d225229a1b382d3ae3d1"
+  },
+  "Fedora-44": {
+    "amd64": "quay.io/fedora/fedora@sha256:af29a17808b9054b871db988171f0c6c6186306d5817bc2e60c3d257564634e4",
+    "arm64": "quay.io/fedora/fedora@sha256:9d4aca7003ce5aa7a4db4986e172c1dd4eb3fe8884db2f90571efa7caf56cba8"
+  },
+  "Red-Hat-UBI-10": {
+    "amd64": "registry.access.redhat.com/ubi10/ubi@sha256:3105d9ef9be88f1777f84cafd48d454f5ae36357225ce95b894a8360e6644908",
+    "arm64": "registry.access.redhat.com/ubi10/ubi@sha256:9a2dbacd98a9d85ec9f5f9a5277e0b9008ab43cea2779dd27e73a6e9846a9d83"
+  },
+  "Rocky-10": {
+    "amd64": "quay.io/rockylinux/rockylinux@sha256:aec7b43ad559a9374e65e18a201a3e837a77073e4cdc514b086b3cc717488e80",
+    "arm64": "quay.io/rockylinux/rockylinux@sha256:887e8d47e5c45a70fbde37c41fd9f998efbe09f91b48cc7cb017d9964a2ddbcd"
+  },
+  "openSUSE-Leap-16.0": {
+    "amd64": "registry.opensuse.org/opensuse/leap@sha256:ab407380a1b20d2694060cf64c256edc6b41f7b688c007c57b2f005d8b7752aa",
+    "arm64": "registry.opensuse.org/opensuse/leap@sha256:55d40e3571f59bc59f2fce22f68b6e5540058b09b998c33ce06229188f781ffa"
+  }
+}

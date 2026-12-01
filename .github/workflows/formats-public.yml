@@ -16,6 +16,16 @@ jobs:
           - {arch: amd64, distro: Anolis-23}
           - {arch: arm64, distro: Anolis-23}
           - {arch: amd64, distro: OpenCloudOS-9}
+          - {arch: amd64, distro: Fedora-44}
+          - {arch: arm64, distro: Fedora-44}
+          - {arch: amd64, distro: Rocky-10}
+          - {arch: arm64, distro: Rocky-10}
+          - {arch: amd64, distro: AlmaLinux-10}
+          - {arch: arm64, distro: AlmaLinux-10}
+          - {arch: amd64, distro: Red-Hat-UBI-10}
+          - {arch: arm64, distro: Red-Hat-UBI-10}
+          - {arch: amd64, distro: openSUSE-Leap-16.0}
+          - {arch: arm64, distro: openSUSE-Leap-16.0}
           - {arch: amd64, distro: pacman}
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 30
