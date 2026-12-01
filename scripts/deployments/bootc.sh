@@ -2,7 +2,7 @@
 set -euo pipefail
 stage=$1 out=$2
 here=$(cd "$(dirname "$0")" && pwd)
-base=quay.io/fedora/fedora-bootc:44@sha256:ecc0d862003819850a13f71780454002a4ed1267056dc092ae310bf7aa79433c
+base=$(<"$here/../ecosystems/fedora-bootc-image")
 rel=$(jq -er .kernelrelease "$stage/input.json")
 mkdir "$stage/observer" "$stage/source"
 install -m755 "$here/bootc-guest.sh" "$stage/observer/guest.sh"

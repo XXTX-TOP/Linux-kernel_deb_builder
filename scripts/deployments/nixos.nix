@@ -17,7 +17,11 @@ let
   binary = lib.makeOverridable ({ kernelPatches ? [], ... }:
     assert kernelPatches == [];
     runtime.overrideAttrs (old: {
-      passthru = metadata.passthru // old.passthru;
+      passthru = metadata.passthru // old.passthru // {
+        features = lib.optionalAttrs
+          (builtins.elem "CONFIG_EFI_STUB=y" (lib.splitString "\n" (builtins.readFile ./kernel.config)))
+          { efiBootStub = true; };
+      };
     })
   ) {};
   eval = modules: (import <nixpkgs/nixos/lib/eval-config.nix> {
