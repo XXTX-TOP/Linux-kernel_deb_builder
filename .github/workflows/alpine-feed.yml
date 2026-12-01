@@ -1,5 +1,10 @@
 name: Publish and install the signed Alpine kernel feed
 on:
+  # The default branch supplies the signing code. fetch.sh authenticates both official producer jobs.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: ["Install kernels with Alpine, Nix, Gentoo and bootc"]
+    types: [completed]
+    branches: [triple]
   workflow_dispatch:
     inputs:
       run_id: {type: string, required: true, description: Successful both-architecture Alpine ecosystem run from a signed kernel release}
@@ -9,7 +14,11 @@ env:
   ALPINE_IMAGE: alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
 jobs:
   sign:
-    if: github.ref_name == github.event.repository.default_branch
+    if: >-
+      github.ref_name == github.event.repository.default_branch &&
+      (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id &&
+      startsWith(github.event.workflow_run.display_title, 'Prepare official Alpine feed · kernel-v')))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions: {actions: read, contents: read}
@@ -19,7 +28,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: {fetch-depth: 0, persist-credentials: false}
       - id: fetch
-        env: {INPUT_RUN: '${{ inputs.run_id }}', GH_TOKEN: '${{ github.token }}'}
+        env: {INPUT_RUN: '${{ inputs.run_id || github.event.workflow_run.id }}', GH_TOKEN: '${{ github.token }}'}
         run: bash scripts/alpine/fetch.sh "$INPUT_RUN"
       - name: Install signing tools
         run: |
@@ -29,7 +38,7 @@ jobs:
           DOCKER
       - name: Sign authenticated APKs with the protected project APK key
         shell: bash
-        env: {ALPINE_RELEASE_RSA: '${{ secrets.ALPINE_RELEASE_RSA }}', TAG: '${{ steps.fetch.outputs.tag }}', INPUT_RUN: '${{ inputs.run_id }}'}
+        env: {ALPINE_RELEASE_RSA: '${{ secrets.ALPINE_RELEASE_RSA }}', TAG: '${{ steps.fetch.outputs.tag }}', INPUT_RUN: '${{ inputs.run_id || github.event.workflow_run.id }}'}
         run: |
           umask 077
           dir=$(mktemp -d)
@@ -80,7 +89,7 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: {name: signed-alpine-feed, path: feed}
-      - env: {GH_TOKEN: '${{ github.token }}', TAG: '${{ needs.sign.outputs.tag }}', INPUT_RUN: '${{ inputs.run_id }}'}
+      - env: {GH_TOKEN: '${{ github.token }}', TAG: '${{ needs.sign.outputs.tag }}', INPUT_RUN: '${{ inputs.run_id || github.event.workflow_run.id }}'}
         run: |
           gpg --batch --dearmor -o "$RUNNER_TEMP/project.gpg" keys/release.asc
           (cd feed && gpgv --keyring "$RUNNER_TEMP/project.gpg" SHA256SUMS.sig SHA256SUMS && sha256sum --strict -c SHA256SUMS)

@@ -1,7 +1,9 @@
 name: Install kernels with Alpine, Nix, Gentoo and bootc
+run-name: ${{ inputs.publish_alpine && format('Prepare official Alpine feed · {0}', inputs.source) || format('Install {0} · {1} · {2}', inputs.ecosystem, inputs.arch, inputs.source) }}
 on:
   workflow_dispatch:
     inputs:
+      publish_alpine: {description: Promote dual-architecture generic Alpine output from a signed release, type: boolean, default: false}
       source: {description: 'Trusted kernel build run:ID or signed release tag', required: true, type: string}
       arch: {type: choice, options: [amd64, arm64, all]}
       ecosystem: {type: choice, options: [all, alpine, nix, nixos, gentoo, bootc]}
