@@ -1,0 +1,125 @@
+name: Publish and install the signed Alpine kernel feed
+on:
+  workflow_dispatch:
+    inputs:
+      run_id: {type: string, required: true, description: Successful both-architecture Alpine ecosystem run from a signed kernel release}
+permissions: {}
+concurrency: {group: publish-alpine-feed, queue: max}
+env:
+  ALPINE_IMAGE: alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+jobs:
+  sign:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions: {actions: read, contents: read}
+    environment: kernel-release
+    outputs: {tag: '${{ steps.fetch.outputs.tag }}'}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {fetch-depth: 0, persist-credentials: false}
+      - id: fetch
+        env: {INPUT_RUN: '${{ inputs.run_id }}', GH_TOKEN: '${{ github.token }}'}
+        run: bash scripts/alpine/fetch.sh "$INPUT_RUN"
+      - name: Install signing tools
+        run: |
+          docker build -t alpine-feed-tools - <<DOCKER
+          FROM $ALPINE_IMAGE
+          RUN apk add --no-cache abuild jq python3 openssl
+          DOCKER
+      - name: Sign authenticated APKs with the protected project APK key
+        shell: bash
+        env: {ALPINE_RELEASE_RSA: '${{ secrets.ALPINE_RELEASE_RSA }}', TAG: '${{ steps.fetch.outputs.tag }}', INPUT_RUN: '${{ inputs.run_id }}'}
+        run: |
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -f "$dir/xxtx-alpine.rsa"; rmdir "$dir"' EXIT
+          printf '%s\n' "$ALPINE_RELEASE_RSA" > "$dir/xxtx-alpine.rsa"
+          unset ALPINE_RELEASE_RSA
+          mkdir feed stage
+          for arch in amd64 arm64; do
+            machine=x86_64; if [[ $arch == arm64 ]]; then machine=aarch64; fi
+            docker run --rm --network=none -v "$dir:/keys:ro" -v "$PWD/keys:/project-key:ro" -v "$PWD/scripts/alpine:/scripts:ro" \
+              -v "$PWD/input:/in:ro" -v "$PWD/feed:/out" -v "$PWD/stage:/stage" alpine-feed-tools sh /scripts/sign.sh "$arch" "$machine" "$TAG" \
+              "https://github.com/$GITHUB_REPOSITORY/releases/download"
+          done
+          sudo chown -R "$(id -u):$(id -g)" feed
+          cp keys/xxtx-alpine.rsa.pub feed/
+          jq -n --arg tag "$TAG" --arg repo "$GITHUB_REPOSITORY" --arg run "$INPUT_RUN" \
+            --slurpfile a input/amd64/input.json --slurpfile b input/arm64/input.json \
+            --slurpfile ao input/amd64-origin.json --slurpfile bo input/arm64-origin.json \
+            '{tag:$tag,repository:$repo,source_run:$run,kernel_tag:$a[0].benchmark_input.ref,
+              architectures:{amd64:($ao[0]+{kernelrelease:$a[0].kernelrelease}),arm64:($bo[0]+{kernelrelease:$b[0].kernelrelease})}}' > feed/feed.json
+      - name: Sign feed catalog and Debian source lineage
+        env: {RELEASE_SIGNING_SUBKEY: '${{ secrets.RELEASE_SIGNING_SUBKEY }}', RELEASE_SIGNING_PASSPHRASE: '${{ secrets.RELEASE_SIGNING_PASSPHRASE }}'}
+        run: bash openwrt/sign.sh feed
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: {name: signed-alpine-feed, path: feed/, if-no-files-found: error, compression-level: 0, retention-days: 7}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: {name: staged-indexes, path: stage/, if-no-files-found: error, retention-days: 7}
+  staged:
+    needs: sign
+    strategy: {fail-fast: false, matrix: {arch: [amd64, arm64]}}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: {name: signed-alpine-feed, path: feed}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: {name: staged-indexes, path: stage}
+      - env: {TAG: '${{ needs.sign.outputs.tag }}', ARCH: '${{ matrix.arch }}'}
+        run: bash scripts/alpine/test-feed.sh staged
+  publish:
+    needs: [sign, staged]
+    runs-on: ubuntu-24.04
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: {name: signed-alpine-feed, path: feed}
+      - env: {GH_TOKEN: '${{ github.token }}', TAG: '${{ needs.sign.outputs.tag }}', INPUT_RUN: '${{ inputs.run_id }}'}
+        run: |
+          gpg --batch --dearmor -o "$RUNNER_TEMP/project.gpg" keys/release.asc
+          (cd feed && gpgv --keyring "$RUNNER_TEMP/project.gpg" SHA256SUMS.sig SHA256SUMS && sha256sum --strict -c SHA256SUMS)
+          jq -e --arg tag "$TAG" --arg run "$INPUT_RUN" '.tag==$tag and .source_run==$run' feed/feed.json
+          if prior=$(gh release view "$TAG" --json isDraft --jq .isDraft); then
+            if [[ $prior == false ]]; then exit 0; fi
+          else
+            bash scripts/release-product-tag.sh "$TAG"
+            gh release create "$TAG" --draft --latest=false --verify-tag --title "$TAG · signed Alpine kernel repository" \
+              --notes "Native package build and installation evidence: https://github.com/$GITHUB_REPOSITORY/actions/runs/$INPUT_RUN"
+          fi
+          gh release upload "$TAG" feed/* --clobber
+          gh release edit "$TAG" --draft=false --latest=false
+  fixed:
+    needs: [sign, publish]
+    strategy: {fail-fast: false, matrix: {arch: [amd64, arm64]}}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - env: {GH_TOKEN: '${{ github.token }}', TAG: '${{ needs.sign.outputs.tag }}', ARCH: '${{ matrix.arch }}'}
+        run: bash scripts/alpine/test-feed.sh fixed
+  promote:
+    needs: [sign, fixed]
+    runs-on: ubuntu-24.04
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - env: {GH_TOKEN: '${{ github.token }}', TAG: '${{ needs.sign.outputs.tag }}'}
+        run: bash scripts/alpine/promote.sh "$TAG"
+  rolling:
+    needs: [sign, promote]
+    strategy: {fail-fast: false, matrix: {arch: [amd64, arm64]}}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - env: {GH_TOKEN: '${{ github.token }}', TAG: '${{ needs.sign.outputs.tag }}', ARCH: '${{ matrix.arch }}'}
+        run: bash scripts/alpine/test-feed.sh rolling
