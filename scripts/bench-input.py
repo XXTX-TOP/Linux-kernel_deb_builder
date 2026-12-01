@@ -22,6 +22,19 @@ def native_success(jobs, version, arch, sha):
                for page in jobs for j in page["jobs"])
 
 
+def verify_installations(compatibility, arch, release, deb_version):
+    current = None
+    passed = set()
+    for line in compatibility.splitlines():
+        if line.startswith("Testing "):
+            m = re.fullmatch(r"Testing (debian:trixie-slim|ubuntu:24\.04) \(sha256:[a-f0-9]{64}\) on " + arch, line)
+            current = m[1] if m else None
+        if current and line == f"Install, initramfs, external module and purge passed: linux-image-{release} {deb_version} ({arch})":
+            passed.add(current)
+    if passed != {"debian:trixie-slim", "ubuntu:24.04"}:
+        raise ValueError("Missing matching Debian and Ubuntu installation results")
+
+
 def verify(info, version, arch, profile, boot_log, compatibility):
     if (info["version"], info["arch"], info["profile"]) != (version, arch, profile):
         raise ValueError("Build metadata does not match the selected version, architecture and profile")
@@ -41,16 +54,7 @@ def verify(info, version, arch, profile, boot_log, compatibility):
     expected_machine = {"amd64": "x86_64", "arm64": "aarch64"}[arch]
     if f"XXTX_BOOT_OK {release} {expected_machine}" not in boot_log.splitlines():
         raise ValueError("Missing exact guest boot evidence")
-    current = None
-    passed = set()
-    for line in compatibility.splitlines():
-        if line.startswith("Testing "):
-            m = re.fullmatch(r"Testing (debian:trixie-slim|ubuntu:24\.04) \(sha256:[a-f0-9]{64}\) on " + arch, line)
-            current = m[1] if m else None
-        if current and line == f"Install, initramfs, external module and purge passed: linux-image-{release} {info['deb_version']} ({arch})":
-            passed.add(current)
-    if passed != {"debian:trixie-slim", "ubuntu:24.04"}:
-        raise ValueError("Missing matching Debian and Ubuntu installation results")
+    verify_installations(compatibility, arch, release, info["deb_version"])
 
 
 def check_pair(first, second, revisions=False):
@@ -66,6 +70,27 @@ def check_pair(first, second, revisions=False):
             raise ValueError(f"Both inputs must have the same {field}")
     if any("-xxtxtop-custom" in record["kernelrelease"] for record in (first, second)):
         raise ValueError("A custom configuration has no comparable repository config identity")
+
+
+def report_pair(a):
+    first, second = [json.loads(path.read_text()) for path in (a.baseline, a.candidate)]
+    check_pair(first, second, a.release_revisions)
+    arch = first["arch"]
+    configs = ["config_setup.sh", "scripts/configure-kernel.sh", "configs/common"]
+    if first["profile"] == "minimal":
+        configs += ["configs/minimal/common.config", f"configs/minimal/{arch}.config"]
+    else:
+        configs += ["config" if arch == "amd64" else "config-x/arm64/desktop.config"]
+    if first["profile"] == "balanced":
+        configs += ["configs/balanced/common.config"]
+    subprocess.run(["git", "-C", str(Path(__file__).resolve().parents[1]), "diff", "--quiet", first["commit"], second["commit"], "--", *configs], check=True)
+    print("| Input | Kernel | Architecture / Profile | Build commit | Validated commit |")
+    print("| --- | --- | --- | --- | --- |")
+    for record in (first, second):
+        source = record["benchmark_input"]
+        print(f"| [{source['ref']}]({source['url']}) | {record['version']} | {arch} / {record['profile']} | "
+              f"`{record['commit']}` | `{record['tested_commit']}` |")
+    print(f"\nCompiler: `{first['compiler']}`. Input digests and resolved config hashes accompany the results.")
 
 
 def main():
@@ -100,24 +125,7 @@ def main():
                                    "config_sha256": hashlib.sha256(Path("kernel.config").read_bytes()).hexdigest()}
         Path("input.json").write_text(json.dumps(info, indent=2) + "\n")
     elif a.operation == "pair":
-        first, second = [json.loads(path.read_text()) for path in (a.baseline, a.candidate)]
-        check_pair(first, second, a.release_revisions)
-        arch = first["arch"]
-        configs = ["config_setup.sh", "scripts/configure-kernel.sh", "configs/common"]
-        if first["profile"] == "minimal":
-            configs += ["configs/minimal/common.config", f"configs/minimal/{arch}.config"]
-        else:
-            configs += ["config" if arch == "amd64" else "config-x/arm64/desktop.config"]
-        if first["profile"] == "balanced":
-            configs += ["configs/balanced/common.config"]
-        subprocess.run(["git", "-C", str(Path(__file__).resolve().parents[1]), "diff", "--quiet", first["commit"], second["commit"], "--", *configs], check=True)
-        print("| Input | Kernel | Architecture / Profile | Build commit | Validated commit |")
-        print("| --- | --- | --- | --- | --- |")
-        for record in (first, second):
-            source = record["benchmark_input"]
-            print(f"| [{source['ref']}]({source['url']}) | {record['version']} | {arch} / {record['profile']} | "
-                  f"`{record['commit']}` | `{record['tested_commit']}` |")
-        print(f"\nCompiler: `{first['compiler']}`. Input digests and resolved config hashes accompany the results.")
+        report_pair(a)
 
 
 if __name__ == "__main__":

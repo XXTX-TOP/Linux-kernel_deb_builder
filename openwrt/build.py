@@ -199,6 +199,35 @@ def source_build(opts, work, packages, overlay_path, cache):
     return tree
 
 
+def firmware_outputs(opts, info, tool):
+    result = tool / 'bin/targets' / opts.target
+    found = sorted((tool / 'bin').rglob('xxtx-platform*.apk' if opts.version.startswith('25.') else 'xxtx-platform*.ipk')) if opts.mode == 'sdk' else sorted(result.glob('openwrt-*'))
+    if opts.mode == 'sdk':
+        ext = 'apk' if opts.version.startswith('25.') else 'ipk'
+        ui = list((tool / 'bin').rglob('luci-app-xxtx-upgrade*.' + ext))
+        if len(ui) != 1 or len(found) != 1:
+            raise ValueError('Expected exactly one CLI and one LuCI package')
+        found += ui
+    firmware = [p for p in found if p.is_file() and (opts.mode == 'sdk' or p.name.startswith(info['profiles'][opts.device]['image_prefix'] + '-'))]
+    if not firmware or (opts.mode != 'sdk' and not any(p.name.endswith(('.img.gz', '.itb', '.bin', '.ubi', '.trx')) for p in firmware)):
+        names = sorted(path.name for path in result.iterdir()) if result.is_dir() else []
+        raise ValueError(f"No matching device firmware or SDK package in {result}. Produced files: {names}")
+    return result, firmware
+
+
+def verify_full_profile(opts, result, info):
+    built = json.loads((result / 'profiles.json').read_text())
+    if (built['target'], built['version_number'], built['profiles'][opts.device]['image_prefix']) != (
+        opts.target, opts.version, info['profiles'][opts.device]['image_prefix']
+    ) or built['linux_kernel']['version'] != info['linux_kernel']['version']:
+        raise ValueError('Compiled release, device or kernel differs from the signed source request')
+    digests = {item['name']: item['sha256'] for item in built['profiles'][opts.device]['images']}
+    if not digests or any(not (result / name).is_file() or expected_digest != digest(result / name)
+                          for name, expected_digest in digests.items()):
+        raise ValueError('Compiled images differ from the source build profile manifest')
+    return built
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mode', choices=['catalog', 'imagebuilder', 'sdk', 'full'])
@@ -239,29 +268,9 @@ def main():
         shutil.copytree(ROOT / 'packages/luci-app-xxtx-upgrade', tool / 'package/luci-app-xxtx-upgrade')
         run('make', 'defconfig', cwd=tool, stdin=subprocess.DEVNULL)
         run('make', '-j4', 'package/xxtx-platform/compile', 'package/luci-app-xxtx-upgrade/compile', 'V=s', cwd=tool)
-    result = tool / 'bin/targets' / opts.target
-    found = sorted((tool / 'bin').rglob('xxtx-platform*.apk' if opts.version.startswith('25.') else 'xxtx-platform*.ipk')) if opts.mode == 'sdk' else sorted(result.glob('openwrt-*'))
-    if opts.mode == 'sdk':
-        ext = 'apk' if opts.version.startswith('25.') else 'ipk'
-        ui = list((tool / 'bin').rglob('luci-app-xxtx-upgrade*.' + ext))
-        if len(ui) != 1 or len(found) != 1:
-            raise ValueError('Expected exactly one CLI and one LuCI package')
-        found += ui
-    firmware = [p for p in found if p.is_file() and (opts.mode == 'sdk' or p.name.startswith(info['profiles'][opts.device]['image_prefix'] + '-'))]
-    if not firmware or (opts.mode != 'sdk' and not any(p.name.endswith(('.img.gz', '.itb', '.bin', '.ubi', '.trx')) for p in firmware)):
-        names = sorted(path.name for path in result.iterdir()) if result.is_dir() else []
-        raise ValueError(f"No matching device firmware or SDK package in {result}. Produced files: {names}")
+    result, firmware = firmware_outputs(opts, info, tool)
     if opts.mode == 'full':
-        built = json.loads((result / 'profiles.json').read_text())
-        if (built['target'], built['version_number'], built['profiles'][opts.device]['image_prefix']) != (
-            opts.target, opts.version, info['profiles'][opts.device]['image_prefix']
-        ) or built['linux_kernel']['version'] != info['linux_kernel']['version']:
-            raise ValueError('Compiled release, device or kernel differs from the signed source request')
-        info = built
-        digests = {item['name']: item['sha256'] for item in built['profiles'][opts.device]['images']}
-        if not digests or any(not (result / name).is_file() or expected_digest != digest(result / name)
-                              for name, expected_digest in digests.items()):
-            raise ValueError('Compiled images differ from the source build profile manifest')
+        info = verify_full_profile(opts, result, info)
     records = []
     for path in firmware:
         shutil.copyfile(path, out / path.name)

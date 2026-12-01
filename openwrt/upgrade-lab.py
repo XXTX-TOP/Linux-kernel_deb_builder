@@ -64,9 +64,28 @@ def guest_kernel_package(sock, expected):
     return observed[0]
 
 
-def verify(firmware, report):
-    manifest=json.loads((firmware/'upgrade.json').read_text())
-    arch,version=manifest['target'],manifest['version']
+def upgrade_guest(sock, vm, log, report, first, manifest):
+    version, arch = manifest['version'], manifest['target']
+    stamp=secrets.token_hex(16)
+    setup=(f"mkdir -p /mnt/trial && mount -t ext4 -o ro,noload /dev/vdb /mnt/trial && "
+           f"cp /mnt/trial/upgrade.img.gz /tmp/trial.img.gz && umount /mnt/trial && "
+           f"echo {stamp} > /etc/xxtx-upgrade-trial && echo /etc/xxtx-upgrade-trial >> /etc/sysupgrade.conf && "
+           f"sysupgrade -T /tmp/trial.img.gz && sysupgrade -b /tmp/trial-backup.tgz && "
+           f"tar -tzf /tmp/trial-backup.tgz | grep -F 'etc/xxtx-upgrade-trial'")
+    status, evidence=serial(sock,setup,120)
+    (report/'upgrade-preflight.log').write_text(evidence)
+    if status: raise RuntimeError('Guest sysupgrade test or backup failed')
+    offset = log.stat().st_size
+    status,_=serial(sock,"(sleep 3; sysupgrade /tmp/trial.img.gz) </dev/null >/dev/console 2>&1 &",12)
+    if status: raise RuntimeError('Guest refused to start sysupgrade')
+    second=ready(sock,vm,log,offset,first)
+    status, evidence=serial(sock,". /etc/openwrt_release; printf '%s %s %s %s' \"$DISTRIB_RELEASE\" \"$DISTRIB_TARGET\" \"$(uname -r)\" \"$(cat /etc/xxtx-upgrade-trial)\"")
+    if status or not retained_identity(evidence, version, arch, manifest['kernel']['version'], stamp):
+        raise RuntimeError(f'Upgraded guest identity or retained configuration mismatch: {evidence}')
+    return second
+
+
+def candidate_image(firmware, manifest, arch):
     params={'x86/64':('combined','qemu-system-x86_64',['-machine','q35','-cpu','max']),
         'armsr/armv8':('combined-efi','qemu-system-aarch64',['-machine','virt','-cpu','cortex-a57','-bios',
                                                        '/usr/share/qemu-efi-aarch64/QEMU_EFI.fd'])}
@@ -77,6 +96,13 @@ def verify(firmware, report):
     name=candidates[0]['name']
     if digest(firmware/name)!=candidates[0]['sha256']:
         raise ValueError('Candidate digest differs from verified manifest')
+    return name, candidates[0]['sha256'], qemu, flags
+
+
+def verify(firmware, report):
+    manifest=json.loads((firmware/'upgrade.json').read_text())
+    arch,version=manifest['target'],manifest['version']
+    name, candidate, qemu, flags = candidate_image(firmware, manifest, arch)
     with tempfile.TemporaryDirectory() as tmp:
         path=Path(tmp); sources=path/'upstream'; sources.mkdir(); media=path/'media'; media.mkdir()
         base,files,info=metadata(version,arch,sources)
@@ -107,22 +133,7 @@ def verify(firmware, report):
                 if 'diagnostics' in manifest['features']:
                     original_status, _ = serial(sock, 'command -v iperf3')
                     witness = dict(binary='iperf3', present_in_stock=original_status == 0)
-                stamp=secrets.token_hex(16)
-                setup=(f"mkdir -p /mnt/trial && mount -t ext4 -o ro,noload /dev/vdb /mnt/trial && "
-                       f"cp /mnt/trial/upgrade.img.gz /tmp/trial.img.gz && umount /mnt/trial && "
-                       f"echo {stamp} > /etc/xxtx-upgrade-trial && echo /etc/xxtx-upgrade-trial >> /etc/sysupgrade.conf && "
-                       f"sysupgrade -T /tmp/trial.img.gz && sysupgrade -b /tmp/trial-backup.tgz && "
-                       f"tar -tzf /tmp/trial-backup.tgz | grep -F 'etc/xxtx-upgrade-trial'")
-                status, evidence=serial(sock,setup,120)
-                (report/'upgrade-preflight.log').write_text(evidence)
-                if status: raise RuntimeError('Guest sysupgrade test or backup failed')
-                offset = log.stat().st_size
-                status,_=serial(sock,"(sleep 3; sysupgrade /tmp/trial.img.gz) </dev/null >/dev/console 2>&1 &",12)
-                if status: raise RuntimeError('Guest refused to start sysupgrade')
-                second=ready(sock,vm,log,offset,first)
-                status, evidence=serial(sock,". /etc/openwrt_release; printf '%s %s %s %s' \"$DISTRIB_RELEASE\" \"$DISTRIB_TARGET\" \"$(uname -r)\" \"$(cat /etc/xxtx-upgrade-trial)\"")
-                if status or not retained_identity(evidence, version, arch, manifest['kernel']['version'], stamp):
-                    raise RuntimeError(f'Upgraded guest identity or retained configuration mismatch: {evidence}')
+                second = upgrade_guest(sock, vm, log, report, first, manifest)
                 if manifest['mode'] == 'full':
                     kernel_packages['candidate'] = guest_kernel_package(sock, manifest['kernel'])
                     if kernel_packages['candidate'] != manifest['kernel_package']['version']:
@@ -133,7 +144,7 @@ def verify(firmware, report):
                         raise RuntimeError('The upgraded diagnostic firmware is missing iperf3')
                     witness['present_after_upgrade'] = True
                 return dict(name='sysupgrade with retained configuration',status='PASS',seconds=round(time.monotonic()-started,2),
-                    detail=dict(target=arch,original='official same-release image',candidate=candidates[0]['sha256'],
+                    detail=dict(target=arch,original='official same-release image',candidate=candidate,
                                 before=first,after=second,version=version,retained=True,feature_witness=witness,kernel_packages=kernel_packages))
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
                 collect_failure(report, qmp, path/'guest.raw', arch, path)

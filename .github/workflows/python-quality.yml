@@ -18,7 +18,7 @@ jobs:
       - name: Install measurement tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends python3-venv python3-apt python3-yaml
+          sudo apt-get install -y --no-install-recommends python3-venv python3-apt python3-yaml ccache
           /usr/bin/python3 -m venv --system-site-packages "$RUNNER_TEMP/quality"
           "$RUNNER_TEMP/quality/bin/pip" install --require-hashes --only-binary=:all: \
             -r .github/quality/requirements.txt -r .github/quality/coverage-requirements.txt

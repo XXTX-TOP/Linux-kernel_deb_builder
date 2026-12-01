@@ -33,7 +33,7 @@ def versions(kernel):
     return {f"{version}~{abi}-r{release}", f"{version}-{release}-{abi}"}
 
 
-def package_evidence(format_name, text, kernel, architecture):
+def installed_packages(format_name, text):
     apk = format_name == "apk"
     names = ("P", "V", "A", "D") if apk else ("Package", "Version", "Architecture", "Depends")
     packages = {}
@@ -55,6 +55,11 @@ def package_evidence(format_name, text, kernel, architecture):
         ):
             raise ValueError("Invalid or duplicate native installed package")
         packages[pkg] = (version, values.get(names[2]), values.get(names[3], ""))
+    return packages
+
+
+def package_evidence(format_name, text, kernel, architecture):
+    packages = installed_packages(format_name, text)
     if "kernel" not in packages:
         raise ValueError("Rootfs is missing the native kernel package")
     actual, arch, _ = packages["kernel"]

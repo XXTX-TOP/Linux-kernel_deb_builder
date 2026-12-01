@@ -62,6 +62,24 @@ def observe_kernel_lines(text, bls=False):
     return "\n".join(new)+"\n", changed
 
 
+def instrument_loaders(g, args, device):
+    entries = []
+    for boot in ("/boot", ""):
+        cfg = boot + "/grub/grub.cfg"
+        confs = [cfg] if g.is_file(cfg) else []
+        confs += g.glob_expand(boot+"/loader/entries/*.conf")
+        for conf in confs:
+            original = g.read_file(conf).decode(errors="strict")
+            (args.output / f"{args.stage}-{device.split('/')[-1]}-{Path(conf).name}").write_text(original)
+            updated, change = observe_kernel_lines(original, bls=conf.endswith(".conf"))
+            if change:
+                g.write(conf, updated.encode())
+            if f"systemd.wants={UNIT}" not in updated:
+                continue
+            entries.append([device, conf])
+    return entries
+
+
 def instrument(args):
     import guestfs
     g = guestfs.GuestFS(python_return_dict=True)
@@ -83,19 +101,7 @@ def instrument(args):
                 for etc in etc_dirs:
                     if g.is_dir(etc) and install_observer(g, etc, args):
                         observers.append([device, etc])
-                for boot in ("/boot", ""):
-                    cfg = boot + "/grub/grub.cfg"
-                    confs = [cfg] if g.is_file(cfg) else []
-                    confs += g.glob_expand(boot+"/loader/entries/*.conf")
-                    for conf in confs:
-                        original = g.read_file(conf).decode(errors="strict")
-                        (args.output / f"{args.stage}-{device.split('/')[-1]}-{Path(conf).name}").write_text(original)
-                        updated, change = observe_kernel_lines(original, bls=conf.endswith(".conf"))
-                        if change:
-                            g.write(conf, updated.encode())
-                        if f"systemd.wants={UNIT}" not in updated:
-                            continue
-                        entries.append([device, conf])
+                entries.extend(instrument_loaders(g, args, device))
             finally:
                 g.umount_all()
     finally:

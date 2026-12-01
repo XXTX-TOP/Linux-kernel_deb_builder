@@ -99,7 +99,7 @@ class RunIndex:
         return cls(repository, run["id"], run["head_sha"], ceiling if max_attempt is None else max_attempt,
                    pages(path+"/artifacts?per_page=100", "artifacts"), pages(path+"/jobs?filter=all&per_page=100", "jobs"))
 
-    def select(self, arch, profile, version=None):
+    def matching_attempts(self, arch, profile, version):
         matches = []
         for row, v, explicit in matching(self.artifacts, arch, profile, version):
             if explicit and explicit > self.max_attempt:
@@ -121,6 +121,10 @@ class RunIndex:
                         raise ValueError("Overlapping validation attempts")
                     jobs = [j for j in jobs if j["run_attempt"] == min(attempts)]
                 matches.append((min(attempts), row, v, jobs, explicit))
+        return matches
+
+    def select(self, arch, profile, version=None):
+        matches = self.matching_attempts(arch, profile, version)
         if not matches:
             raise NoArtifact(f"No successful, unexpired {version or 'kernel'} {arch}/{profile} upload")
         if len({item[2] for item in matches}) != 1:

@@ -86,9 +86,7 @@ def diagnostic(line):
     return None
 
 
-def diagnose(job, lines):
-    step = next((s for s in job.get("steps", []) if s.get("conclusion") in FAILED), {})
-    name = step.get("name", "")
+def scan_log(lines):
     signals, diagnostics, network = set(), [], []
     for line in lines:
         if line.startswith(("##[group]", "##[command]", "##[endgroup]")):
@@ -102,6 +100,13 @@ def diagnose(job, lines):
         item = diagnostic(line)
         if item and item not in diagnostics and len(diagnostics) < 20:
             diagnostics.append(item)
+    return signals, diagnostics, network
+
+
+def diagnose(job, lines):
+    step = next((s for s in job.get("steps", []) if s.get("conclusion") in FAILED), {})
+    name = step.get("name", "")
+    signals, diagnostics, network = scan_log(lines)
     result = job.get("conclusion")
     if result in ("cancelled", "timed_out"):
         category = "cancelled" if result == "cancelled" else "timeout"

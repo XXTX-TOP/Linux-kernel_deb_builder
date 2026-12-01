@@ -47,11 +47,7 @@ def detect_systemd():
     return None
 
 
-def collect(root, machine, release, virtualization, attest, expected=None):
-    if attest and (not description(machine) or not description(release)):
-        raise ValueError('The architecture and running kernel must be shareable for a physical-machine attestation.')
-    if expected and release != expected:
-        raise ValueError('The running kernel does not match --expected-kernel.')
+def cpu_inventory(root):
     # Select individual fields only. cpuinfo and the complete DMI or device trees never enter the report.
     cpu = {}
     flags = set()
@@ -73,6 +69,15 @@ def collect(root, machine, release, virtualization, attest, expected=None):
     if re.fullmatch(r'\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*', online):
         ranges = [list(map(int, entry.split('-'))) for entry in online.split(',')]
         count = sum(values[-1] - values[0] + 1 for values in ranges)
+    return cpu, flags, count
+
+
+def collect(root, machine, release, virtualization, attest, expected=None):
+    if attest and (not description(machine) or not description(release)):
+        raise ValueError('The architecture and running kernel must be shareable for a physical-machine attestation.')
+    if expected and release != expected:
+        raise ValueError('The running kernel does not match --expected-kernel.')
+    cpu, flags, count = cpu_inventory(root)
     dmi = root / 'sys/class/dmi/id'
     board = {key: description(read(dmi / key)) for key in ('sys_vendor', 'product_name', 'board_vendor', 'board_name')}
     dt = root / 'sys/firmware/devicetree/base'

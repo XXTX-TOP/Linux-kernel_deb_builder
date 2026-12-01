@@ -31,6 +31,20 @@ def production_setting(dimension, value):
     return None
 
 
+def recommendation(report, run, digest):
+    choices = []
+    for r in report["recommendations"]:
+        setting = production_setting(r["dimension"], r["setting"])
+        if r["status"] == "PASS" and setting and r["next_median_seconds"] > 0:
+            improvement = 1 - r["median_seconds"] / r["next_median_seconds"]
+            choices.append((improvement, setting, r["dimension"], r["setting"]))
+    if choices:
+        score, (key, value), dimension, setting = max(choices)
+        return dict(key=key, value=value, dimension=dimension, setting=setting, observed_gain=score,
+                    source=run["html_url"], digest=digest)
+    return None
+
+
 def candidate(run_id, arch, compiler, version):
     repo = os.environ["GITHUB_REPOSITORY"]
     meta = api(repo, "")
@@ -63,16 +77,9 @@ def candidate(run_id, arch, compiler, version):
                 ("build-performance", arch, profile, compiler, version) or str(report["run_id"]) != str(run_id) or
                 report["commit"] != run["head_sha"] or report["status"] != "PASS" or report["stage"] not in ("jobs", "demo", "cache", "cache-size", "packaging")):
             raise ValueError("Lab evidence identity mismatch")
-        choices = []
-        for r in report["recommendations"]:
-            setting = production_setting(r["dimension"], r["setting"])
-            if r["status"] == "PASS" and setting and r["next_median_seconds"] > 0:
-                improvement = 1 - r["median_seconds"] / r["next_median_seconds"]
-                choices.append((improvement, setting, r["dimension"], r["setting"]))
-        if choices:
-            score, (key, value), dimension, setting = max(choices)
-            return dict(key=key, value=value, dimension=dimension, setting=setting, observed_gain=score,
-                        source=run["html_url"], digest=digest)
+        result = recommendation(report, run, digest)
+        if result:
+            return result
     return dict(key=None, source=run["html_url"], reason="No repeatable production-supported recommendation")
 
 

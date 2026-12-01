@@ -34,6 +34,19 @@ def extract(source, out):
                 shutil.copyfileobj(archive.extractfile(item), target)
 
 
+def checked_digests(stage, files):
+    sums = {}
+    for line in (stage/'SHA256SUMS').read_text().splitlines():
+        m=re.fullmatch(r'([0-9a-f]{64})  ([a-zA-Z0-9_.+~-]+)',line)
+        if not m or m[2] in sums:
+            raise ValueError('Ambiguous or invalid checksums')
+        sums[m[2]]=m[1]
+    for n in files[2:]:
+        if hashlib.sha256((stage/n).read_bytes()).hexdigest() != sums[n]:
+            raise ValueError('Public index checksum mismatch')
+    return sums
+
+
 def generate(repository, output):
     if not re.fullmatch(r'[A-Za-z0-9-]+/[A-Za-z0-9_.-]+', repository):
         raise ValueError('Invalid repository name')
@@ -55,15 +68,7 @@ def generate(repository, output):
             patterns = [arg for n in files for arg in ('-p',n)]
             subprocess.run(['gh','release','download',tag,'--repo',repository,'-D',stage,*patterns],check=True)
             subprocess.run(['gpgv','--keyring',key,stage/'SHA256SUMS.sig',stage/'SHA256SUMS'],check=True)
-            sums = {}
-            for line in (stage/'SHA256SUMS').read_text().splitlines():
-                m=re.fullmatch(r'([0-9a-f]{64})  ([a-zA-Z0-9_.+~-]+)',line)
-                if not m or m[2] in sums:
-                    raise ValueError('Ambiguous or invalid checksums')
-                sums[m[2]]=m[1]
-            for n in files[2:]:
-                if hashlib.sha256((stage/n).read_bytes()).hexdigest() != sums[n]:
-                    raise ValueError('Public index checksum mismatch')
+            sums = checked_digests(stage, files)
             info=json.loads((stage/'formats.json').read_text())
             if info['tag'] != tag or not tag.startswith('formats-v'+info['version']+'-r'):
                 raise ValueError('Format tag identity mismatch')

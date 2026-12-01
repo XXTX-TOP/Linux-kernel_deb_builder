@@ -280,7 +280,7 @@ def install(cache, requested, upgrading, compare):
     print(f"Installed {release}. Reboot manually to use it.")
 
 
-def platform_info(root=Path("/")):
+def distribution_release(root):
     release = {}
     for location in ("etc/os-release", "usr/lib/os-release"):
         path = root / location
@@ -291,11 +291,11 @@ def platform_info(root=Path("/")):
             if separator and key in {"ID", "VERSION_ID", "PRETTY_NAME"}:
                 release[key] = " ".join(shlex.split(value))
         break
-    os_id = release.get("ID", "").lower()
+    return release
+
+
+def mount_restrictions(root):
     reasons = []
-    for marker in ("run/ostree-booted", "usr/bin/deepin-immutable-ctl", "sysroot/ostree/deploy"):
-        if (root / marker).exists():
-            reasons.append(f"Deployment manager detected: /{marker}")
     mountinfo = root / "proc/self/mountinfo"
     if mountinfo.is_file():
         mounts = []
@@ -312,6 +312,17 @@ def platform_info(root=Path("/")):
                 reasons.append(f"Read-only filesystem for {path}")
     else:
         reasons.append("Linux mount information unavailable")
+    return reasons
+
+
+def platform_info(root=Path("/")):
+    release = distribution_release(root)
+    os_id = release.get("ID", "").lower()
+    reasons = []
+    for marker in ("run/ostree-booted", "usr/bin/deepin-immutable-ctl", "sysroot/ostree/deploy"):
+        if (root / marker).exists():
+            reasons.append(f"Deployment manager detected: /{marker}")
+    reasons.extend(mount_restrictions(root))
     if not os_id:
         reasons.append("Missing distribution identity")
     elif os_id in {"deepin", "openkylin", "kylin", "uos"}:
@@ -340,6 +351,61 @@ def parse_args():
     return p.parse_args()
 
 
+def show_available(cmd, meta, compare):
+    releases = [v for v in meta.versions if trusted(v)] if meta else []
+    if cmd == "list":
+        for v in releases:
+            print(v.version, *image_deps(v), v.architecture)
+        if not releases:
+            raise Refused("No project versions in trusted APT indexes. Check the source and run apt update.")
+    else:
+        latest = select_version(releases, "stable", compare).version
+        installed = meta.installed.version if meta.installed else None
+        state = ("not installed" if not installed else
+                 "upgrade available" if compare(latest, installed) > 0 else "up to date")
+        print(f"{META}: {state}; installed={installed or '-'} stable={latest}")
+
+
+def clean_running(running, apply, cache_factory, compare):
+    def plan():
+        current = inventory()
+        booted = proven_backups(current, running)
+        menu = (BOOT / "grub/grub.cfg").read_text()
+        reachable = []
+        for release in booted:
+            try:
+                grub_entry(menu, release)
+            except Refused:
+                continue
+            reachable.append(release)
+        current_meta = cache_factory().get(META)
+        meta_release = image_deps(current_meta.installed)[0] if current_meta and current_meta.installed else None
+        targets = cleanup_plan(current, running, reachable, records("managed"), meta_release,
+                               compare)
+        held = set(output("apt-mark", "showhold").splitlines())
+        if held.intersection(targets):
+            raise Refused("Removal plan contains a held package.")
+        return reachable[0], targets
+
+    fallback, targets = plan()
+    print(f"Retain running {running} and verified fallback {fallback}.")
+    print("Eligible packages:", ", ".join(targets) or "none")
+    if apply and targets:
+        require_root()
+        confirm("clean")
+        if plan() != (fallback, targets):
+            raise Refused("Package or boot state changed; preview the new plan first.")
+        # dpkg refuses broken dependencies and can remove only the names supplied.
+        subprocess.run(["dpkg", "--remove", *targets], check=True)
+
+
+def show_installed(packages, running):
+    print(f"Running: {running}")
+    for name, version in sorted(packages.items()):
+        if name.startswith("linux-image-"):
+            print(name, version)
+
+
 def main():
     args = parse_args()
     state = check_platform(args.command, getattr(args, "apply", False))
@@ -354,26 +420,12 @@ def main():
     meta = cache.get(META)
     running = os.uname().release
     if cmd in ("list", "check"):
-        releases = [v for v in meta.versions if trusted(v)] if meta else []
-        if cmd == "list":
-            for v in releases:
-                print(v.version, *image_deps(v), v.architecture)
-            if not releases:
-                raise Refused("No project versions in trusted APT indexes. Check the source and run apt update.")
-        else:
-            latest = select_version(releases, "stable", apt_pkg.version_compare).version
-            installed = meta.installed.version if meta.installed else None
-            state = ("not installed" if not installed else
-                     "upgrade available" if apt_pkg.version_compare(latest, installed) > 0 else "up to date")
-            print(f"{META}: {state}; installed={installed or '-'} stable={latest}")
+        show_available(cmd, meta, apt_pkg.version_compare)
         return
 
     packages = inventory()
     if cmd == "installed":
-        print(f"Running: {running}")
-        for name, version in sorted(packages.items()):
-            if name.startswith("linux-image-"):
-                print(name, version)
+        show_installed(packages, running)
         return
     if cmd == "record-boot":
         require_root()
@@ -390,36 +442,7 @@ def main():
         print(f"Running: {running}\nInstalled metapackage: {meta.installed.version if meta and meta.installed else '-'}")
         print("Verified local fallback(s):", ", ".join(backups) or "none")
     elif cmd == "clean":
-        def plan():
-            current = inventory()
-            booted = proven_backups(current, running)
-            menu = (BOOT / "grub/grub.cfg").read_text()
-            reachable = []
-            for release in booted:
-                try:
-                    grub_entry(menu, release)
-                except Refused:
-                    continue
-                reachable.append(release)
-            current_meta = apt.Cache().get(META)
-            meta_release = image_deps(current_meta.installed)[0] if current_meta and current_meta.installed else None
-            targets = cleanup_plan(current, running, reachable, records("managed"), meta_release,
-                                   apt_pkg.version_compare)
-            held = set(output("apt-mark", "showhold").splitlines())
-            if held.intersection(targets):
-                raise Refused("Removal plan contains a held package.")
-            return reachable[0], targets
-
-        fallback, targets = plan()
-        print(f"Retain running {running} and verified fallback {fallback}.")
-        print("Eligible packages:", ", ".join(targets) or "none")
-        if args.apply and targets:
-            require_root()
-            confirm("clean")
-            if plan() != (fallback, targets):
-                raise Refused("Package or boot state changed; preview the new plan first.")
-            # dpkg refuses broken dependencies and can remove only the names supplied.
-            subprocess.run(["dpkg", "--remove", *targets], check=True)
+        clean_running(running, args.apply, apt.Cache, apt_pkg.version_compare)
 
 
 if __name__ == "__main__":

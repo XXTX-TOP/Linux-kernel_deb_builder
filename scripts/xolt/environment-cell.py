@@ -25,17 +25,7 @@ def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def main():
-    case, variant = sys.argv[1:3]
-    recorded = Path("/evidence")
-    obj = Path("/work/out")
-    obj.mkdir(parents=True)
-    arch = os.environ["ARCH"]
-    n = os.environ["JOBS"]
-    os.environ.update(KBUILD_BUILD_USER="xxtx", KBUILD_BUILD_HOST="xolt", KBUILD_BUILD_VERSION="1",
-                      KBUILD_BUILD_TIMESTAMP="1970-01-01 00:00:00 UTC", SOURCE_DATE_EPOCH="0",
-                      CCACHE_COMPILERCHECK="content", CCACHE_DIR="/cache/ccache", CCACHE_MAXSIZE="512M",
-                      SCCACHE_DIR="/cache/sccache", SCCACHE_CACHE_SIZE="512M", SCCACHE_IDLE_TIMEOUT="0")
+def toolchain(case, variant, n):
     make = "make"
     cc = "gcc-14"
     options = []
@@ -64,25 +54,10 @@ def main():
         cc = "ccache gcc-13" if variant == "cold-gcc13" else "ccache gcc-14"
     if case == "T10":
         cc = variant.split("-")[0] + " gcc-14"
-    common = [make, "--no-print-directory", "-C", "/source", f"O={obj}", "ARCH=" +
-              ("arm64" if arch == "arm64" else "x86_64"), f"-j{n}", "CC=" + cc, *options]
-    import shutil
-    shutil.copy2("/inputs/kernel.config", obj / ".config")
-    run([*common, "olddefconfig", "prepare"])
-    cmd = [*common, *TARGETS]
-    if case == "T12":
-        run([*common, "KCFLAGS=-g", "init/main.o"])
-        tool = old + "pahole" if variant == "bookworm" else "pahole"
-        sample = obj / "init/main.o"
-        cmd = [tool, "-J", str(sample)]
-        extra["pahole_version"] = output([tool, "--version"])
-    scope = "BTF encoding of init/main.o" if case == "T12" else "Kbuild init/main.o and kernel/time/"
-    extra.update(make_version=output([make, "--version"]).splitlines()[0],
-                 compiler=output([cc.split()[-1] if cc.startswith(("ccache", "sccache")) else cc.split()[0], "--version"]).splitlines()[0],
-                 workload=scope, jobs=int(n), filesystem=output(["stat", "-f", "-c", "%T", "/work"]))
-    if case == "T13":
-        linker = old + "ld.bfd" if variant == "bookworm" else "ld.bfd"
-        extra["binutils"] = output([linker, "--version"]).splitlines()[0]
+    return make, cc, options, extra
+
+
+def reset_cache(cc):
     cache = cc.split()[0]
     if cache == "ccache":
         run(["ccache", "-z"])
@@ -91,6 +66,10 @@ def main():
         if available.returncode:
             run(["sccache", "--start-server"])
         run(["sccache", "--zero-stats"])
+    return cache
+
+
+def measure(case, variant, cmd, recorded):
     if case == "diagnostic":
         cmd = (["perf", "stat", "-o", "/evidence/counters.txt", "-e",
                 "task-clock,cycles,instructions,context-switches", "--"] if variant == "perf"
@@ -112,6 +91,45 @@ def main():
                 (recorded / "result.json").write_text(json.dumps(dict(status="SKIP", seconds=0, detail=message[:1500])))
                 return
         raise subprocess.CalledProcessError(measured.returncode, cmd)
+    return elapsed
+
+
+def main():
+    case, variant = sys.argv[1:3]
+    recorded = Path("/evidence")
+    obj = Path("/work/out")
+    obj.mkdir(parents=True)
+    arch = os.environ["ARCH"]
+    n = os.environ["JOBS"]
+    os.environ.update(KBUILD_BUILD_USER="xxtx", KBUILD_BUILD_HOST="xolt", KBUILD_BUILD_VERSION="1",
+                      KBUILD_BUILD_TIMESTAMP="1970-01-01 00:00:00 UTC", SOURCE_DATE_EPOCH="0",
+                      CCACHE_COMPILERCHECK="content", CCACHE_DIR="/cache/ccache", CCACHE_MAXSIZE="512M",
+                      SCCACHE_DIR="/cache/sccache", SCCACHE_CACHE_SIZE="512M", SCCACHE_IDLE_TIMEOUT="0")
+    make, cc, options, extra = toolchain(case, variant, n)
+    old = "/opt/bookworm/bin/"
+    common = [make, "--no-print-directory", "-C", "/source", f"O={obj}", "ARCH=" +
+              ("arm64" if arch == "arm64" else "x86_64"), f"-j{n}", "CC=" + cc, *options]
+    import shutil
+    shutil.copy2("/inputs/kernel.config", obj / ".config")
+    run([*common, "olddefconfig", "prepare"])
+    cmd = [*common, *TARGETS]
+    if case == "T12":
+        run([*common, "KCFLAGS=-g", "init/main.o"])
+        tool = old + "pahole" if variant == "bookworm" else "pahole"
+        sample = obj / "init/main.o"
+        cmd = [tool, "-J", str(sample)]
+        extra["pahole_version"] = output([tool, "--version"])
+    scope = "BTF encoding of init/main.o" if case == "T12" else "Kbuild init/main.o and kernel/time/"
+    extra.update(make_version=output([make, "--version"]).splitlines()[0],
+                 compiler=output([cc.split()[-1] if cc.startswith(("ccache", "sccache")) else cc.split()[0], "--version"]).splitlines()[0],
+                 workload=scope, jobs=int(n), filesystem=output(["stat", "-f", "-c", "%T", "/work"]))
+    if case == "T13":
+        linker = old + "ld.bfd" if variant == "bookworm" else "ld.bfd"
+        extra["binutils"] = output([linker, "--version"]).splitlines()[0]
+    cache = reset_cache(cc)
+    elapsed = measure(case, variant, cmd, recorded)
+    if elapsed is None:
+        return
     if case == "T12":
         if ".BTF" not in output(["readelf", "-SW", str(obj / "init/main.o")]):
             raise ValueError("Pahole did not produce a BTF section")

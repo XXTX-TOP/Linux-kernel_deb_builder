@@ -70,14 +70,7 @@ def release_file(url, dest):
     )
 
 
-def verified_release(repo, tag, root, catalog=None):
-    if not re.fullmatch(r"[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+", repo) or not TAG.fullmatch(tag):
-        raise ValueError("Expected a signed project release tag")
-    api = f"https://api.github.com/repos/{repo}"
-    data = json.loads(catalog.read_text()) if catalog else public_json(f"{api}/releases/tags/{tag}")
-    if data["draft"] or data["tag_name"] != tag or not data["published_at"]:
-        raise ValueError("Expected a public published release")
-    base = f"https://github.com/{repo}/releases/download/{tag}/"
+def index_assets(data, base):
     indexed = {}
     for asset in data["assets"]:
         name = asset["name"]
@@ -92,7 +85,38 @@ def verified_release(repo, tag, root, catalog=None):
         indexed[name] = asset
     if not {"SHA256SUMS", "SHA256SUMS.sig"} <= indexed.keys():
         raise ValueError("Missing project-signed inventory")
+    return indexed
 
+
+def standalone_signatures(indexed, signed):
+    standalone = {"SHA256SUMS", "SHA256SUMS.sig"}
+    for name in ("upgrade.json", "feed.json"):
+        if name in signed and name + ".sig" in indexed:
+            standalone.add(name + ".sig")
+    if indexed.keys() != signed.keys() | standalone:
+        raise ValueError("Published assets and signed manifest disagree")
+    return standalone
+
+
+def verify_manifest_signature(root, ring):
+    signature = subprocess.check_output(
+        ["gpgv", "--status-fd=1", "--keyring", ring, root / "SHA256SUMS.sig", root / "SHA256SUMS"], text=True
+    )
+    signers = [line.split()[2] for line in signature.splitlines() if line.startswith("[GNUPG:] VALIDSIG ")]
+    if len(signers) != 1:
+        raise ValueError("Expected exactly one project manifest signature")
+    return signers
+
+
+def verified_release(repo, tag, root, catalog=None):
+    if not re.fullmatch(r"[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+", repo) or not TAG.fullmatch(tag):
+        raise ValueError("Expected a signed project release tag")
+    api = f"https://api.github.com/repos/{repo}"
+    data = json.loads(catalog.read_text()) if catalog else public_json(f"{api}/releases/tags/{tag}")
+    if data["draft"] or data["tag_name"] != tag or not data["published_at"]:
+        raise ValueError("Expected a public published release")
+    base = f"https://github.com/{repo}/releases/download/{tag}/"
+    indexed = index_assets(data, base)
     def get(name):
         dest = root / name
         release_file(indexed[name]["browser_download_url"], dest)
@@ -108,19 +132,9 @@ def verified_release(repo, tag, root, catalog=None):
     )
     for name in ("SHA256SUMS", "SHA256SUMS.sig"):
         get(name)
-    signature = subprocess.check_output(
-        ["gpgv", "--status-fd=1", "--keyring", ring, root / "SHA256SUMS.sig", root / "SHA256SUMS"], text=True
-    )
-    signers = [line.split()[2] for line in signature.splitlines() if line.startswith("[GNUPG:] VALIDSIG ")]
-    if len(signers) != 1:
-        raise ValueError("Expected exactly one project manifest signature")
+    signers = verify_manifest_signature(root, ring)
     signed = signed_manifest((root / "SHA256SUMS").read_text())
-    standalone = {"SHA256SUMS", "SHA256SUMS.sig"}
-    for name in ("upgrade.json", "feed.json"):
-        if name in signed and name + ".sig" in indexed:
-            standalone.add(name + ".sig")
-    if indexed.keys() != signed.keys() | standalone:
-        raise ValueError("Published assets and signed manifest disagree")
+    standalone = standalone_signatures(indexed, signed)
     with ThreadPoolExecutor(max_workers=3) as executor:
         hashed = dict(executor.map(get, sorted(indexed.keys() - {"SHA256SUMS", "SHA256SUMS.sig"})))
     for name, expected in signed.items():
@@ -159,6 +173,30 @@ def native_signatures(root, signed):
     return records
 
 
+def feed_package(file, feed, feed_files):
+    if file not in feed_files:
+        raise ValueError(f"Signed feed package is absent from the SDK manifest: {file}")
+    match = (
+        re.fullmatch(r"([^_]+)_([0-9][^_]+)_([A-Za-z0-9_]+)\.ipk", file)
+        if file.endswith(".ipk")
+        else re.fullmatch(r"(.+?)-([0-9][A-Za-z0-9.+~_-]*-r[0-9]+)\.apk", file)
+    )
+    if not match:
+        raise ValueError(f"Unrecognized package archive: {file}")
+    name, version = match[1], match[2]
+    arch = match[3] if file.endswith(".ipk") else feed["target"]
+    fmt = feed["format"]
+    return name, version, arch, fmt
+
+
+def kernel_archive(file):
+    match = re.fullmatch(r"linux-(.+)-r([0-9]+)-(amd64|arm64)\.tar\.zst", file)
+    if not match:
+        raise ValueError(f"Unrecognized kernel archive {file}")
+    name, version, arch, fmt = file, match[1] + "-r" + match[2], match[3], "kernel archive"
+    return name, version, arch, fmt
+
+
 def inventory(root, signed, tag):
     entries = []
     family = tag.partition("-v")[0]
@@ -192,23 +230,9 @@ def inventory(root, signed, tag):
                 raise ValueError(f"Firmware manifest disagrees with the signed asset: {file}")
             name, version, arch, fmt = file, firmware["version"], firmware["target"], "firmware"
         elif file.endswith(".tar.zst") and family == "formats":
-            match = re.fullmatch(r"linux-(.+)-r([0-9]+)-(amd64|arm64)\.tar\.zst", file)
-            if not match:
-                raise ValueError(f"Unrecognized kernel archive {file}")
-            name, version, arch, fmt = file, match[1] + "-r" + match[2], match[3], "kernel archive"
+            name, version, arch, fmt = kernel_archive(file)
         elif file.endswith((".apk", ".ipk")) and family == "openwrt-feed":
-            if file not in feed_files:
-                raise ValueError(f"Signed feed package is absent from the SDK manifest: {file}")
-            match = (
-                re.fullmatch(r"([^_]+)_([0-9][^_]+)_([A-Za-z0-9_]+)\.ipk", file)
-                if file.endswith(".ipk")
-                else re.fullmatch(r"(.+?)-([0-9][A-Za-z0-9.+~_-]*-r[0-9]+)\.apk", file)
-            )
-            if not match:
-                raise ValueError(f"Unrecognized package archive: {file}")
-            name, version = match[1], match[2]
-            arch = match[3] if file.endswith(".ipk") else feed["target"]
-            fmt = feed["format"]
+            name, version, arch, fmt = feed_package(file, feed, feed_files)
         else:
             continue
         entries.append(dict(file=file, sha256=digest, name=name, version=version, arch=arch, format=fmt))

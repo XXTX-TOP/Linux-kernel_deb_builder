@@ -10,6 +10,19 @@ HARDWARE = runpy.run_path(str(ROOT / 'scripts/cross-evidence.py'))['HARDWARE']
 DISTRO = runpy.run_path(str(ROOT / 'scripts/distro-target.py'))
 
 
+def configuration(target, distribution, hardware):
+    suffix = '' if (distribution, hardware) == ('upstream', 'generic') else f'-{distribution}-{hardware}'
+    fragments = []
+    if suffix and target != 'all':
+        fragments.append(f'configs/architectures/{target}.config')
+        if distribution != 'upstream':
+            family = DISTRO['TARGETS'][distribution]['os_id']
+            fragments.extend(['configs/distributions/userland/common.config', f'configs/distributions/userland/{family}.config'])
+        if hardware != 'generic':
+            fragments.append(f'configs/hardware/{hardware}.config')
+    return dict(target=target, suffix=suffix, fragments=fragments)
+
+
 def resolve(architecture, distribution, hardware):
     if architecture not in ('amd64', 'arm64', 'all'):
         raise ValueError('Select a native architecture')
@@ -28,16 +41,7 @@ def resolve(architecture, distribution, hardware):
     if not targets:
         raise ValueError(f'No native target matches {architecture}, {distribution}, {hardware}')
     target = 'all' if len(targets) == 2 else next(iter(targets))
-    suffix = '' if (distribution, hardware) == ('upstream', 'generic') else f'-{distribution}-{hardware}'
-    fragments = []
-    if suffix and target != 'all':
-        fragments.append(f'configs/architectures/{target}.config')
-        if distribution != 'upstream':
-            family = DISTRO['TARGETS'][distribution]['os_id']
-            fragments.extend(['configs/distributions/userland/common.config', f'configs/distributions/userland/{family}.config'])
-        if hardware != 'generic':
-            fragments.append(f'configs/hardware/{hardware}.config')
-    return dict(target=target, suffix=suffix, fragments=fragments)
+    return configuration(target, distribution, hardware)
 
 
 

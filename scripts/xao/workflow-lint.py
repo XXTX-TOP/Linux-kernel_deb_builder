@@ -26,6 +26,22 @@ def cache_mode(mapping):
         raise ValueError(f"Unsupported cache-mode {mode!r}")
 
 
+def apply_control(pending, step, controls):
+    key, = controls
+    if set(step) - {key, "name"}:
+        raise ValueError(f"{key} only accepts name and its target")
+    target = step[key]
+    ids = [] if key == "wait-all" else target if isinstance(target, list) else [target]
+    if (key == "wait-all" and target is not None) or (key == "cancel" and not isinstance(target, str)):
+        raise ValueError(f"Invalid {key} targets")
+    if any(not isinstance(item, str) or item not in pending for item in ids):
+        raise ValueError(f"{key} refers to an unknown background step")
+    if key == "wait-all":
+        pending.clear()
+    else:
+        pending.difference_update(ids)
+
+
 def normalize(workflow):
     cache_mode(workflow)
     for job in workflow.get("jobs", {}).values():
@@ -44,19 +60,7 @@ def normalize(workflow):
                 continue
             controls = set(step) & {"wait", "wait-all", "cancel"}
             if controls:
-                key, = controls
-                if set(step) - {key, "name"}:
-                    raise ValueError(f"{key} only accepts name and its target")
-                target = step[key]
-                ids = [] if key == "wait-all" else target if isinstance(target, list) else [target]
-                if (key == "wait-all" and target is not None) or (key == "cancel" and not isinstance(target, str)):
-                    raise ValueError(f"Invalid {key} targets")
-                if any(not isinstance(item, str) or item not in pending for item in ids):
-                    raise ValueError(f"{key} refers to an unknown background step")
-                if key == "wait-all":
-                    pending.clear()
-                else:
-                    pending.difference_update(ids)
+                apply_control(pending, step, controls)
                 continue
             if "background" in step:
                 if step.pop("background") is not True or not step.get("id"):

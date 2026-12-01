@@ -32,10 +32,7 @@ def variants(suite, rep):
     return tuple(reversed(choices))
 
 
-def validate(suite, rows):
-    if any(row["status"] != "PASS" for row in rows):
-        return
-    details = [row["detail"] for row in rows]
+def validate_objects(suite, details):
     if suite == "T16":
         for key in ("object_sha256", "disassembly_sha256", "host_make_sha256"):
             if len({item[key] for item in details}) != 1:
@@ -43,6 +40,13 @@ def validate(suite, rows):
     if suite in ("T09", "T10", "T11", "T14"):
         if len({item["object_sha256"] for item in details}) != 1:
             raise ValueError("Changing the host-side setting changed the kernel object")
+
+
+def validate(suite, rows):
+    if any(row["status"] != "PASS" for row in rows):
+        return
+    details = [row["detail"] for row in rows]
+    validate_objects(suite, details)
     if suite == "T15":
         candidate = [row["detail"]["object_sha256"] for row in rows if row["variant"] != "cold-gcc13"]
         if len(set(candidate)) != 1:
@@ -51,6 +55,20 @@ def validate(suite, rows):
         key = {"T09": "make_version", "T12": "pahole_version", "T13": "binutils"}[suite]
         if len({item[key] for item in details}) != 2:
             raise ValueError(f"The selected {key} did not change")
+
+
+def work_volume(cmd, variant, temp, label):
+    volume = None
+    if variant == "bind":
+        directory = temp / (label + "-disk")
+        directory.mkdir()
+        cmd += ["-v", f"{directory}:/work"]
+    elif variant == "volume":
+        volume = subprocess.check_output(["docker", "volume", "create"], text=True).strip()
+        cmd += ["-v", f"{volume}:/work"]
+    elif variant == "tmpfs":
+        cmd += ["--tmpfs", "/work:rw,exec,nosuid,nodev,mode=1777,size=1024m"]
+    return volume
 
 
 def cell(args, suite, variant, rep, temp, jobs):
@@ -68,17 +86,7 @@ def cell(args, suite, variant, rep, temp, jobs):
            "-e", "HOME=/tmp", "-e", "ARCH=" + args.arch, "-e", f"JOBS={jobs}",
            "-v", f"{args.source}:/source:ro", "-v", f"{args.repo}:/repo:ro",
            "-v", f"{args.inputs}:/inputs:ro", "-v", f"{dest}:/evidence", "-v", f"{cache}:/cache"]
-    volume = None
-    if suite == "T11":
-        if variant == "bind":
-            directory = temp / (label + "-disk")
-            directory.mkdir()
-            cmd += ["-v", f"{directory}:/work"]
-        elif variant == "volume":
-            volume = subprocess.check_output(["docker", "volume", "create"], text=True).strip()
-            cmd += ["-v", f"{volume}:/work"]
-        elif variant == "tmpfs":
-            cmd += ["--tmpfs", "/work:rw,exec,nosuid,nodev,mode=1777,size=1024m"]
+    volume = work_volume(cmd, variant, temp, label) if suite == "T11" else None
     if suite == "diagnostic":
         if variant == "strace":
             cmd += ["--cap-add", "SYS_PTRACE"]

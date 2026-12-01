@@ -190,6 +190,24 @@ class BuildLab:
                        cache_bytes=int(subprocess.check_output(["du", "-sb", env["CCACHE_DIR"]]).split()[0]))
         return row
 
+    def prepare_cache(self, dim, value, env, jobs):
+        cached = (dim in ("cache-size", "cache-compression", "cross-version") or
+                  dim == "cache" and value != "disabled" or dim == "full-matrix" and value == "on")
+        if cached:
+            env["KERNEL_CC"] = "ccache " + self.compiler
+            cache = Path(env["CCACHE_DIR"])
+            if cache.exists() and dim != "full-matrix":
+                shutil.rmtree(cache)
+            cache.mkdir(exist_ok=True)
+            if dim == "cache-size":
+                env["CCACHE_MAXSIZE"] = value
+            if dim == "cache-compression":
+                env["CCACHE_COMPRESSLEVEL"] = value
+            if dim == "cache" and value == "warm" or dim == "cache-size":
+                self.compile(self.version, env, jobs)
+            if dim == "cross-version" and value == "prior-version":
+                self.compile(self.prior, env, jobs)
+
     def phase(self, dim, value):
         jobs = min(self.limit, 4)
         env = {**self.env, "KERNEL_CC": self.compiler, "KDEB_COMPRESS": "xz", "DPKG_DEB_COMPRESSOR_TYPE": "xz",
@@ -210,22 +228,7 @@ class BuildLab:
             return self.confirm(value)
         if dim == "jobs":
             jobs = int(value)
-        cached = (dim in ("cache-size", "cache-compression", "cross-version") or
-                  dim == "cache" and value != "disabled" or dim == "full-matrix" and value == "on")
-        if cached:
-            env["KERNEL_CC"] = "ccache " + self.compiler
-            cache = Path(env["CCACHE_DIR"])
-            if cache.exists() and dim != "full-matrix":
-                shutil.rmtree(cache)
-            cache.mkdir(exist_ok=True)
-            if dim == "cache-size":
-                env["CCACHE_MAXSIZE"] = value
-            if dim == "cache-compression":
-                env["CCACHE_COMPRESSLEVEL"] = value
-            if dim == "cache" and value == "warm" or dim == "cache-size":
-                self.compile(self.version, env, jobs)
-            if dim == "cross-version" and value == "prior-version":
-                self.compile(self.prior, env, jobs)
+        self.prepare_cache(dim, value, env, jobs)
         return self.compile(self.version, env, jobs, dim == "incremental" and value == "reuse",
                             package=self.workload == "full")
 
@@ -251,6 +254,21 @@ class BuildLab:
         return dict(status="PASS", elapsed_seconds=secs, package_bytes=dest.stat().st_size, package_sha256=sha(dest),
                     compression=alg, level=int(level), threads_max=int(threads))
 
+    def cache_result(self, scratch, env):
+        files = []
+        for entry in (scratch / "cache").rglob("*"):
+            if not entry.is_file():
+                continue
+            with entry.open("rb") as f:
+                if f.read(2) != bytes.fromhex("ccac"):
+                    continue
+            fields = subprocess.check_output(["ccache", "--inspect", entry], env=env, text=True)
+            if any(line.startswith("Entry type:") and "(result)" in line for line in fields.splitlines()):
+                files.append(entry)
+        if len(files) != 1:
+            raise ValueError("Isolated cache has no unique result entry")
+        return files[0]
+
     def check_cache(self, env):
         with tempfile.TemporaryDirectory(dir=self.work) as tmp:
             scratch = Path(tmp)
@@ -260,22 +278,11 @@ class BuildLab:
             command = ["ccache", self.compiler, "-c", code, "-o", obj]
             self.run(command, env)
             expected = sha(obj)
-            files = []
-            for entry in (scratch / "cache").rglob("*"):
-                if not entry.is_file():
-                    continue
-                with entry.open("rb") as f:
-                    if f.read(2) != bytes.fromhex("ccac"):
-                        continue
-                fields = subprocess.check_output(["ccache", "--inspect", entry], env=env, text=True)
-                if any(line.startswith("Entry type:") and "(result)" in line for line in fields.splitlines()):
-                    files.append(entry)
-            if len(files) != 1:
-                raise ValueError("Isolated cache has no unique result entry")
-            self.run(["ccache", "--inspect", files[0]], env)
-            files[0].write_bytes(b"invalid local cache fixture\n")
+            entry = self.cache_result(scratch, env)
+            self.run(["ccache", "--inspect", entry], env)
+            entry.write_bytes(b"invalid local cache fixture\n")
             try:
-                self.run(["ccache", "--inspect", files[0]], env)
+                self.run(["ccache", "--inspect", entry], env)
             except subprocess.CalledProcessError:
                 pass
             else:

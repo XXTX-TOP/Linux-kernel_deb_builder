@@ -67,6 +67,21 @@ def unpack(archive, out, expected):
     return "training-info.json" in actual
 
 
+def check_training_recipe(base, sha):
+    paths = ["scripts/xolt/" + name for name in ("source-lock.json", "source-build.sh", "training-cc.sh",
+             "source.Dockerfile", "source-plan.py", "source-fetch.sh", "source-runner.sh")]
+    paths += [".github/actions/setup-kernel/install.sh", "scripts/verified-source.sh"]
+    for path in paths:
+        original = api(base, f"/contents/{path}?ref={sha}")
+        if original["sha"] == subprocess.check_output(["git", "rev-parse", "HEAD:" + path], text=True).strip():
+            continue
+        if path == "scripts/xolt/source-build.sh":
+            before = base64.b64decode("".join(original["content"].split()), validate=True)
+            if training_program(before) == training_program(Path(path).read_bytes()):
+                continue
+        raise ValueError("training recipe or pinned sources have changed: " + path)
+
+
 def recover(run_id, arch, version, out):
     if arch not in ("amd64", "arm64") or not re.fullmatch(r"\d+\.\d+(?:\.\d+)?(?:-rc\d+)?", version) or run_id < 1:
         raise ValueError("invalid training run, architecture or exact kernel version")
@@ -88,18 +103,7 @@ def recover(run_id, arch, version, out):
                  s["conclusion"] == "success" for s in j["steps"])]
     if len(plan) != 1 or len(train) != 1:
         raise ValueError("original training job has not completed successfully")
-    paths = ["scripts/xolt/" + name for name in ("source-lock.json", "source-build.sh", "training-cc.sh",
-             "source.Dockerfile", "source-plan.py", "source-fetch.sh", "source-runner.sh")]
-    paths += [".github/actions/setup-kernel/install.sh", "scripts/verified-source.sh"]
-    for path in paths:
-        original = api(base, f"/contents/{path}?ref={sha}")
-        if original["sha"] == subprocess.check_output(["git", "rev-parse", "HEAD:" + path], text=True).strip():
-            continue
-        if path == "scripts/xolt/source-build.sh":
-            before = base64.b64decode("".join(original["content"].split()), validate=True)
-            if training_program(before) == training_program(Path(path).read_bytes()):
-                continue
-        raise ValueError("training recipe or pinned sources have changed: " + path)
+    check_training_recipe(base, sha)
     entries = api(base, f"/actions/runs/{run_id}/artifacts?per_page=100")["artifacts"]
     matches = [a for a in entries if a["name"] == f"xolt-compiler-profile-{arch}" and not a["expired"]]
     matches = [a for a in matches if a["workflow_run"]["id"] == run_id and

@@ -53,6 +53,21 @@ def preserve(identity, out):
     return dict(**identity, file=path.name)
 
 
+def candidates(artifact_id, cutoff):
+    if artifact_id:
+        rows = [repo('/actions/artifacts/'+str(artifact_id))]
+    else:
+        rows = []
+        page = 1
+        while True:
+            batch = repo(f'/actions/artifacts?per_page=100&page={page}')['artifacts']
+            rows.extend(row for row in batch if due(row, cutoff))
+            if len(batch) < 100:
+                break
+            page += 1
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--artifact-id', type=int)
@@ -67,17 +82,7 @@ def main():
     now = datetime.now(timezone.utc)
     cutoff = now + timedelta(days=7)
     args.output.mkdir()
-    if args.artifact_id:
-        rows = [repo('/actions/artifacts/'+str(args.artifact_id))]
-    else:
-        rows = []
-        page = 1
-        while True:
-            batch = repo(f'/actions/artifacts?per_page=100&page={page}')['artifacts']
-            rows.extend(row for row in batch if due(row, cutoff))
-            if len(batch) < 100:
-                break
-            page += 1
+    rows = candidates(args.artifact_id, cutoff)
     records, skipped = [], []
     for row in sorted(rows, key=lambda item: (item['expires_at'], item['id'])):
         if args.artifact_id is not None and (row['id'] != args.artifact_id or row['expired']):

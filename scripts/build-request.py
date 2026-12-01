@@ -43,6 +43,20 @@ class ApprovalEvent(ApprovalDetails):
     action: str
 
 
+def validate_choices(result: dict[str, str]) -> None:
+    for key, choices in CHOICES.items():
+        if result[key] not in choices:
+            raise ValueError(f"Invalid {key} field.")
+    version, series, channel = result["version"], result["lts_series"], result["channel"]
+    if bool(version) != (channel == "exact") or (series and channel != "longterm"):
+        raise ValueError("An exact build requires Version. Only longterm accepts LTS series.")
+    if version:
+        # Validate the signed tarball version locally; the build resolves its signature online.
+        KernelVersion.parse(version).tarball_url()
+    if series and KernelVersion.parse(series).series != series:
+        raise ValueError("LTS series must use major.minor.")
+
+
 def inputs(body: str) -> dict[str, str]:
     lines = [line.strip() for line in body.splitlines() if line.strip()]
     # Keep open requests created with the previous three-field template usable.
@@ -63,17 +77,7 @@ def inputs(body: str) -> dict[str, str]:
         result[key] = "" if value == "_No response_" else value
     if index != len(lines):
         raise ValueError("Unexpected text after the kernel build form.")
-    for key, choices in CHOICES.items():
-        if result[key] not in choices:
-            raise ValueError(f"Invalid {key} field.")
-    version, series, channel = result["version"], result["lts_series"], result["channel"]
-    if bool(version) != (channel == "exact") or (series and channel != "longterm"):
-        raise ValueError("An exact build requires Version. Only longterm accepts LTS series.")
-    if version:
-        # Validate the signed tarball version locally; the build resolves its signature online.
-        KernelVersion.parse(version).tarball_url()
-    if series and KernelVersion.parse(series).series != series:
-        raise ValueError("LTS series must use major.minor.")
+    validate_choices(result)
     return result
 
 

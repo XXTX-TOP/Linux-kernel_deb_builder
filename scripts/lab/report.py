@@ -46,14 +46,7 @@ def row(name, status, detail, seconds=0):
     return {"name": name, "status": status, "seconds": seconds, "detail": detail}
 
 
-def collect(suite, level, info, text, outcome, extended=False):
-    native = {name for name, arch, _, _ in EXTENDED_IMAGES if arch == info.get("arch")}
-    selected = sorted(native) if extended else []
-    expected = DISTROS + selected if suite == "compatibility" else GUEST + (DEEP if level == "L4" else [])
-    tests = []
-    source = text.splitlines()
-    records = source if suite == "compatibility" else [line.removeprefix("XXTX_LAB_TEST\t")
-                for line in source if line.startswith("XXTX_LAB_TEST\t")]
+def result_rows(records, expected):
     by_name = {}
     for line in records:
         values = line.split("\t", 3)
@@ -63,6 +56,18 @@ def collect(suite, level, info, text, outcome, extended=False):
         if state not in {"PASS", "FAIL", "SKIP", "ERROR"} or not duration.isdecimal() or not detail.strip():
             raise ValueError("invalid result state, duration or detail")
         by_name[name] = row(name, state, detail, int(duration))
+    return by_name
+
+
+def collect(suite, level, info, text, outcome, extended=False):
+    native = {name for name, arch, _, _ in EXTENDED_IMAGES if arch == info.get("arch")}
+    selected = sorted(native) if extended else []
+    expected = DISTROS + selected if suite == "compatibility" else GUEST + (DEEP if level == "L4" else [])
+    tests = []
+    source = text.splitlines()
+    records = source if suite == "compatibility" else [line.removeprefix("XXTX_LAB_TEST\t")
+                for line in source if line.startswith("XXTX_LAB_TEST\t")]
+    by_name = result_rows(records, expected)
     if suite == "kernel-selftest":
         release, arch = info.get("kernelrelease"), info.get("arch")
         machine = {"amd64": "x86_64", "arm64": "aarch64"}.get(arch)

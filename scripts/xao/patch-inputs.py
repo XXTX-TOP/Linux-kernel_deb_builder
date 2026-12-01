@@ -19,6 +19,23 @@ def write(out, name, data):
     target.write_bytes(data)
 
 
+def read_pr(args):
+    if not 0<args.pr or not re.fullmatch(r'[\w-]+/[\w.-]+',args.repository):
+        raise ValueError('Invalid PR reference')
+    base='repos/'+args.repository
+    files=json.loads(subprocess.check_output(['gh','api','--paginate','--slurp',f'{base}/pulls/{args.pr}/files?per_page=100']))
+    selected=[r for page in files for r in page if PATCH.fullmatch(r['filename']) and r['status']!='removed']
+    if len(selected)>10:
+        raise ValueError('Too many patch files')
+    for row in selected:
+        if not re.fullmatch(r'[a-f0-9]{40}',row['sha']):
+            raise ValueError('Invalid source blob')
+        blob=json.loads(subprocess.check_output(['gh','api',base+'/git/blobs/'+row['sha']]))
+        if blob['sha']!=row['sha'] or not 0<blob['size']<=MAX or blob['encoding']!='base64':
+            raise ValueError('Invalid Git blob')
+        write(args.out,row['filename'],base64.b64decode(blob['content']))
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('repository')
@@ -28,20 +45,7 @@ def main():
     args=p.parse_args()
     args.out.mkdir()
     if args.pr:
-        if not 0<args.pr or not re.fullmatch(r'[\w-]+/[\w.-]+',args.repository):
-            raise ValueError('Invalid PR reference')
-        base='repos/'+args.repository
-        files=json.loads(subprocess.check_output(['gh','api','--paginate','--slurp',f'{base}/pulls/{args.pr}/files?per_page=100']))
-        selected=[r for page in files for r in page if PATCH.fullmatch(r['filename']) and r['status']!='removed']
-        if len(selected)>10:
-            raise ValueError('Too many patch files')
-        for row in selected:
-            if not re.fullmatch(r'[a-f0-9]{40}',row['sha']):
-                raise ValueError('Invalid source blob')
-            blob=json.loads(subprocess.check_output(['gh','api',base+'/git/blobs/'+row['sha']]))
-            if blob['sha']!=row['sha'] or not 0<blob['size']<=MAX or blob['encoding']!='base64':
-                raise ValueError('Invalid Git blob')
-            write(args.out,row['filename'],base64.b64decode(blob['content']))
+        read_pr(args)
     elif args.fixture:
         write(args.out,'patch.d/fixture.patch',Path('tests/fixtures/kernel-doc-example.patch').read_bytes())
     else:
