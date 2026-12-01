@@ -1,3 +1,4 @@
+import json
 import runpy
 import unittest
 from pathlib import Path
@@ -26,3 +27,12 @@ class DeploymentTrialTests(unittest.TestCase):
         complete = lib["report"]([("base", "6.1", "original"), ("updated", "7.3", "candidate"),
                                   ("rollback", "6.1", "original")], "7.3", "nixos", 149)
         self.assertEqual([t["seconds"] for t in complete["tests"]], [None, None, None, 149])
+
+    def test_pages_refresh_tracks_the_actual_deployment_workflow_name(self):
+        root = Path(__file__).resolve().parents[1]
+        path = root / ".github/workflows/deployment-trials.yml"
+        name = next(line.removeprefix("name: ") for line in path.read_text().splitlines() if line.startswith("name: "))
+        pages = (path.parent / "pages.yml").read_text().splitlines()
+        listed = next(line.split("workflows: ", 1)[1] for line in pages if line.strip().startswith("workflows: "))
+        self.assertIn(name, json.loads(listed))
+        self.assertIn(path.name, runpy.run_path(str(root / "scripts/lab_records.py"))["WORKFLOWS"])
