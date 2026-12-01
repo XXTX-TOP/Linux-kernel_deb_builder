@@ -3,6 +3,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -60,6 +61,40 @@ class ReleaseIndexTests(unittest.TestCase):
             manifest.write_text(original)
             (root / "build-info-arm64.json").write_text("{}")
             self.assertFalse(published.verified_index(root, "7.3.6", "4", SHA))
+
+    def test_published_signature_and_github_digests_are_both_required(self):
+        directory = ROOT / "tests/fixtures/kernel-v7.3.7-r1138"
+        sums = {name: digest for digest, name in
+                (line.split("  ") for line in (directory / "SHA256SUMS").read_text().splitlines())}
+        for name in ("SHA256SUMS", "SHA256SUMS.sig"):
+            sums[name] = hashlib.sha256((directory / name).read_bytes()).hexdigest()
+        assets = [{"name": name, "state": "uploaded", "size": 1, "digest": f"sha256:{digest}"}
+                  for name, digest in sums.items()]
+        item = {"tag_name": directory.name, "assets": assets}
+        commit = json.loads((directory / "build-info-amd64.json").read_text())["tested_commit"]
+
+        def fetch(repository, tag, root, names):
+            self.assertEqual(tag, directory.name)
+            for name in names:
+                shutil.copyfile(directory / name, root / name)
+
+        with patch.object(published, "download_records", side_effect=fetch):
+            args = (item, "7.3.7", "1138", commit, "XXTX-TOP/Linux-kernel_deb_builder")
+            self.assertEqual(published.signed_assets(*args), set(sums))
+            assets[0]["digest"] = "sha256:" + "0" * 64
+            self.assertEqual(published.signed_assets(*args), set())
+
+    def test_signed_release_discards_missing_records_before_downloading(self):
+        with patch.object(published, "download_records") as fetch:
+            self.assertEqual(published.signed_assets({"assets": []}, "7.3.7", "1", SHA, "test/repo"), set())
+            fetch.assert_not_called()
+
+    def test_tag_resolution_rejects_unpeeled_objects_and_failed_lookups(self):
+        for code, output, expected in ((0, SHA, SHA), (0, "refs/tags/example", None), (128, "", None)):
+            with self.subTest(code=code), patch.object(subprocess, "run", return_value=subprocess.CompletedProcess(
+                    [], code, stdout=output)) as invoke:
+                self.assertEqual(published.tag_commit("kernel-v7.3.7-r1138"), expected)
+                self.assertEqual(invoke.call_args.args[0][-1], "refs/tags/kernel-v7.3.7-r1138^{commit}")
 
     @patch.dict(os.environ, GITHUB_REPOSITORY="test/repo")
     def test_pagination_and_api_failure(self):

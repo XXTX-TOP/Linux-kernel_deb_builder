@@ -1,0 +1,7 @@
+[run]
+parallel = true
+patch = subprocess
+
+[report]
+# Count every executable statement, including conditionally imported entry points.
+exclude_lines =

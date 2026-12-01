@@ -1,0 +1,40 @@
+name: Python coverage and complexity
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [triple]
+    paths-ignore: ['docs/**', 'txt/**', '**.md']
+permissions: {contents: read}
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      COVERAGE_RCFILE: ${{ github.workspace }}/.coveragerc
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - name: Install measurement tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-venv python3-apt python3-yaml
+          /usr/bin/python3 -m venv --system-site-packages "$RUNNER_TEMP/quality"
+          "$RUNNER_TEMP/quality/bin/pip" install --require-hashes --only-binary=:all: \
+            -r .github/quality/requirements.txt -r .github/quality/coverage-requirements.txt
+          echo "COVERAGE_FILE=$RUNNER_TEMP/python-coverage/.coverage" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/quality/bin" >> "$GITHUB_PATH"
+      - name: Run tests with subprocess coverage
+        run: |
+          mkdir -p "$(dirname "$COVERAGE_FILE")"
+          coverage run -m unittest discover -v -s tests
+          coverage combine
+      - name: Check the three quality targets
+        run: python .github/quality/python_metrics.py "$RUNNER_TEMP/metrics"
+      - name: Upload source-level results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: python-quality
+          path: ${{ runner.temp }}/metrics
+          if-no-files-found: warn

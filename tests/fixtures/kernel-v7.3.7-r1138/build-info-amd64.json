@@ -1,0 +1,35 @@
+{
+  "arch": "amd64",
+  "version": "7.3.7",
+  "kernelrelease": "7.3.7-amd64-xxtxtop-desktop",
+  "deb_version": "7.3.7-1138",
+  "commit": "bea8c7761fe0a4ece5d2c3d812c5a75cc11a3f63",
+  "source": "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.7.tar.xz",
+  "profile": "generic",
+  "distribution": "upstream",
+  "hardware": "generic",
+  "compile_seconds": 694,
+  "parallel_jobs": 4,
+  "cc_command": "ccache gcc",
+  "ccache": {
+    "direct_hits": 22255,
+    "preprocessed_hits": 0,
+    "misses": 43,
+    "cacheable_calls": 22298,
+    "hit_percent": 99.81
+  },
+  "package_seconds": 120,
+  "compression": {
+    "profile": "compact",
+    "algorithm": "xz",
+    "level": 6
+  },
+  "toolchain_image": null,
+  "upstream_signer": "647F28654894E3BD457199BE38DBBDC86092693E",
+  "compiler": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+  "qemu_boot_passed": true,
+  "tested_commit": "bea8c7761fe0a4ece5d2c3d812c5a75cc11a3f63",
+  "compatibility_passed": true,
+  "image_bytes": 83881188,
+  "headers_bytes": 11083368
+}
