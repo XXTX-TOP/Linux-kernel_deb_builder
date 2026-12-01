@@ -39,3 +39,48 @@ class FormatInputTests(unittest.TestCase):
                           ("arm64", "openEuler", "different-image")):
                 with self.assertRaisesRegex(ValueError, "Unexpected installation"):
                     module.validate_install(report, *wrong, info)
+
+    def test_complete_native_set_and_independent_artifact_digests(self):
+        import hashlib
+        import runpy
+        import sys
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            info = dict(arch="arm64", version="7.3.7", tested_commit="a" * 40,
+                        qemu_boot_passed=True, compatibility_passed=True)
+            (root / "input.json").write_text(json.dumps(info))
+            (root / "rpm").mkdir()
+            for name in ("rpm/image.rpm", "rpm/image-devel.rpm", "kernel.tar.zst"):
+                (root / name).write_text(name)
+
+            def checksums():
+                rows = []
+                for file in sorted(root.rglob("*")):
+                    if file.is_file() and file.name != "SHA256SUMS":
+                        rows.append(hashlib.sha256(file.read_bytes()).hexdigest() + "  ./" + str(file.relative_to(root)))
+                (root / "SHA256SUMS").write_text("\n".join(rows) + "\n")
+
+            checksums()
+            with patch.object(sys, "argv", [str(path), str(root), "arm64"]):
+                runpy.run_path(str(path), run_name="__main__")
+            (root / "rpm/image.rpm").write_text("changed")
+            with self.assertRaisesRegex(ValueError, "digest"):
+                module.validate(root, "arm64")
+            checksums()
+            with self.assertRaisesRegex(ValueError, "build identity"):
+                module.validate(root, "amd64")
+            (root / "input.json").write_text(json.dumps(dict(info, arch="amd64")))
+            checksums()
+            with self.assertRaisesRegex(ValueError, "Pacman"):
+                module.validate(root, "amd64")
+            (root / "pacman").mkdir()
+            for name in ("image", "headers"):
+                (root / "pacman" / (name + ".pkg.tar.zst")).write_text(name)
+            checksums()
+            module.validate(root, "amd64")
+            (root / "rpm/image-devel.rpm").unlink()
+            checksums()
+            with self.assertRaisesRegex(ValueError, "Expected RPM"):
+                module.validate(root, "amd64")
