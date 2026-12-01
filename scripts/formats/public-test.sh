@@ -47,14 +47,15 @@ else
     # Establish the project key from the checked-out repository for this independent client.
     sed -i 's@^gpgkey=.*@gpgkey=file:///project-key.asc@' xxtx.repo
     docker run --rm -v "$GITHUB_WORKSPACE/keys/release.asc:/project-key.asc:ro" -v "$PWD/xxtx.repo:/etc/yum.repos.d/xxtx.repo:ro" \
+        -v "$GITHUB_WORKSPACE/scripts/formats/dnf-install.sh:/dnf-install.sh:ro" -e "DISTRO=$platform" \
         -v "$GITHUB_WORKSPACE/scripts/formats/rpm-verify.sh:/verify.sh:ro" -e "ARCH=$arch" -e "KREL=$krel" "$image" bash -ec '
         rpm --import /project-key.asc
         dnf -y --disablerepo="*" --enablerepo="xxtx-$ARCH" makecache
-        dnf -y install "kernel-xxtxtop-$KREL" "kernel-xxtxtop-$KREL-devel"
+        bash /dnf-install.sh "$DISTRO" "xxtx-$ARCH" install "kernel-xxtxtop-$KREL" "kernel-xxtxtop-$KREL-devel"
         bash /verify.sh "$KREL"
         test -s "/boot/initramfs-$KREL.img"
         # dracut can bring systemd-udev into a minimal container on first install.
         # Leave its distro-protected dependencies in place when retiring the kernel.
-        dnf -y --setopt=clean_requirements_on_remove=False remove "kernel-xxtxtop-$KREL" "kernel-xxtxtop-$KREL-devel"
+        dnf -y --disablerepo="*" --setopt=clean_requirements_on_remove=False remove "kernel-xxtxtop-$KREL" "kernel-xxtxtop-$KREL-devel"
         test ! -e "/boot/vmlinuz-$KREL"'
 fi
