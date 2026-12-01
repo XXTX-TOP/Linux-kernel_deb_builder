@@ -94,3 +94,5 @@ Copyright © 2000-2023 JetBrains s.r.o. JetBrains and the JetBrains logo are reg
 [内核构建与验证实验室](docs/testing-lab.md)提供五级验证、双架构性能实验、故障验证和原始记录的读法。
 
 [XOLT 内核工具链实验室](docs/xolt.md)在原生 amd64 和 arm64 上对照编译并启动同一版本的 Linux，可比较 GCC、Clang、kernel.org 签名 PGO LLVM、链接器和汇编器。
+
+Kernel Center 的 [LinuxKernelBuilder 项目目录](https://xxtx-top.github.io/Linux-kernel_deb_builder/#/organization) 和 Kernel MCP 的 platform_projects 工具使用同一目录。跨仓库调度由 [linux-orchestrator](https://github.com/LinuxKernelBuilder/linux-orchestrator) 承担。
