@@ -27,10 +27,29 @@ jobs:
           [[ $SOURCE_REF == kernel-v* ]]
           LAB_BUNDLE_DIR="$PWD/bundle" bash scripts/bench-fetch.sh "$SOURCE_REF" amd64 verified generic
       - name: Install Proxmox VE and boot the vendor and project kernels
-        run: bash scripts/lab/proxmox-host.sh bundle results
+        id: host
+        run: |
+          mkdir -p results
+          date +%s > results/started
+          bash scripts/lab/proxmox-host.sh bundle results
+      - name: Record installed-host outcome
+        if: always()
+        env: {RESULT: '${{ steps.host.outcome }}'}
+        run: |
+          mkdir -p results
+          seconds=0
+          if [[ -f results/started ]]; then seconds=$(( $(date +%s) - $(<results/started) )); fi
+          case "$RESULT" in success) status=PASS ;; failure) status=FAIL ;; *) status=ERROR ;; esac
+          version=$(jq -r .version bundle/build-info.json 2>/dev/null || true)
+          vendor=$(jq -r .vendor results/result.json 2>/dev/null || true)
+          jq -n --arg version "$version" --arg vendor "$vendor" --arg status "$status" --argjson seconds "$seconds" \
+            '{schema_version:1,suite:"Installed Proxmox VE host",arch:"amd64",profile:"generic",$version,baseline:$vendor,
+              environment:"Proxmox VE on Debian trixie, BIOS GRUB, ext4, QEMU",
+              tests:[{name:"Boot vendor, project and vendor fallback with the Proxmox daemons and local TLS API",$status,$seconds,
+              detail:"See the install and serial logs for package versions, runtime services and boot IDs."}]}' > results/report.json
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: proxmox-host-amd64-${{ github.run_attempt }}
+          name: lab-report-proxmox-host-amd64-${{ github.run_attempt }}
           path: results/
           if-no-files-found: warn

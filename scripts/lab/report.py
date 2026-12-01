@@ -36,7 +36,7 @@ for reason, names in {
     DEFERRED.update(dict.fromkeys(names, reason))
 EXTENDED_IMAGES = [line.split("\t") for line in Path(__file__).with_name("extended-images.tsv").read_text().splitlines()]
 SPECIAL_SYSTEMS = {
-    "Proxmox VE": "requires a dedicated hypervisor installation and boot fixture",
+    "Proxmox VE": "tested separately in the installed Proxmox VE host workflow",
     "UOS": "no vendor-authorized base image selected",
     "Kylin": "no authorized commercial Kylin release image selected",
 }

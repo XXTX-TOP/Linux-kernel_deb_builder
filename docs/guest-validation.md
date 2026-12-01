@@ -27,7 +27,7 @@
 | Linux Mint | amd64 使用 Linux Mint 项目 CI 采用的 `linuxmintd/mint22.3-amd64`。镜像用户空间须通过 `/etc/os-release` 的 `linuxmint` 身份检查。[维护者工作流](https://github.com/linuxmint/github-actions/blob/master/.github/workflows/do-builds.yml) |
 | Deepin 25 | 按架构使用项目各自发布的 Crimson 标签，核对 `deepin` 用户空间身份。[镜像发布定义](https://github.com/deepin-community/deepin-docker/blob/master/.github/workflows/build-docker.yml) |
 | Kali Linux | 两个架构使用项目维护的 `kalilinux/kali-rolling`，只安装执行普通 Debian 包验证所需的依赖。[官方容器文档](https://www.kali.org/docs/containers/using-kali-docker-images/) |
-| Proxmox VE | SKIP。完整虚拟化宿主需要单独的安装介质和引导场景。 |
+| Proxmox VE | amd64 进入下方的独立 Proxmox VE 主机测试，记录项目内核试启动及原厂回退。 |
 | UOS、银河麒麟 | SKIP。没有为这些商业版本选定可重新分发的测试基础镜像。 |
 
 只有对应报告中真实完成的测试才会标记 PASS。镜像架构、发行版身份、可用模块、来宾资源或外部软件缺失时，请结合该行的状态和原始日志判断。
