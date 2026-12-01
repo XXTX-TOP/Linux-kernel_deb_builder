@@ -1,0 +1,11 @@
+[Unit]
+Description=Verify an installed bootc deployment on a disposable lab disk
+After=local-fs.target boot-complete.target
+[Service]
+Type=oneshot
+ExecStart=/usr/share/kernel-trial/guest.sh
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/ttyS0
+[Install]
+WantedBy=multi-user.target

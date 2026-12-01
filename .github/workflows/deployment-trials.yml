@@ -1,0 +1,38 @@
+name: Reboot and roll back installed NixOS and Fedora bootc
+on:
+  workflow_dispatch:
+    inputs:
+      source: {description: Signed kernel release tag, type: string, required: true}
+      system: {description: Installed amd64 system, type: choice, options: [all, nixos, bootc]}
+permissions: {contents: read, actions: read}
+jobs:
+  installed:
+    strategy:
+      fail-fast: false
+      matrix:
+        system: ${{ inputs.system == 'all' && fromJSON('["nixos","bootc"]') || fromJSON(format('["{0}"]', inputs.system)) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      SYSTEM: ${{ matrix.system }}
+      SOURCE_REF: ${{ inputs.source }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: Prepare the virtual machine host
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf qemu-utils podman skopeo python3-jsonschema
+      - name: Authenticate the source packages
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          [[ $SOURCE_REF =~ ^kernel-v[0-9]+\.[0-9]+(\.[0-9]+)?-r[1-9][0-9]*$ ]]
+          LAB_BUNDLE_DIR="$PWD/bundle" bash scripts/bench-fetch.sh "$SOURCE_REF" amd64 verified generic
+      - name: Install both deployments and boot the vendor, project and rollback kernels
+        run: |
+          mkdir results
+          bash scripts/deployments/trial.sh "$SYSTEM" bundle results
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: {name: 'installed-${{ matrix.system }}-${{ github.run_attempt }}', path: results/, if-no-files-found: ignore}

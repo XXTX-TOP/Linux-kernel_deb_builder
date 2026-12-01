@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+state=/var/lib/kernel-trial
+mkdir -p "$state"
+release=$(uname -r)
+project=$(cat /usr/share/kernel-trial/release)
+identity=$(bootc status --json | jq -er '.status.booted.image.imageDigest | select(test("^sha256:[a-f0-9]{64}$"))')
+[[ -d /sys/firmware/efi ]]
+if [[ ! -e $state/vendor ]]; then
+    [[ $release != "$project" ]]
+    printf '%s\n' "$release" "$identity" > "$state/vendor"
+    mkdir -p /run/kernel-source
+    mount -o ro LABEL=KERNELSOURCE /run/kernel-source
+    bootc switch --transport oci /run/kernel-source/candidate
+    echo "XXTX_DEPLOY base $release $identity"
+    systemctl --no-block reboot
+elif [[ ! -e $state/updated ]]; then
+    [[ $release == "$project" && $identity != "$(tail -1 "$state/vendor")" ]]
+    bootc rollback
+    touch "$state/updated"
+    echo "XXTX_DEPLOY updated $release $identity"
+    systemctl --no-block reboot
+else
+    [[ $release == "$(head -1 "$state/vendor")" && $identity == "$(tail -1 "$state/vendor")" ]]
+    echo "XXTX_DEPLOY rollback $release $identity"
+    systemctl --no-block poweroff
+fi
