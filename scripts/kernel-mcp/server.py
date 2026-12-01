@@ -4,6 +4,9 @@ from typing import Any, Literal
 import subprocess
 from urllib.error import URLError
 
+from pathlib import Path
+import json
+
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from evidence import build_diagnosis, build_request, config_review, lookup, patch_scope, release_summary, submit
@@ -25,6 +28,16 @@ def checked(operation, *args):
         raise ToolError("The Kernel Center evidence snapshot could not be retrieved.") from exc
     except subprocess.SubprocessError as exc:
         raise ToolError("The requested Git operation failed. Check the input and local GitHub status before retrying.") from exc
+
+
+@server.tool()
+def platform_projects(query: str = "") -> dict[str, Any]:
+    """Find platform repositories and their public Actions records by name or purpose."""
+    catalog = Path(__file__).resolve().parents[2] / "configs/platform/catalog.json"
+    needle = query.strip().casefold()
+    return {"items": [dict(row, actions="https://github.com/" + row["repo"] + "/actions")
+                      for row in json.loads(catalog.read_text())
+                      if needle in (row["repo"] + " " + row["summary"]).casefold()]}
 
 
 @server.tool()
