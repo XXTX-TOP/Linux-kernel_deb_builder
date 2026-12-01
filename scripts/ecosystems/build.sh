@@ -100,7 +100,7 @@ gentoo)
         -e "VERSION=$version-r$revision" -e "EBUILD_FILE=$ebuild" "$base" bash /scripts/gentoo-test.sh
     ;;
 bootc)
-    base=quay.io/fedora/fedora-bootc:44@sha256:64703c2a3e51c524f433c470a242c8e98a59c6657d0bca6a89b7d475134503aa
+    base=quay.io/fedora/fedora-bootc:44@sha256:ecc0d862003819850a13f71780454002a4ed1267056dc092ae310bf7aa79433c
     image "$base"
     cp "$scripts/Containerfile" "$stage/"
     printf '*\n!root/\n!root/**\n!Containerfile\n' > "$stage/.dockerignore"
