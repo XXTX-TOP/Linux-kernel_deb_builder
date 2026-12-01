@@ -3,7 +3,7 @@
 set -euo pipefail
 cat /etc/os-release
 rpm --import /project-key.asc
-project="xxtx-$ARCH"
+project="xxtx-$RPM_ARCH"
 packages=("kernel-xxtxtop-$KREL" "kernel-xxtxtop-$KREL-devel")
 if [[ $DISTRO == openSUSE-* ]]; then
     zypper --non-interactive refresh "$project"

@@ -54,14 +54,29 @@ else
     grep -Fxq "baseurl=$site/rpm/$arch/" xxtx.repo
     # Establish the project key from the checked-out repository for this independent client.
     sed -i 's@^gpgkey=.*@gpgkey=file:///project-key.asc@' xxtx.repo
+    cache_mount=()
     repodir=/etc/yum.repos.d
     if [[ $platform == openSUSE-* ]]; then
         repodir=/etc/zypp/repos.d
-        printf 'pkg_gpgcheck=1\n' >> xxtx.repo
+        printf 'pkg_gpgcheck=1\nkeeppackages=1\n' >> xxtx.repo
+        # libzypp resolves package hrefs against the metadata host and ignores xml:base.
+        # Seed its normal package cache with the exact two signed Release assets.
+        case "$arch" in amd64) machine=x86_64 ;; arm64) machine=aarch64 ;; esac
+        mkdir packages
+        count=0
+        while read -r digest name; do
+            [[ $name == "kernel-xxtxtop-$krel-"*".$machine.rpm" ]] || continue
+            [[ $name =~ ^[0-9a-zA-Z.+~-]+\.rpm$ ]]
+            curl --retry 4 --proto '=https' --proto-redir '=https' -fsSLo "packages/$name" "$release/$name"
+            printf '%s  %s\n' "$digest" "packages/$name" | sha256sum --strict -c -
+            count=$((count + 1))
+        done < SHA256SUMS
+        [[ $count == 2 ]]
+        cache_mount=(-v "$PWD/packages:/var/cache/zypp/packages/xxtx-$arch")
     fi
     docker pull --platform "linux/$arch" "$image"
     [[ $(docker image inspect "$image" --format '{{.Architecture}}') == "$arch" ]]
     docker run --rm -v "$GITHUB_WORKSPACE/keys/release.asc:/project-key.asc:ro" -v "$PWD/xxtx.repo:$repodir/xxtx.repo:ro" \
-        -v "$formats:/checks:ro" -e "DISTRO=$platform" -e "ARCH=$arch" -e "KREL=$krel" \
+        "${cache_mount[@]}" -v "$formats:/checks:ro" -e "DISTRO=$platform" -e "RPM_ARCH=$arch" -e "KREL=$krel" \
         "$image" bash /checks/public-rpm-client.sh
 fi

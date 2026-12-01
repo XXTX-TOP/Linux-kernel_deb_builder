@@ -1,5 +1,8 @@
 import json
+import os
 import re
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -21,3 +24,23 @@ class PublicTargets(unittest.TestCase):
                     self.assertRegex(image, r"^[\w./-]+@sha256:[0-9a-f]{64}$")
                     expected.append((arch, distro))
         self.assertCountEqual(actual, expected)
+
+    def test_rpm_verification_only_accepts_depmod_timestamp_changes_without_regeneration(self):
+        with tempfile.TemporaryDirectory() as directory:
+            rpm = Path(directory, "rpm")
+            rpm.write_text('#!/bin/sh\nprintf "%s\\n" "$DIFFERENCE"\nexit 1\n')
+            rpm.chmod(0o755)
+            cases = (
+                (".......T.    /usr/lib/modules/1.2/modules.dep", True),
+                (".......T.    /usr/lib/modules/1.2/kernel/module.ko", False),
+                (".M.....T.    /usr/lib/modules/1.2/modules.dep", False),
+                ("..5....T.    /usr/lib/modules/1.2/kernel/module.ko", False),
+            )
+            for difference, allowed in cases:
+                with self.subTest(difference=difference):
+                    result = subprocess.run(
+                        ["bash", str(ROOT / "scripts/formats/rpm-verify.sh"), "1.2"],
+                        env={**os.environ, "PATH": directory + ":" + os.environ["PATH"], "DIFFERENCE": difference},
+                        capture_output=True,
+                    )
+                    self.assertEqual(result.returncode == 0, allowed)
