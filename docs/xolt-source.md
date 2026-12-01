@@ -35,6 +35,12 @@
 
 两行分别来自不同宿主。每行的 A、B 可直接比较。工具链自身的自举时间、桌面 Generic 配置的构建时间及内核运行性能均需另外测量。
 
+#### Clang 23.1.6 在 ARM64 上的实测
+
+两种源码工具链使用同一份内核训练数据。带 BOLT 的候选用 50 分 29 秒完成源码构建和工具自测，再用 30 分 14 秒完成 Generic 编译、启动和发行版安装验证。对照组在验证同一镜像摘要后，以 30 分 46 秒完成相同的 Generic 验证。外部模块由各自生成头文件的编译器在 Debian 和 Ubuntu 客户端中实际编译。[PGO + ThinLTO](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46510147687) · [PGO + ThinLTO + BOLT](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46510148943)
+
+在同一台 ARM64 运行器以 A、B、B、A 顺序冷编译 Linux 7.3.6 Minimal，四个包内内核均启动成功。PGO + ThinLTO 两次为 181、182 秒，中位数 181.5 秒。加 BOLT 后为 174、180 秒，中位数 177 秒，降幅 2.48%。两组的打包时间均为 7、6 秒，整个对照用时 17 分 04 秒。[四次构建、配置与启动证据](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/46594300819)
+
 ### 工具链更新事件
 
 `toolchain-updated` 通过生产运行编号解析本次实际产生的原生镜像。载荷示例为 `{"run_id":12345,"architecture":"arm64","component":"gcc"}`，架构与组件可省略。常规工具链通过该次运行的原生 digest 工件、build/index/measure 结果及镜像 revision 核验来源。kernel.org Clang 仅接受完成双架构发布的对照运行，验证原生 manifest、双启动报告记录的镜像配置 digest，以及镜像内的上游签名来源与归档 SHA-256。XOLT 源码镜像还须通过完整内核晋级、具体尝试的 OCI 来源签发核验及镜像自测。每个选中的 digest 在对应架构 runner 完整编译当前稳定版 Minimal，随后验证包、QEMU 启动和 Debian/Ubuntu 安装。报告关联生产运行、尝试、提交、工件 ID、工件摘要和实际 OCI 引用。[按生产运行复测](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/workflows/toolchain-retest.yml)
