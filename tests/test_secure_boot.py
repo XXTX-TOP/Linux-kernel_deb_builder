@@ -18,3 +18,8 @@ class SecureBootTests(unittest.TestCase):
                 else:
                     with self.assertRaises(ValueError):
                         verify(None)
+
+    def test_both_native_runner_paths_select_secure_firmware(self):
+        script = (Path(__file__).resolve().parents[1] / "scripts/images/build.sh").read_text()
+        for path in ("OVMF/OVMF_CODE_4M.secboot.fd", "AAVMF/AAVMF_CODE.secboot.fd"):
+            self.assertIn("fw=/usr/share/" + path, script)

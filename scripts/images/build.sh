@@ -97,6 +97,8 @@ if [[ $secure == true ]]; then
         fw=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd
         board=q35,smm=on
         extra=(-global 'driver=cfi.pflash01,property=secure,value=on')
+    else
+        fw=/usr/share/AAVMF/AAVMF_CODE.secboot.fd
     fi
 else
     cp "$vars" vars.fd
@@ -112,4 +114,6 @@ if [[ -r /dev/kvm && -w /dev/kvm ]]; then accel=kvm; cpu=host; fi
 pid=$!
 python3 "$repo/scripts/images/boot-probe.py" "$work/guest.sock" "$release" "$machine" "$out/guest.json" --secure-boot "$secure"
 cp "$bundle/build-info.json" "$out/input.json"
-(cd "$out" && sha256sum "$base.efi" "$base.qcow2" > SHA256SUMS)
+files=("$base.efi" "$base.qcow2")
+if [[ $secure == true ]]; then files+=(test-certificate.pem); fi
+(cd "$out" && sha256sum "${files[@]}" > SHA256SUMS)

@@ -48,10 +48,10 @@ jobs:
           version=$(jq -r .version bundle/build-info.json 2>/dev/null || true)
           compiler=$(jq -r .compiler bundle/build-info.json 2>/dev/null || true)
           jq -n --arg arch "$ARCH" --arg version "$version" --arg profile "$PROFILE" --arg compiler "$compiler" \
-            --arg status "$status" --argjson seconds "$seconds" \
+            --arg status "$status" --argjson secure "$SECURE_BOOT" --argjson seconds "$seconds" \
             '{schema_version:1,suite:"boot-images",$arch,$version,$profile,$compiler,baseline:null,
               environment:"Debian trixie root disk, QEMU UEFI, systemd-stub UKI",
-              tests:[{name:"uki-on-qcow2-installed-system",$status,$seconds,
+              tests:[{name:(if $secure then "secure-boot-uki-on-qcow2" else "uki-on-qcow2-installed-system" end),$status,$seconds,
                 detail:"UKI on the GPT ESP; guest.json records uname, systemd, EFI state, root FS and native kernel package identity."}]}' > results/report.json
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
