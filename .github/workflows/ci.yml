@@ -80,7 +80,7 @@ jobs:
             run: |
               /usr/bin/python3 scripts/xao/workflow-lint.py "$(command -v actionlint)"
               shellcheck --severity=warning build_action.sh config_setup.sh scripts/*.sh scripts/lab/*.sh packaging/*.sh \
-                packaging/xkernel/{postinst,prerm,postrm} .github/actions/setup-kernel/*.sh scripts/lab/*.sh
+                packaging/xkernel/{postinst,prerm,postrm} .github/actions/setup-kernel/*.sh scripts/alpine/*.sh
       - name: Run Python unit tests
         run: /usr/bin/python3 -m unittest discover -v -s tests
       - name: Build and inspect the xkernel Debian package

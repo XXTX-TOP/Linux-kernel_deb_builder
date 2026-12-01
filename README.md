@@ -29,6 +29,8 @@ sudo apt install linux-xxtxtop-desktop
 
 在 [Releases](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/releases) 可下载单个包、各架构实际配置、构建信息和启动日志。固定版本的 APT 地址为 `https://github.com/XXTX-TOP/Linux-kernel_deb_builder/releases/download/<标签>/`，suite 同样填写 `./`。下载资产到同一目录后，可用 `gpgv --keyring /etc/apt/keyrings/xxtx-linux-kernel.gpg SHA256SUMS.sig SHA256SUMS` 验签，再用 `sha256sum -c SHA256SUMS` 校验文件。
 
+Alpine 3.23 用户可通过签名 APK 源安装 `linux-xxtxtop`，同时获得当前架构的内核、模块和开发头文件。[Alpine 公钥与订阅步骤](docs/alpine-feed.md)
+
 ## 构建与下载
 
 1. 在 **Actions → Build kernel deb packages → Run workflow** 中选择发布通道和架构。默认的 `stable` 和 `all` 会构建两个架构的最新正式版。也可单选 `amd64` 或 `arm64`。[打开工作流](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/workflows/build.yml)
