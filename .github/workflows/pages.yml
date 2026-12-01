@@ -12,6 +12,7 @@ on:
       - scripts/apt_mirrors.py
       - scripts/center-data.py
       - scripts/xao/pages-refresh.py
+      - scripts/xao/export-pages.sh
       - scripts/center_records.py
       - scripts/lab_records.py
       - tests/test_center_data.py
@@ -94,7 +95,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python3 scripts/center-data.py --repository "$GITHUB_REPOSITORY" --output web/dist/api/v1 --artifact-cache "$RUNNER_TEMP/pages-evidence"
+          bash scripts/xao/export-pages.sh python3 scripts/center-data.py --repository "$GITHUB_REPOSITORY" --output web/dist/api/v1 --artifact-cache "$RUNNER_TEMP/pages-evidence"
       - if: steps.freshness.outputs.refresh == 'true' && steps.evidence.outputs.cache-hit != 'true'
         run: python3 scripts/xao/prune-pages-cache.py "$RUNNER_TEMP/pages-evidence"
       - if: steps.freshness.outputs.refresh == 'true' && steps.evidence.outputs.cache-hit != 'true'
