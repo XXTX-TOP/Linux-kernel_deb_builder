@@ -12,7 +12,7 @@
 gh workflow run formats.yml -R XXTX-TOP/Linux-kernel_deb_builder --ref triple -f source_ref=kernel-v7.3.6-r1079 -f architecture=all -f profile=generic -f format=all
 ```
 
-**Publish verified distribution formats** 对一个已完成的双架构全格式运行进行签发。RPM 包和 DNF repomd、Pacman 包与仓库数据库、总 SHA256SUMS 分别有项目签名。源码构建证据和每一架构的原始内核修订保存在发行资产的 input JSON 中。分发使用独立 `formats-v…` 标签，DEB 的滚动 APT 地址继续指向稳定内核发行。
+**Publish verified distribution formats** 对一个已完成的双架构全格式运行进行签发。签发前逐个下载并核对目标发行版的原生安装报告，检查镜像摘要、内核版本及外部模块和卸载测试的完成记录。旧作业缺少完成记录时，需要先重新运行打包与安装验证。RPM 包和 DNF repomd、Pacman 包与仓库数据库、总 SHA256SUMS 分别有项目签名。源码构建证据和每一架构的原始内核修订保存在发行资产的 input JSON 中。分发使用独立 `formats-v…` 标签，DEB 的滚动 APT 地址继续指向稳定内核发行。
 
 openEuler 24.03 LTS SP3 的安装测试只读取提供所需二进制依赖的 OS 和 update 仓库。DNF 可以在 Berkeley OCF、xTom Düsseldorf 和上游仓库之间重试，并用发行版镜像配置的公钥校验 RPM。公开客户端还会用项目公钥校验内核包和仓库索引。[openEuler 镜像目录](https://www.openeuler.org/en/mirror/list/)
 

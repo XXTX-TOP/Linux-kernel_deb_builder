@@ -34,5 +34,20 @@ def validate(root, arch):
         raise ValueError('Expected Pacman kernel and headers')
 
 
+def validate_install(report, arch, distro, image, info):
+    result = json.loads((report / 'report.json').read_text())
+    if (result['schema_version'] != 1 or info['arch'] != arch or result['arch'] != arch or result['version'] != info['version']
+            or result['environment'] != image or result['suite'] != 'RPM installation'
+            or len(result['tests']) != 1 or result['tests'][0]['name'] != distro
+            or result['tests'][0]['status'] != 'PASS' or result['tests'][0]['seconds'] <= 0):
+        raise ValueError('Unexpected installation report')
+    lines = (report / 'install.log').read_text(errors='replace').splitlines()
+    if not lines or lines[-1] != "XXTX_RPM_VERIFIED " + info['kernelrelease']:
+        raise ValueError('Missing completed RPM installation and removal checks')
+
+
 if __name__ == '__main__':
-    validate(Path(sys.argv[1]),sys.argv[2])
+    if sys.argv[1] == '--install':
+        validate_install(Path(sys.argv[2]), *sys.argv[3:6], json.loads(Path(sys.argv[6]).read_text()))
+    else:
+        validate(Path(sys.argv[1]), sys.argv[2])

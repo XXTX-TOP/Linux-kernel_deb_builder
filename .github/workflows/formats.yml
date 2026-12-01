@@ -71,13 +71,15 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: {name: 'kernel-formats-${{ matrix.arch }}', path: formats}
       - id: install
+        shell: bash
         run: |
           mkdir report
           date +%s > report/start
           jq -er .kernelrelease formats/input.json > kernelrelease
           docker pull --platform "linux/$ARCH" "$IMAGE"
           [[ $(docker image inspect "$IMAGE" --format '{{.Architecture}}') == "$ARCH" ]]
-          docker run --rm -v "$PWD/formats:/bundle:ro" -v "$PWD/kernelrelease:/kernelrelease:ro" -v "$PWD/scripts/formats/test-rpm.sh:/test.sh:ro" -v "$PWD/scripts/formats/dnf-install.sh:/dnf-install.sh:ro" -e DISTRO "$IMAGE" bash /test.sh 2>&1 | tee report/install.log
+          docker run --rm -v "$PWD/formats:/bundle:ro" -v "$PWD/kernelrelease:/kernelrelease:ro" -v "$PWD/scripts/formats/test-rpm.sh:/test.sh:ro" -v "$PWD/scripts/formats/dnf-install.sh:/dnf-install.sh:ro" -v "$PWD/scripts/formats/rpm-verify.sh:/verify.sh:ro" -e DISTRO "$IMAGE" bash /test.sh 2>&1 | tee report/install.log
+          grep -Fxq "XXTX_RPM_VERIFIED $(<kernelrelease)" report/install.log
       - if: always()
         env: {RESULT: '${{ steps.install.outcome }}'}
         run: |
