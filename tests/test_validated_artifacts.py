@@ -81,3 +81,56 @@ class NativeSelectionTests(unittest.TestCase):
         sample[0][0]["workflow_run"]=dict(id=42,head_sha="b"*40,repository_id=7,head_repository_id=8)
         with self.assertRaisesRegex(ValueError,"origin"):
             index(sample).select("arm64","minimal")
+
+    def test_cli_reads_paginated_api_validates_exact_receipt_then_unpacks_selected_digest(self):
+        from contextlib import redirect_stdout
+        import hashlib
+        import io
+        import json
+        import os
+        import subprocess
+        import tempfile
+        import zipfile
+        import validated_artifacts as module
+
+        rows, job, proofs = data("arm64", 2)
+        package, receipt = rows
+        def encoded(names):
+            stream = io.BytesIO()
+            with zipfile.ZipFile(stream, "w") as z:
+                for name in names:
+                    z.writestr(name, json.dumps(proofs[receipt["id"]]))
+            return stream.getvalue()
+        zip_bytes = encoded(["build-provenance.json"])
+        receipt.update(size_in_bytes=len(zip_bytes), digest="sha256:" + hashlib.sha256(zip_bytes).hexdigest())
+        repo = dict(full_name="o/r", id=26)
+        run = dict(id=42, repository=repo, head_repository=repo, head_sha=job["head_sha"], run_attempt=3)
+        def api(cmd, **kwargs):
+            url = cmd[-1]
+            if url.endswith("artifacts?per_page=100"):
+                return json.dumps([{"artifacts": rows}]).encode()
+            if url.endswith("jobs?filter=all&per_page=100"):
+                return json.dumps([{"jobs": [job]}]).encode()
+            if url.endswith("/zip"):
+                return zip_bytes
+            return json.dumps(run).encode()
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, GITHUB_REPOSITORY="o/r"), \
+                patch.object(subprocess, "check_output", side_effect=api), patch.object(subprocess, "run") as unzip:
+            args = ["validated_artifacts.py", "--run-id", "42", "--sha", job["head_sha"], "--attempt", "2",
+                    "--version", "7.3.6", "--arch", "arm64", "--profile", "minimal", "--unpack", tmp]
+            with patch.object(sys, "argv", args), redirect_stdout(io.StringIO()) as stream:
+                module.main()
+            selected = json.loads(stream.getvalue())
+            self.assertEqual((package["id"], 2, job["id"]), (selected["id"], selected["attempt"], selected["validation_job_id"]))
+            self.assertEqual(["unzip", str(package["id"]), package["digest"], Path(tmp)], unzip.call_args.args[0][-4:])
+            with self.assertRaisesRegex(ValueError, "attempt ceiling"):
+                module.RunIndex.fetch("o/r", 42, job["head_sha"], 4)
+            run["head_repository"] = dict(repo, id=33)
+            with self.assertRaisesRegex(ValueError, "repository or commit"):
+                module.RunIndex.fetch("o/r", 42)
+            zip_bytes = encoded(["other.json"])
+            with self.assertRaisesRegex(ValueError, "artifact digest"):
+                module.receipt_json("o/r", receipt)
+            receipt.update(size_in_bytes=len(zip_bytes), digest="sha256:" + hashlib.sha256(zip_bytes).hexdigest())
+            with self.assertRaisesRegex(ValueError, "receipt ZIP"):
+                module.receipt_json("o/r", receipt)
