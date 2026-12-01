@@ -73,3 +73,5 @@ mapfile -t names < <(rpm -qp --queryformat '%{NAME}\n' ./*.rpm)
 [[ ${#names[@]} == 2 ]]
 sudo zypper install --from "xxtx-$arch" "${names[@]}"
 ```
+
+每次新签发格式 Release 后，签发作业留下包含固定标签的发布记录。下载中心确认该版本的软件源上线后，自动启动一次公开客户端矩阵。部署重试会查看同一标签的既有运行，手工复测可从 **Verify public signed RPM and Pacman repositories** 指定标签启动。

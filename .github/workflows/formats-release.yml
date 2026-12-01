@@ -35,7 +35,8 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: {name: signed-formats, path: delivery}
-      - env: {GH_TOKEN: '${{ github.token }}', INPUT_RUN: '${{ inputs.run_id }}'}
+      - id: publish
+        env: {GH_TOKEN: '${{ github.token }}', INPUT_RUN: '${{ inputs.run_id }}'}
         run: |
           gpg --batch --dearmor -o "$RUNNER_TEMP/project.gpg" keys/release.asc
           cd delivery
@@ -51,3 +52,11 @@ jobs:
           fi
           gh release upload "$tag" --clobber ./*
           gh release edit "$tag" --draft=false --latest=false
+          printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$tag" > "$RUNNER_TEMP/published-tag"
+      - if: steps.publish.outputs.tag != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: public-clients-for-${{ steps.publish.outputs.tag }}
+          path: ${{ runner.temp }}/published-tag
+          if-no-files-found: error
