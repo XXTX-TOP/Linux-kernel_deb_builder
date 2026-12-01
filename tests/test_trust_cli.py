@@ -208,3 +208,37 @@ class AlpineReleaseAudit(unittest.TestCase):
             (assets / key).write_text("untrusted")
             with self.assertRaisesRegex(ValueError, "pinned project key"):
                 module.inventory(assets, signed, "alpine-v7.3.7-r3")
+
+
+@unittest.skipUnless(importlib.util.find_spec("jsonschema"), "Requires jsonschema")
+class OfflineSchemas(unittest.TestCase):
+    def test_pinned_digest_and_offline_cross_schema_validation(self):
+        import hashlib
+        import io
+        module = load("validate")
+        schema = {"type": "object", "required": ["format"]}
+        raw = json.dumps(schema).encode()
+        digest = hashlib.sha256(raw).hexdigest()
+        with patch.object(module, "urlopen", side_effect=lambda *a, **kw: io.BytesIO(raw)):
+            self.assertEqual(schema, module.verified_schema("https://fixture/", "bom", digest))
+            with self.assertRaisesRegex(ValueError, "checksum mismatch"):
+                module.verified_schema("https://fixture/", "bom", "a" * 64)
+        with tempfile.TemporaryDirectory() as directory:
+            sp, cd = Path(directory) / "release.spdx.json", Path(directory) / "release.cdx.json"
+            sp.write_text('{"spdxVersion":"SPDX-2.3"}')
+            local_uri = "http://cyclonedx.org/schema/jsf-0.82.schema.json"
+            def local_schema(base, name, digest):
+                self.assertRegex(digest, r"^[a-f0-9]{64}$")
+                if name.startswith("bom-"):
+                    return {"$ref": local_uri}
+                return {"type": "object"}
+            with patch.object(module, "verified_schema", side_effect=local_schema):
+                for version in ("1.6", "1.7"):
+                    cd.write_text(json.dumps({"specVersion": version}))
+                    module.validate(sp, cd)
+                cd.write_text('{"specVersion":"2.0"}')
+                with self.assertRaisesRegex(ValueError, "Unsupported"):
+                    module.validate(sp, cd)
+            # Unsupported refs must fail locally instead of opening a network connection.
+            with self.assertRaisesRegex(Exception, "Unregistered schema reference"):
+                module.validate_offline({"$ref": "https://unregistered.example/schema"}, {}, {})

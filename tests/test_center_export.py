@@ -121,3 +121,108 @@ class CenterExport(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'digest mismatch'):
             self.module['artifact_files'](API, row, cache, {'report.json'})
         self.assertFalse(path.exists())
+
+    def test_native_metadata_matches_validation_job_and_preserves_archive_provenance(self):
+        cache = Path(self.temp)
+        arch = "arm64"
+        info = json.loads((SIGNED / "build-info-arm64.json").read_text())
+        sha = info["tested_commit"]
+        start, uploaded, stop = ("2026-11-30T12:00:00Z", "2026-11-30T12:01:00Z", "2026-11-30T12:02:00Z")
+        log = (f"Testing debian:trixie-slim (sha256:{'a'*64}) on arm64\n"
+               f"Install, initramfs, external module and purge passed: linux-image-{info['kernelrelease']} {info['deb_version']} (arm64)\n")
+        blobs = {"build-info.json": json.dumps(info).encode(), "compatibility.log": log.encode(),
+                 "kernel.config": b"CONFIG_MODULES=y\n", "ccache.txt": b"Hits: 3 / 4 (75%)\n"}
+        blobs["SHA256SUMS"] = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in blobs.items()).encode()
+        def artifact(artifact_id, name, files):
+            stream = io.BytesIO()
+            with zipfile.ZipFile(stream, "w") as bundle:
+                for filename, contents in files.items():
+                    bundle.writestr(filename, contents)
+            data = stream.getvalue()
+            digest = hashlib.sha256(data).hexdigest()
+            (cache / digest).write_bytes(data)
+            return dict(id=artifact_id, name=name, size=len(data), created_at=uploaded, url=f"fixture/{artifact_id}",
+                        expired=False, digest="sha256:" + digest, workflow_run=dict(id=11, head_sha=sha,
+                                                                                    repository_id=7, head_repository_id=7))
+        image = artifact(1, "linux-7.3.7-arm64", blobs)
+        metadata = artifact(2, "metadata-7.3.7-arm64-generic", blobs)
+        lab = artifact(3, "lab-report-compile", {
+            "report.json": json.dumps(dict(schema_version=1, suite="compile", arch=arch,
+                                           tests=[dict(name="modules", status="PASS", seconds=3)]))})
+        job = dict(name="Validate 7.3.7 · arm64", conclusion="success", head_sha=sha, labels=["ubuntu-24.04-arm"],
+                   run_attempt=1, started_at=start, completed_at=stop, id=4)
+        run = dict(path=".github/workflows/build.yml", id=11, sha=sha, attempt=1, started_at=start,
+                   url=self.run_url, jobs=[job], artifacts=[image, metadata, lab], conclusion="success")
+        result = {key: [] for key in ("lab", "benchmarks", "configs", "compatibility", "compile_records")}
+        self.module["collect_artifacts"](API, [run], cache, result)
+        self.assertEqual((4, 1), (image["validated_job"], image["validated_attempt"]))
+        record, = result["compile_records"]
+        self.assertEqual((metadata["url"], 75.0), (record["url"], record["ccache_hit_percent"]))
+        self.assertEqual(result["configs"][0]["values"]["CONFIG_MODULES"], "y")
+        self.assertEqual("debian:trixie-slim", result["compatibility"][0]["distribution"])
+        self.assertEqual("modules", result["lab"][0]["name"])
+        metadata["created_at"] = "2026-11-30T11:01:00Z"
+        result = {key: [] for key in result}
+        self.module["collect_artifacts"](API, [run], cache, result)
+        self.assertEqual(image["url"], result["compile_records"][0]["url"])
+        image["workflow_run"]["head_sha"] = "0"*40
+        result = {key: [] for key in result}
+        self.module["collect_artifacts"](API, [run], cache, result)
+        self.assertEqual([], result["compile_records"])
+
+    def test_recovery_log_requires_one_architecture_and_a_completed_recovery(self):
+        record = dict(path=".github/workflows/recover.yml", conclusion="success",
+                      artifacts=[dict(name="recovered-7.3.7-amd64-generic", expired=False)],
+                      jobs=[dict(conclusion="success", name="recover", id=66, url=self.run_url + "/job/66")])
+        log = (f"Testing debian:trixie-slim (sha256:{'a'*64}) on amd64\n"
+               "Install, initramfs, external module and purge passed: linux-image-7.3.7 7.3.7-10 (amd64)\n")
+        rows = dict(compatibility=[])
+        with patch.object(subprocess, "check_output", return_value=log.encode()) as download:
+            self.module["recovery_checks"](API, record, rows)
+            row, = rows["compatibility"]
+            self.assertEqual(("recovery_job", "amd64"), (row["source_kind"], row["arch"]))
+            record["artifacts"].append(dict(name="recovered-7.3.7-arm64-generic", expired=False))
+            self.module["recovery_checks"](API, record, rows)
+            download.assert_called_once()
+
+    def test_analytics_snapshot_checks_producer_and_summary_identity(self):
+        report = dict(schema_version=1, repository=PROJECT, source=self.run_url)
+        payload = io.BytesIO()
+        with zipfile.ZipFile(payload, "w") as bundle:
+            bundle.writestr("actions-analytics.json", json.dumps(report))
+        raw = payload.getvalue()
+        digest = hashlib.sha256(raw).hexdigest()
+        cache = Path(self.temp)
+        (cache / digest).write_bytes(raw)
+        run = dict(self.run, id=111, path=".github/workflows/actions-analytics.yml", repository=dict(id=9))
+        asset = dict(id=20, name="xao-analytics-111-1", expired=False, workflow_run=dict(head_sha=run["head_sha"]),
+                     size_in_bytes=len(raw), digest="sha256:" + digest)
+        runs = [dict(run, head_repository=dict(id=11)), run]
+        self.responses[API + "/actions/workflows/4/runs?status=success&branch=triple&per_page=3"] = {"workflow_runs":runs}
+        self.responses[API + "/actions/runs/111/artifacts?per_page=100"] = {"artifacts":[dict(asset, expired=True), asset]}
+        with patch.dict(self.module, gh_api=self.responses.__getitem__):
+            self.assertEqual([report], self.module["analytics_snapshot"](API, self.meta, cache))
+            run["html_url"] += "/wrong"
+            with self.assertRaisesRegex(ValueError, "identity mismatch"):
+                self.module["analytics_snapshot"](API, self.meta, cache)
+
+    def test_previous_pages_history_is_bounded_and_restricts_redirects(self):
+        from urllib.error import HTTPError
+        from unittest.mock import Mock
+
+        stream = Mock()
+        handler = []
+        def opener(redirect):
+            handler.append(redirect)
+            return stream
+        with patch.dict(self.module, build_opener=opener):
+            stream.open.return_value = io.BytesIO(b'{"items":[]}')
+            self.assertEqual({"items":[]}, self.module["previous_statistics"](PROJECT))
+            stream.open.assert_called_once_with("https://owner.github.io/project/api/v1/statistics.json", timeout=20)
+            with self.assertRaisesRegex(ValueError, "same GitHub Pages"):
+                handler[0].redirect_request(None, None, 302, "", {}, "https://outside.example/data.json")
+            stream.open.return_value = io.BytesIO(b'{"items":[]}')
+            with self.assertRaisesRegex(ValueError, "too large"):
+                self.module["previous_statistics"](PROJECT, limit=4)
+            stream.open.side_effect = HTTPError("https://example.org/", 404, "", {}, None)
+            self.assertIsNone(self.module["previous_statistics"](PROJECT))
