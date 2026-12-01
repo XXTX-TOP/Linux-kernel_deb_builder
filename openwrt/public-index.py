@@ -11,6 +11,17 @@ def run(*cmd, **kw):
     return subprocess.run(cmd, check=True, **kw)
 
 
+def verify_images(images, assets):
+    if not images:
+        raise ValueError("Signed firmware manifest contains no images")
+    for image in images:
+        name = image["name"]
+        asset = assets.get(name)
+        if (not re.fullmatch(r"[a-zA-Z0-9._+-]+", name) or not asset or
+                asset["size"] != image["bytes"] or asset.get("digest") != "sha256:" + image["sha256"]):
+            raise ValueError("Public firmware asset differs from its signed manifest")
+
+
 def main(repository, output):
     if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository):
         raise ValueError('Invalid repository')
@@ -33,10 +44,11 @@ def main(repository, output):
             if info.get('version') != match[1] or str(info.get('run_id')) != match[2]:
                 raise ValueError('Release tag does not match signed firmware metadata')
             base = f'https://github.com/{repository}/releases/download/{tag}/'
-            names = {a['name'] for a in row['assets'] if a['state']=='uploaded' and a['browser_download_url']==base+a['name']}
-            if not {'upgrade.json','upgrade.json.sig','SHA256SUMS','SHA256SUMS.sig'} <= names or any(
-                not re.fullmatch(r'[a-zA-Z0-9._+-]+', i['name']) or i['name'] not in names for i in info['images']):
-                raise ValueError('Public release assets are incomplete')
+            assets = {a["name"]: a for a in row["assets"] if a["state"] == "uploaded"
+                      and a["browser_download_url"] == base + a["name"]}
+            if not {"upgrade.json", "upgrade.json.sig", "SHA256SUMS", "SHA256SUMS.sig"} <= assets.keys():
+                raise ValueError("Public release assets are incomplete")
+            verify_images(info["images"], assets)
             result.append(dict(tag=tag, target=info['target'], device=info['device'], edition=info['edition'],
                 version=info['version'], mode=info['mode'], kernel=info['kernel'],
                 upstream_kmod_abi_matches=info.get('upstream_kmod_abi_matches', True), published_at=row['published_at'], url=base, evidence=info['evidence']))

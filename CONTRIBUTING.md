@@ -63,7 +63,7 @@ lintian --profile debian --fail-on error "$stage/xkernel_1.0-1_all.deb"
 
 通过条件为 `src/kernel_builder/` 语句覆盖率至少 90%、全部维护中的 Python 语句覆盖率至少 80%、每个 Python 函数的 McCabe 复杂度至多 10。可信发布和内核构建继续执行原有的 Project checks。独立工作流有任何一项未达标就返回失败，附件保留逐文件语句结果和 Ruff C901 函数位置。静态语句覆盖率由自动测试测量，外部环境的启动及硬件验证仍按实际作业记录。
 
-在 Ubuntu 安装 `ccache`、`qemu-system-x86`、`apt-utils`，进入贡献指南所列虚拟环境后执行以下命令，生成与 Actions 相同的两份 JSON。
+在 Ubuntu 安装 `ccache`、`qemu-system-x86`、`apt-utils`、`signify-openbsd`，进入贡献指南所列虚拟环境后执行以下命令，生成与 Actions 相同的两份 JSON。
 
 ```bash
 python -m pip install --require-hashes --only-binary=:all: -r .github/quality/coverage-requirements.txt -r scripts/kernel-mcp/requirements.txt
