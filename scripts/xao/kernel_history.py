@@ -15,7 +15,7 @@ from schedule import upstream
 from store import Queue
 
 ROOT = 'https://cdn.kernel.org/pub/linux/kernel/'
-VERSION = r'[0-9]+\.[0-9]+(?:\.[0-9]+)*(?:[a-zA-Z]\+?)?'
+VERSION = r'[0-9]+\.[0-9]+(?:\.[0-9]+)*(?:[a-zA-Z]\+?|-dontuse)?'
 FORMATS = ('xz', 'bz2', 'gz', 'Z', 'z')
 SERIES = r'v[0-9]+\.(?:[0-9]+|x)(?:\.[0-9]+)?/'
 
@@ -44,7 +44,7 @@ def listing(folder):
 def directories(folder, links):
     if not folder:
         return [s for s in links if re.fullmatch(SERIES, s) or s == 'Historic/']
-    allowed = {'Historic/': {'old-versions/', 'v0.99/'}, 'Historic/old-versions/': {'old/'},
+    allowed = {'Historic/': {'old-versions/', 'v0.99/'}, 'Historic/old-versions/': {'old/', 'tytso/'},
                'v2.6/': {'longterm/'}}
     return [folder + s for s in links if s in allowed.get(folder, ()) or
             (folder.endswith('/longterm/') and re.fullmatch(SERIES, s))]
@@ -53,12 +53,13 @@ def directories(folder, links):
 def sources(folder, links):
     for href in sorted(links):
         name = unquote(href)
-        tar = re.fullmatch(rf'linux-({VERSION})\.tar\.(xz|bz2|gz|Z|z)', name)
+        prefix = r'(?:linux-|v)' if folder == 'v1.1/' else 'linux-'
+        tar = re.fullmatch(rf'{prefix}({VERSION})\.tar\.(xz|bz2|gz|Z|z)', name)
         patch = re.fullmatch(rf'patch-({VERSION})\.(xz|bz2|gz|Z|z)', name)
-        old = re.fullmatch(r'patch([0-9]+)\.(xz|bz2|gz|Z|z)', name) if folder == 'v1.0/' else None
+        old = re.fullmatch(r'patch([0-9]+)\.(xz|bz2|gz|Z|z)', name) if folder in ('v1.0/', 'v1.1/') else None
         match = tar or patch or old
         if match:
-            version = '1.0.' + match[1] if old else match[1]
+            version = folder[1:-1] + '.' + match[1] if old else match[1]
             kind = 'tarball' if tar else 'patch'
             ext = match[2]
             signature = href.rsplit('.', 1)[0] + '.sign'
@@ -175,7 +176,9 @@ def next_source(catalog, published, requested, previous):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
-    parser.add_argument('--source-version', default='')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--source-version', default='')
+    mode.add_argument('--catalog-only', action='store_true')
     args = parser.parse_args()
     rows = inventory()
     stable = upstream('stable')
@@ -194,6 +197,8 @@ def main():
     cursor = args.directory / 'source-cursor.txt'
     selected = next_source(catalog, set(tags), args.source_version, cursor.read_text().strip() if cursor.exists() else '')
     write_catalog(args.directory, catalog)
+    if args.catalog_only:
+        version, selected = '', {}
     if selected and not args.source_version:
         cursor.write_text(selected['version'] + '\n')
     print(f'{len(catalog)} upstream/project versions. Next historical build: {version or "none"}.')

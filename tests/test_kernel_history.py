@@ -20,8 +20,9 @@ class KernelHistoryTests(unittest.TestCase):
     def test_upstream_trees_signatures_and_patch_only_versions(self):
         def release(v):
             return [f'linux-{v}.tar.gz', f'linux-{v}.tar.xz', f'linux-{v}.tar.sign']
-        folders = {'': ['v7.x/', 'v3.x/', 'v1.0/', 'Historic/', 'v2.6/', 'tools/'],
-                   'Historic/': ['linux-0.01.tar.gz', 'old-versions/'], 'Historic/old-versions/': ['old/'],
+        folders = {'': ['v7.x/', 'v3.x/', 'v1.0/', 'v1.1/', 'Historic/', 'v2.6/', 'tools/'],
+                   'Historic/': ['linux-0.01.tar.gz', 'old-versions/'], 'Historic/old-versions/': ['old/', 'tytso/'],
+                   'Historic/old-versions/tytso/': ['linux-0.10.tar.gz'], 'v1.1/': ['v1.1.0.tar.xz', 'patch2.gz'],
                    'Historic/old-versions/old/': ['linux-0.95c%2B.tar.gz'],
                    'v7.x/': release('7.3.7') + ['linux-7.3.6.tar.xz', 'linux-7.4-rc1.tar.xz'],
                    'v3.x/': release('3.6') + release('3.7'), 'v1.0/': ['patch1.gz', 'patch1.xz'],
@@ -33,6 +34,9 @@ class KernelHistoryTests(unittest.TestCase):
         self.assertEqual(rows['1.0.1']['source_kind'], 'patch')
         self.assertTrue(rows['1.0.1']['source'].endswith('patch1.xz'))
         self.assertIn('0.95c+', rows)
+        self.assertIn('0.10', rows)
+        self.assertIn('1.1.0', rows)
+        self.assertEqual(rows['1.1.2']['source_kind'], 'patch')
         self.assertNotIn('7.4-rc1', rows)
 
     def test_backfill_order_and_publication_evidence(self):

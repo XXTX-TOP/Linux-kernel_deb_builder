@@ -57,6 +57,7 @@ Kernel Center 展示采样窗口、运行器时间、排队时间、工件存储
 
 ```bash
 gh workflow run kernel-history.yml --ref triple
+gh workflow run kernel-history.yml --ref triple -f catalog_only=true
 gh workflow run build.yml --ref triple -f channel=exact -f version=7.3.5 -f architecture=all -f boot_test=true -f publish=true
 ```
 

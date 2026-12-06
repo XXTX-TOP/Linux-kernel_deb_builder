@@ -2,6 +2,7 @@ name: Index upstream kernel history and backfill signed packages
 on:
   workflow_dispatch:
     inputs:
+      catalog_only: {description: Refresh public links without starting builds or source releases, type: boolean, default: false}
       source_version: {description: Optional version for an upstream source Release, type: string}
   schedule:
     - cron: '43 2,8,14,20 * * *'
@@ -25,6 +26,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_VERSION: ${{ inputs.source_version }}
+          CATALOG_ONLY: ${{ inputs.catalog_only }}
         run: |
           set -euo pipefail
           data="$RUNNER_TEMP/kernel-history"
@@ -35,7 +37,10 @@ jobs:
             git -C "$data" fetch -q --depth=1 origin refs/heads/kernel-history
             git -C "$data" merge -q --ff-only FETCH_HEAD
           fi
-          python3 scripts/xao/kernel_history.py "$data" --source-version "$SOURCE_VERSION"
+          args=()
+          if [[ -n $SOURCE_VERSION ]]; then args+=(--source-version "$SOURCE_VERSION"); fi
+          if [[ $CATALOG_ONLY == true ]]; then args+=(--catalog-only); fi
+          python3 scripts/xao/kernel_history.py "$data" "${args[@]}"
           git -C "$data" add -- .
           if git -C "$data" diff --cached --quiet; then exit 0; fi
           git -C "$data" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm 'chore(history): refresh kernel archive and publication status'
