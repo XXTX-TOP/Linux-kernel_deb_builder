@@ -9,6 +9,7 @@ fi
 assets=$1 version=$2 revision=$3
 [[ -d "$assets" && -s "$assets/SHA256SUMS.sig" && "$version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
 [[ "$revision" =~ ^[1-9][0-9]*$ && "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+case ${RELEASE_CHANNEL:-stable} in stable|exact) ;; *) exit 2 ;; esac
 tag="kernel-v$version-r$revision"
 api="repos/$GITHUB_REPOSITORY"
 ref="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag"
@@ -70,6 +71,7 @@ else
     exit 1
 fi
 latest=true
+if [[ ${RELEASE_CHANNEL:-stable} == exact ]]; then latest=false; fi
 if [[ "$previous" =~ ^kernel-v([0-9.]+)-r([0-9]+)$ ]] &&
    dpkg --compare-versions "$version-$revision" lt "${BASH_REMATCH[1]}-${BASH_REMATCH[2]}"; then
     latest=false

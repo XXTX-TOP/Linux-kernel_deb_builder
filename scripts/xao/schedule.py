@@ -5,7 +5,7 @@ import os
 import re
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from github_api import REPOSITORY, repo
@@ -88,7 +88,9 @@ def exact_kernel(event, payload):
     if arch not in ('all','amd64','arm64') or profile not in ('generic','balanced','minimal'):
         raise ValueError('Invalid architecture or profile')
     version = upstream('exact', payload['version'])
-    return 'build.yml', dict(channel='exact',version=version,architecture=arch,profile=profile,boot_test=True,publish=False), 3 if event=='custom-kernel' else 7, 2 if arch=='all' else 1, version
+    publish = event == 'historical-kernel' and arch == 'all' and profile == 'generic'
+    inputs = dict(channel='exact', version=version, architecture=arch, profile=profile, boot_test=True, publish=publish)
+    return 'build.yml', inputs, 3 if event == 'custom-kernel' else 7, 4 if publish else (2 if arch == 'all' else 1), version
 
 
 def distribution(payload, context):
@@ -193,13 +195,24 @@ def request_key(workflow, inputs, identity, recipe):
     return hashlib.sha256(json.dumps([workflow, inputs, identity, recipe], sort_keys=True).encode()).hexdigest()[:28]
 
 
-def stable_request_key(rows, base, head):
-    """A stable release still missing after a completed attempt may retry once on a newer head."""
+def stable_request_key(rows, base, head, now=None):
+    """Coalesce active work. Retry missing deliveries after a new head or a cooled-down failure."""
     related = [row for row in rows.values() if row.get('base_key', row['key']) == base]
+    if not related:
+        return base
     for row in related:
-        if row['status'] != 'completed' or head in (row.get('run_commit'), row.get('requested_commit')):
+        if row['status'] != 'completed':
             return row['key']
-    return hashlib.sha256(f'{base}/{head}'.encode()).hexdigest()[:28] if related else base
+    same = [row for row in related if head in (row.get('run_commit'), row.get('requested_commit'))]
+    key = f'{base}/{head}'
+    if same:
+        last = max(same, key=lambda row: row.get('completed_at') or row.get('attempted_at', ''))
+        attempted = last.get('completed_at') or last.get('attempted_at')
+        if (len(same) >= 3 or last.get('conclusion') not in ('failure', 'timed_out', 'cancelled')
+            or not attempted or (now or datetime.now(timezone.utc)) - datetime.fromisoformat(attempted) < timedelta(hours=6)):
+            return last['key']
+        key += f'/{len(same)}'
+    return hashlib.sha256(key.encode()).hexdigest()[:28]
 
 
 def recipe_paths(workflow):
@@ -281,7 +294,7 @@ def enqueue(queue, event, payload, context):
     recipe = hashlib.sha256(tree).hexdigest()
     base = request_key(workflow, inputs, identity, recipe)
     head = os.environ['GITHUB_SHA']
-    key = stable_request_key(queue.rows, base, head) if event == 'kernel-upstream-updated' and inputs['publish'] else base
+    key = stable_request_key(queue.rows, base, head) if event in ('kernel-upstream-updated', 'historical-kernel') and inputs['publish'] else base
     if key in queue.rows:
         queue.rows[key]['duplicate_count'] = queue.rows[key].get('duplicate_count',0) + 1
         queue.save('coalesce equivalent request')
@@ -306,7 +319,7 @@ def main():
         if row['status'] == 'submitted':
             run = repo('/actions/runs/'+str(row['run_id']))
             if run['status'] == 'completed':
-                row.update(status='completed', conclusion=run['conclusion'], run_commit=run['head_sha'])
+                row.update(status='completed', conclusion=run['conclusion'], run_commit=run['head_sha'], completed_at=run.get('updated_at') or timestamp())
                 queue.save('record run conclusion')
     queued = sorted((r for r in queue.rows.values() if r['status'] == 'queued'),
                     key=lambda r: (r['priority'], r['created_at']))

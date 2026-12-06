@@ -38,7 +38,7 @@ jobs:
     if: needs.identify.outputs.event == 'kernel-build-completed'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions: {actions: write}
+    permissions: {actions: write, contents: read}
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
@@ -46,5 +46,10 @@ jobs:
           TAG: ${{ fromJSON(needs.identify.outputs.payload).tag }}
         run: |
           [[ $TAG =~ ^kernel-v[0-9]+\.[0-9]+(\.[0-9]+)?-r[1-9][0-9]*$ ]]
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [[ $latest != "$TAG" ]]; then
+            echo "Keeping the rolling Alpine feed on $latest." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           gh workflow run ecosystems.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH" \
             -f source="$TAG" -f arch=all -f ecosystem=alpine -f profile=generic -f publish_alpine=true

@@ -1,5 +1,5 @@
 name: Build kernel deb packages
-run-name: Build kernel deb packages ${{ inputs.xao_key && format('XAO-{0}', inputs.xao_key) || '' }}
+run-name: Build kernel deb packages ${{ inputs.channel == 'exact' && inputs.publish && format('archive Linux {0}', inputs.version) || '' }} ${{ inputs.xao_key && format('XAO-{0}', inputs.xao_key) || '' }}
 
 defaults:
   run:
@@ -81,7 +81,7 @@ on:
       test_incremental: {description: Measure a second make in the same output directory, type: boolean, default: false}
       cache: {description: Use compiler and source caches, type: boolean, default: true}
       boot_test: {description: Run QEMU boot verification, type: boolean, default: true}
-      publish: {description: Publish tested standard stable builds, type: boolean, default: false}
+      publish: {description: Publish tested standard stable or exact-version builds, type: boolean, default: false}
 
 permissions:
   contents: read
@@ -95,7 +95,7 @@ jobs:
     needs: quality
     if: >-
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
-      (inputs.channel || 'stable') == 'stable' && (inputs.architecture || 'all') == 'all' &&
+      ((inputs.channel || 'stable') == 'stable' || inputs.channel == 'exact') && (inputs.architecture || 'all') == 'all' &&
       (inputs.profile || 'generic') == 'generic' && (inputs.compiler || 'gcc') == 'gcc' &&
       (inputs.distribution || 'upstream') == 'upstream' && (inputs.hardware || 'generic') == 'generic' &&
       (inputs.compression == '' || inputs.compression == 'auto' || inputs.compression == 'compact' || inputs.compression == 'compatible') &&
@@ -118,10 +118,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          CHANNEL: ${{ inputs.channel || 'stable' }}
           QUEUED_VERSION: ${{ inputs.version }}
           SCHEDULED_RELEASE: ${{ inputs.xao_key != '' && inputs.channel == 'stable' && inputs.publish }}
         run: |
-          row=$(python3 get-newest-version.py stable)
+          args=("$CHANNEL")
+          if [[ $CHANNEL == exact ]]; then args+=(--version "$QUEUED_VERSION"); fi
+          row=$(python3 get-newest-version.py "${args[@]}")
           IFS=$'\t' read -r version _ <<< "$row"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           if [[ $SCHEDULED_RELEASE == true && -n $QUEUED_VERSION && $QUEUED_VERSION != "$version" ]]; then
@@ -288,6 +291,7 @@ jobs:
       - name: Publish signed GitHub Release and APT repository
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_CHANNEL: ${{ inputs.channel || 'stable' }}
         run: bash packaging/publish-release.sh assets "$VERSION" "$GITHUB_RUN_NUMBER"
 
   requested-publication:
@@ -297,7 +301,7 @@ jobs:
     timeout-minutes: 2
     steps:
       - run: |
-          echo "::error::The requested release was not published. Check the standard stable inputs and release gates."
+          echo "::error::The requested release was not published. Check the standard stable or exact-version inputs and release gates."
           exit 1
 
   snapshots:

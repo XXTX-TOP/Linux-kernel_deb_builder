@@ -1,0 +1,88 @@
+name: Index upstream kernel history and backfill signed packages
+on:
+  workflow_dispatch:
+    inputs:
+      source_version: {description: Optional version for an upstream source Release, type: string}
+  schedule:
+    - cron: '43 2,8,14,20 * * *'
+permissions: {}
+concurrency: {group: kernel-history-catalog, queue: max}
+jobs:
+  catalog:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions: {contents: write}
+    outputs:
+      version: ${{ steps.history.outputs.version }}
+      source_version: ${{ steps.history.outputs.source_version }}
+      source_url: ${{ steps.history.outputs.source_url }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - id: history
+        name: Publish the upstream inventory and fixed release links
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_VERSION: ${{ inputs.source_version }}
+        run: |
+          set -euo pipefail
+          data="$RUNNER_TEMP/kernel-history"
+          git init -q -b kernel-history "$data"
+          git -C "$data" remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/kernel-history")
+          if jq -e 'any(.[]; .ref == "refs/heads/kernel-history")' <<< "$refs" >/dev/null; then
+            git -C "$data" fetch -q --depth=1 origin refs/heads/kernel-history
+            git -C "$data" merge -q --ff-only FETCH_HEAD
+          fi
+          python3 scripts/xao/kernel_history.py "$data" --source-version "$SOURCE_VERSION"
+          git -C "$data" add -- .
+          if git -C "$data" diff --cached --quiet; then exit 0; fi
+          git -C "$data" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm 'chore(history): refresh kernel archive and publication status'
+          git -C "$data" -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin HEAD:refs/heads/kernel-history
+
+  backfill:
+    needs: catalog
+    if: needs.catalog.outputs.version != ''
+    uses: ./.github/workflows/orchestrator.yml
+    permissions: {actions: write, contents: write}
+    with:
+      event: historical-kernel
+      payload: ${{ format('{{"version":"{0}"}}', needs.catalog.outputs.version) }}
+
+  archive-source:
+    needs: catalog
+    if: needs.catalog.outputs.source_version != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with: {persist-credentials: false}
+      - name: Verify the original source bytes and publish a fixed source Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.catalog.outputs.source_version }}
+          SOURCE_URL: ${{ needs.catalog.outputs.source_url }}
+        run: |
+          set -euo pipefail
+          data="$RUNNER_TEMP/verified-source"
+          python3 scripts/xao/archive_source.py "$VERSION" "$SOURCE_URL" "$data"
+          tag="source-v$VERSION"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | [.tag_name, .draft] | @tsv' > "$data/releases"
+          existing=$(awk -v tag="$tag" '$1==tag {print $2}' "$data/releases")
+          if [[ -z $existing ]]; then
+            gh release create "$tag" --target "$GITHUB_SHA" --draft --latest=false --title "Linux $VERSION · upstream source" \
+              --notes "Original upstream source archive or patch from $SOURCE_URL, checked against the signed kernel.org sha256sums.asc. This release contains source files."
+          fi
+          if [[ $existing != false ]]; then gh release upload "$tag" "$data"/assets/* --clobber; fi
+          (cd "$data/assets" && sha256sum -- * | LC_ALL=C sort) > "$data/local"
+          gh release view "$tag" --json assets --jq '.assets[] | "\(.digest | sub("^sha256:"; ""))  \(.name)"' | LC_ALL=C sort > "$data/remote"
+          if [[ $existing == false ]]; then
+            # Directory manifests gain entries over time. An immutable source file must still match.
+            diff -u <(grep -v '  sha256sums.asc$' "$data/local") <(grep -v '  sha256sums.asc$' "$data/remote")
+          else
+            diff -u "$data/local" "$data/remote"
+            gh release edit "$tag" --draft=false --latest=false
+          fi

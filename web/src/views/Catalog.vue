@@ -27,6 +27,7 @@ const comparison=computed(()=>official.value?compareUpstream(installed.value,off
 const difference=computed(()=>{const a=center.releases.find(r=>r.tag===chosen.value),b=center.releases.find(r=>r.tag===compare.value); if(!a||!b||a===b)return null;const bytes=(r:typeof a)=>r.assets.reduce((sum,x)=>sum+x.size,0);return {count:b.assets.length-a.assets.length,bytes:bytes(b)-bytes(a)}})
 </script>
 <template><div class="heading"><div><h1>{{titles[0]}}</h1><p>{{titles[1]}}</p></div><a class="button" :href="repoUrl+(section==='actions'?'/actions':'/releases')">GitHub <ArrowUpRight :size="15"/></a></div>
+<p v-if="section!=='actions'" class="section-note"><a :href="repoUrl+'/tree/kernel-history'">{{t('浏览上游历史内核与固定版本软件包','Browse upstream kernel history and fixed-version packages')}} ↗</a></p>
 <section class="panel"><div class="toolbar"><label class="search"><Search :size="16"/><input v-model="q" type="search" :placeholder="t('搜索版本、名称或提交','Search version, name or commit')" :aria-label="t('搜索','Search')"></label>
 <select v-if="section!=='releases'" v-model="arch" :aria-label="t('目标架构','Architecture')"><option value="all">{{t('全部架构','All architectures')}}</option><option>amd64</option><option>arm64</option></select>
 <select v-if="section==='actions'" v-model="result" :aria-label="t('运行状态','Run status')"><option value="all">{{t('全部状态','All statuses')}}</option><option v-for="s in ['in_progress','queued','success','failure','cancelled']" :key="s" :value="s">{{status(s)}}</option></select>

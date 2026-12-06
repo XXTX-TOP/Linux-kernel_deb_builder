@@ -10,6 +10,14 @@ image=linux-image-$release
 headers=linux-headers-$release
 request="$meta:$arch=$version"
 
+# Distribution mirrors can replace a package between apt update and download.
+install_packages() {
+    if ! apt-get -y --download-only --no-install-recommends -o Acquire::Retries=3 install "$@"; then
+        apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=3 -o Acquire::http::No-Cache=true update
+    fi
+    apt-get -y --no-install-recommends -o Acquire::Retries=3 install "$@"
+}
+
 if [[ "$source_uri" != file:/srv/xxtx ]]; then
     if [[ $source_uri == mirror+https://* ]]; then
         [[ $source_uri =~ ^mirror\+https://[a-z0-9-]+\.github\.io/[a-zA-Z0-9_.-]+/apt/mirrors\.txt$ ]]
@@ -18,7 +26,7 @@ if [[ "$source_uri" != file:/srv/xxtx ]]; then
     fi
     # The slim base image can lack a CA store. Bootstrap it from the distribution's signed archive.
     apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=3 update
-    apt-get -y --no-install-recommends install ca-certificates
+    install_packages ca-certificates
 fi
 apt_uri="${source_uri%/}/"
 if [[ $source_uri == mirror+https://* ]]; then apt_uri=$source_uri; fi
@@ -26,7 +34,7 @@ printf 'deb [arch=%s signed-by=/etc/apt/keyrings/xxtx.gpg] %s ./\n' "$arch" "$ap
     > /etc/apt/sources.list.d/xxtx.list
 apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=3 update
 # Ensure a real initramfs generator is available when the image postinst runs.
-apt-get -y --no-install-recommends install busybox initramfs-tools
+install_packages busybox initramfs-tools
 apt-get --simulate --no-install-recommends install "$request" > /tmp/solver.plan
 cat /tmp/solver.plan
 for pkg in "$meta" "$image" "$headers" xkernel; do
@@ -51,7 +59,7 @@ if [[ "$source_uri" != file:/srv/xxtx ]]; then
 fi
 
 # Supply only the metapackage. The image, headers and CLI must be obtained by APT.
-apt-get -y --no-install-recommends install "$request"
+install_packages "$request"
 check_installed() {
     local name=$1 expected=$2 expected_arch=$3
     local actual

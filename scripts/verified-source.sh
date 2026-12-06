@@ -18,14 +18,23 @@ signature_error() {
 }
 
 # WKD entries for the release maintainers listed on kernel.org/signature.html.
-for key in pf113mfnx1f3eb1yiwhsipa91xfc7o4x e3n9xnm94c5apezqnj1pmrfuaoyfm8cf \
-           7j1cnb5wfkj3ts7cgy4xz1gwsz9xs5mj; do
-    download "https://kernel.org/.well-known/openpgpkey/hu/$key" "$work/wkd.gpg" ||
-        signature_error "$?" "could not download a maintainer key"
-    # Verification needs only public keys. Avoid starting an agent in unprivileged build containers.
+while read -r key fingerprint; do
+    path=".well-known/openpgpkey/hu/$key"
+    download "https://www.kernel.org/$path" "$work/wkd.gpg" ||
+        download "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x$fingerprint" "$work/wkd.gpg" ||
+        download "https://kernel.org/$path" "$work/wkd.gpg" ||
+        signature_error "$?" "could not download maintainer key $fingerprint"
+    actual=$(gpg --batch --with-colons --show-keys "$work/wkd.gpg" |
+        awk -F: '$1=="pub" {primary=1} $1=="fpr" && primary {print $10; primary=0}')
+    [[ $actual == "$fingerprint" ]] || signature_error 1 "unexpected maintainer key fingerprint"
     gpg --batch --no-autostart --import "$work/wkd.gpg" ||
-        signature_error "$?" "could not import a maintainer key"
-done
+        signature_error "$?" "could not import maintainer key $fingerprint"
+done <<'KEYS'
+pf113mfnx1f3eb1yiwhsipa91xfc7o4x ABAF11C65A2970B130ABE3C479BE3E4300411886
+e3n9xnm94c5apezqnj1pmrfuaoyfm8cf 647F28654894E3BD457199BE38DBBDC86092693E
+7j1cnb5wfkj3ts7cgy4xz1gwsz9xs5mj E27E5D8A3403A2EF66873BBCDEA66FF797772CDC
+KEYS
+
 tarball="linux-$version.tar"
 case "$kind" in
     tarball)
