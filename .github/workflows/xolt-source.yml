@@ -30,7 +30,7 @@ jobs:
       compiler: ${{ steps.plan.outputs.compiler }}
       release: ${{ steps.plan.outputs.release }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
       - id: plan
         env:
@@ -58,7 +58,7 @@ jobs:
       SOURCE: ${{ needs.plan.outputs.source }}
       OPTIMIZATION: ${{ needs.plan.outputs.optimization }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
       - name: Compile instrumented Clang and train it against the verified Linux source
         run: bash scripts/xolt/source-runner.sh train
@@ -84,7 +84,7 @@ jobs:
       SOURCE: ${{ needs.plan.outputs.source }}
       OPTIMIZATION: ${{ needs.plan.outputs.optimization }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         if: needs.plan.outputs.train == 'true' && !inputs.candidate_run && !inputs.training_run
@@ -141,7 +141,7 @@ jobs:
       COMPILER: ${{ needs.plan.outputs.compiler }}
       SOURCE_COMMIT: ${{ needs.candidate.outputs.source_commit }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
       - name: Prepare native validation tools and pull credentials
         env: {REGISTRY_TOKEN: '${{ github.token }}'}
