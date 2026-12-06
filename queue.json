@@ -171,6 +171,7 @@
       "workflow": "toolchain-retest.yml"
     },
     "62bda3ddd74dea1b001f60cdc136": {
+      "attempted_at": "2026-12-06T08:01:08.441660+00:00",
       "base_key": "62bda3ddd74dea1b001f60cdc136",
       "created_at": "2026-12-06T08:01:02.229896+00:00",
       "event": "kernel-build-completed",
@@ -187,7 +188,7 @@
       "request_run": "47625594655",
       "requested_commit": "d9e7e695ce57dd6cc6dd415f116b8317e6f37341",
       "slots": 3,
-      "status": "queued",
+      "status": "dispatching",
       "workflow": "distribution-packages.yml"
     },
     "67c232cb9b66bbd9bfdca9233475": {
