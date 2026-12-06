@@ -97,7 +97,7 @@
       "base_key": "1fadc37367d45c7c558df05e2f3e",
       "conclusion": "failure",
       "created_at": "2026-12-02T09:18:27.357928+00:00",
-      "duplicate_count": 6,
+      "duplicate_count": 7,
       "event": "kernel-upstream-updated",
       "identity": "7.3.7",
       "inputs": {
