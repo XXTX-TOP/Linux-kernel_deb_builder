@@ -15,7 +15,10 @@ from schedule import upstream
 from store import Queue
 
 ROOT = 'https://cdn.kernel.org/pub/linux/kernel/'
-VERSION = r'[0-9]+\.[0-9]+(?:\.[0-9]+)*(?:[a-zA-Z]\+?|-dontuse)?'
+VERSION = r'[0-9]+\.[0-9]+(?:\.[0-9]+)*(?:[a-zA-Z]\+?|-(?:dontuse|rc[0-9]+|pre[0-9]+|test[0-9]+))?'
+MAINLINE = 'https://github.com/torvalds/linux.git'
+TAG_PAGE = 'https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tag/?h=v'
+RC = r'[0-9]+\.[0-9]+(?:\.[0-9]+)?-rc[1-9][0-9]*'
 FORMATS = ('xz', 'bz2', 'gz', 'Z', 'z')
 SERIES = r'v[0-9]+\.(?:[0-9]+|x)(?:\.[0-9]+)?/'
 
@@ -86,6 +89,21 @@ def inventory(read=listing):
     if '0.01' not in best:
         raise ValueError('No Historic/linux-0.01 archive in upstream inventory')
     return {version: row for version, (_, row) in best.items()}
+
+
+def mainline_candidates():
+    refs = subprocess.check_output(['git', 'ls-remote', '--refs', '--tags', MAINLINE, 'refs/tags/v*-rc*'],
+                                   text=True, timeout=90)
+    candidates = {}
+    for line in refs.splitlines():
+        match = re.fullmatch(rf'([a-f0-9]{{40}})\s+refs/tags/v({RC})', line)
+        if match:
+            oid, version = match.groups()
+            candidates[version] = dict(source=TAG_PAGE + version, source_kind='git-tag', tag_object=oid,
+                                       dual_arch_candidate=False)
+    if not candidates:
+        raise ValueError('No mainline release candidate tags found')
+    return candidates
 
 
 def public_tags():
@@ -180,7 +198,7 @@ def main():
     mode.add_argument('--source-version', default='')
     mode.add_argument('--catalog-only', action='store_true')
     args = parser.parse_args()
-    rows = inventory()
+    rows = {**mainline_candidates(), **inventory()}
     stable = upstream('stable')
     if stable not in rows:
         # CDN directory listings may lag the feed and signed tarball by several hours.
@@ -206,6 +224,7 @@ def main():
         print('version=' + version, file=output)
         print('source_version=' + selected.get('version', ''), file=output)
         print('source_url=' + selected.get('source', ''), file=output)
+        print('source_oid=' + selected.get('tag_object', ''), file=output)
 
 
 if __name__ == '__main__':

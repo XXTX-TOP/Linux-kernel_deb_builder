@@ -37,7 +37,7 @@ class KernelHistoryTests(unittest.TestCase):
         self.assertIn('0.10', rows)
         self.assertIn('1.1.0', rows)
         self.assertEqual(rows['1.1.2']['source_kind'], 'patch')
-        self.assertNotIn('7.4-rc1', rows)
+        self.assertFalse(rows['7.4-rc1']['dual_arch_candidate'])
 
     def test_backfill_order_and_publication_evidence(self):
         rows = {v:row() for v in ['7.3.10', '7.3.9', '7.3.8', '7.3.7', '7.3.6']}
@@ -70,6 +70,21 @@ class KernelHistoryTests(unittest.TestCase):
             rows[key] = dict(rows['base'], base_key='base', key=key, completed_at=now.isoformat())
             now += schedule.timedelta(hours=7)
         self.assertEqual(schedule.stable_request_key(rows, 'base', 'head', now), key)
+
+    def test_mainline_candidate_tags_are_pinned_and_archive_inputs_are_bound(self):
+        oid = '3' * 40
+        refs = f'{oid}\trefs/tags/v6.9-rc3\n{oid}\trefs/tags/v2.6.31-rc1\njunk refs/tags/v7.4-rc1'
+        with patch.object(history.subprocess, 'check_output', return_value=refs):
+            rows = history.mainline_candidates()
+        self.assertEqual(set(rows), {'6.9-rc3', '2.6.31-rc1'})
+        self.assertEqual(rows['6.9-rc3']['tag_object'], oid)
+        self.assertFalse(rows['6.9-rc3']['dual_arch_candidate'])
+        with tempfile.TemporaryDirectory() as tmp:
+            for version, url, tag in [('6.9', history.TAG_PAGE + '6.9', oid),
+                                      ('6.9-rc3', 'https://example.com', oid),
+                                      ('6.9-rc3', history.TAG_PAGE + '6.9-rc3', 'HEAD')]:
+                with self.assertRaises(ValueError):
+                    archive_source.archive_tag(version, url, tag, Path(tmp))
 
     def test_source_rotation_and_invalid_names(self):
         records = [dict(row(False), version=v) for v in ['0.01', '0.11', '1.0']]

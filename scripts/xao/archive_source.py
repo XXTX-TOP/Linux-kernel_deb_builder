@@ -1,12 +1,15 @@
 """Verify an original archive or patch against kernel.org's signed directory checksums."""
 import argparse
+import gzip
 import hashlib
+import json
+import os
 from pathlib import Path
 import re
 import subprocess
 from urllib.parse import unquote
 
-from kernel_history import ROOT, sources
+from kernel_history import MAINLINE, RC, ROOT, TAG_PAGE, sources
 
 AUTOSIGNER = 'B8868C80BA62A1FFFAF5FDA9632D3A06589DA6B1'
 WKD = 'https://www.kernel.org/.well-known/openpgpkey/hu/ew8uiogxwri7d3fuioqgt7u1d5sngorx'
@@ -57,10 +60,50 @@ def verify(version, url, work):
     print(f'Linux {version}: {sums[0]}  {name}')
 
 
+def archive_tag(version, url, oid, work):
+    if not re.fullmatch(RC, version) or url != TAG_PAGE + version or not re.fullmatch(r'[a-f0-9]{40}', oid):
+        raise ValueError('Invalid mainline tag selection')
+    assets = work / 'assets'
+    assets.mkdir(parents=True, exist_ok=True)
+    home = work / 'gnupg'
+    home.mkdir(mode=0o700)
+    env = dict(os.environ, GNUPGHOME=str(home.resolve()))
+    key = work / 'torvalds.gpg'
+    download('https://www.kernel.org/.well-known/openpgpkey/hu/pf113mfnx1f3eb1yiwhsipa91xfc7o4x', key)
+    subprocess.run(['gpg', '--batch', '--no-autostart', '--import', str(key)], check=True, env=env)
+    repo = ['git', '-C', str(work / 'linux.git')]
+    tag = 'v' + version
+    subprocess.run(['git', 'init', '-q', '--bare', str(work / 'linux.git')], check=True)
+    subprocess.run([*repo, 'fetch', '--no-tags', '--depth=1', MAINLINE, 'refs/tags/' + tag], check=True)
+    fetched = subprocess.check_output([*repo, 'rev-parse', 'FETCH_HEAD'], text=True).strip()
+    if fetched != oid:
+        raise ValueError('Upstream tag changed after the catalog scan')
+    signature = subprocess.run([*repo, 'verify-tag', '--raw', oid], env=env, capture_output=True, text=True)
+    signature.check_returncode()
+    policy = Path(__file__).resolve().parents[2] / 'src/kernel_builder/upstream.py'
+    record = work / 'signature-status'
+    record.write_text(signature.stderr)
+    signer = subprocess.check_output(['python3', str(policy), 'verified-signer', 'git-tag', str(record)], text=True).strip()
+    with (assets / 'signed-tag.txt').open('wb') as f:
+        subprocess.run([*repo, 'cat-file', 'tag', oid], stdout=f, check=True)
+    commit = subprocess.check_output([*repo, 'rev-parse', oid + '^{commit}'], text=True).strip()
+    target = assets / f'linux-{version}.tar.gz'
+    subprocess.run([*repo, 'archive', '--format=tar.gz', '--prefix=linux/', '--output=' + str(target.resolve()), commit],
+                   check=True)
+    with gzip.open(target, 'rb') as f:
+        digest = hashlib.file_digest(f, 'sha256').hexdigest()
+    (assets / 'source.json').write_text(json.dumps(dict(version=version, tag=oid, commit=commit, signer=signer,
+                                                       tar_sha256=digest), indent=2) + '\n')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('version')
     parser.add_argument('url')
     parser.add_argument('work', type=Path)
+    parser.add_argument('--tag-object', default='')
     args = parser.parse_args()
-    verify(args.version, args.url, args.work)
+    if args.tag_object:
+        archive_tag(args.version, args.url, args.tag_object, args.work)
+    else:
+        verify(args.version, args.url, args.work)

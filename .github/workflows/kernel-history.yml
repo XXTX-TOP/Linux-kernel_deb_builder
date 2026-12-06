@@ -18,6 +18,7 @@ jobs:
       version: ${{ steps.history.outputs.version }}
       source_version: ${{ steps.history.outputs.source_version }}
       source_url: ${{ steps.history.outputs.source_url }}
+      source_oid: ${{ steps.history.outputs.source_oid }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: {persist-credentials: false}
@@ -69,17 +70,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.catalog.outputs.source_version }}
           SOURCE_URL: ${{ needs.catalog.outputs.source_url }}
+          TAG_OBJECT: ${{ needs.catalog.outputs.source_oid }}
         run: |
           set -euo pipefail
           data="$RUNNER_TEMP/verified-source"
-          python3 scripts/xao/archive_source.py "$VERSION" "$SOURCE_URL" "$data"
+          python3 scripts/xao/archive_source.py "$VERSION" "$SOURCE_URL" "$data" --tag-object "$TAG_OBJECT"
           tag="source-v$VERSION"
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
             --jq '.[] | [.tag_name, .draft] | @tsv' > "$data/releases"
           existing=$(awk -v tag="$tag" '$1==tag {print $2}' "$data/releases")
           if [[ -z $existing ]]; then
             gh release create "$tag" --target "$GITHUB_SHA" --draft --latest=false --title "Linux $VERSION · upstream source" \
-              --notes "Original upstream source archive or patch from $SOURCE_URL, checked against the signed kernel.org sha256sums.asc. This release contains source files."
+              --notes "Upstream source for Linux $VERSION from $SOURCE_URL. Directory archives and patches include the signed kernel.org checksum manifest. Mainline Git archives include the verified signed tag and source commit."
           fi
           if [[ $existing != false ]]; then gh release upload "$tag" "$data"/assets/* --clobber; fi
           (cd "$data/assets" && sha256sum -- * | LC_ALL=C sort) > "$data/local"

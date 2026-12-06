@@ -51,7 +51,7 @@ Kernel Center 展示采样窗口、运行器时间、排队时间、工件存储
 
 ## 历史版本
 
-[历史目录](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/tree/kernel-history) 按系列索引 kernel.org 正式版本目录、Historic 中保留的源码以及 2.6 长期维护子目录。条目提供实际存档的源码包或补丁，JSON 可用于程序查询。RC、厂商分支和未留存的源码不在正式版本清单内。源码归档每轮另选一个早期版本，核对 kernel.org 签名的目录校验清单及文件 SHA-256 后，以 `source-v<版本>` 发布原始压缩包或补丁。该 Release 可免登录下载。也可以用 `gh workflow run kernel-history.yml --ref triple -f source_version=0.01` 指定任一收录版本。早期发行的架构、工具链、签名和打包方式各异。目录收录可追溯源码，当前 dual-arch 构建入口尝试同时具备 arm64 上游支持、标准版本号以及已归档 xz 源码和签名的版本。单个版本能否用当前工具链构建，以其实际运行结果为准。
+[历史目录](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/tree/kernel-history) 按系列索引 kernel.org 正式版本目录、Historic 中保留的源码以及 2.6 长期维护子目录。条目提供实际存档的源码包或补丁，JSON 可用于程序查询。目录还索引 Torvalds 主线的历史 RC 标签。手动指定 RC 时会核对标签对象和签名者，并随源码归档提供签名标签、源提交与摘要。厂商分支和上游未留存的源码不在清单内。源码归档每轮另选一个早期版本，核对 kernel.org 签名的目录校验清单及文件 SHA-256 后，以 `source-v<版本>` 发布原始压缩包或补丁。该 Release 可免登录下载。也可以用 `gh workflow run kernel-history.yml --ref triple -f source_version=0.01` 指定任一收录版本。早期发行的架构、工具链、签名和打包方式各异。目录收录可追溯源码，当前 dual-arch 构建入口尝试同时具备 arm64 上游支持、标准版本号以及已归档 xz 源码和签名的版本。单个版本能否用当前工具链构建，以其实际运行结果为准。
 
 每六小时刷新目录，有空位时从新到旧补建一个尚未尝试的版本，最新 stable 由独立的上游监控优先处理。历史构建通过相同的双架构编译、启动、发行测试、签名和安装验证后公开。一次失败会留在队列中供排查，后续扫描继续下一个版本。修复后可从构建入口直接重试。历史补建运行不修改 GitHub Latest，固定版本 APT 源使用该标签的 `releases/download/<tag>/`。
 

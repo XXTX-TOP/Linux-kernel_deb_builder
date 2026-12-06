@@ -10,7 +10,7 @@
 
 ## 最新版与历史版本
 
-项目每六小时检查 kernel.org 的最新稳定版，同时维护[历史内核目录](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/tree/kernel-history)。目录按系列列出上游源码、补建结果，以及每个已发布修订的固定 Release 和签名 APT 入口。已发布的旧版可以随时下载。早期内核也可按版本发布上游原始源码包或补丁，如 Linux 0.01，目录中标有“归档发行”。
+项目每六小时检查 kernel.org 的最新稳定版，同时维护[历史内核目录](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/tree/kernel-history)。目录按系列列出上游源码、补建结果，以及每个已发布修订的固定 Release 和签名 APT 入口。已发布的旧版可以随时下载。早期内核也可按版本发布上游原始源码包或补丁，如 Linux 0.01，目录中标有“归档发行”。历史主线 RC 可按标签验签后发布源码，随包提供标签和提交记录。
 
 历史补建每六小时从新到旧挑选一个缺少双架构发行的版本。也可以指定版本立即申请。进入 [Build kernel deb packages](https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/workflows/build.yml)，选择 `exact`、输入版本号，保留双架构和默认配置，勾选启动测试与发布。历史版本完成签名及安装验证后获得独立标签。订阅滚动 APT 的用户继续跟随稳定版。[历史补建范围与命令](docs/actions-orchestrator.md#历史版本)
 
