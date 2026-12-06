@@ -44,7 +44,9 @@
   "source": "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.8.tar.xz",
   "source_kind": "tarball",
   "dual_arch_candidate": true,
-  "releases": []
+  "releases": [
+   "kernel-v7.3.8-r1149"
+  ]
  },
  {
   "version": "7.3.7",
@@ -98,7 +100,9 @@
   "source": "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.5.tar.xz",
   "source_kind": "tarball",
   "dual_arch_candidate": true,
-  "releases": [],
+  "releases": [
+   "kernel-v7.3.5-r1150"
+  ],
   "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/47616921694",
   "result": "submitted"
  },
