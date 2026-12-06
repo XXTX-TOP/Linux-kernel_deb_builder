@@ -38068,7 +38068,8 @@
   "source": "https://cdn.kernel.org/pub/linux/kernel/Historic/old-versions/tytso/linux-0.10.tar.gz",
   "source_kind": "tarball",
   "dual_arch_candidate": false,
-  "releases": []
+  "releases": [],
+  "source_tag": "source-v0.10"
  },
  {
   "version": "0.01",
