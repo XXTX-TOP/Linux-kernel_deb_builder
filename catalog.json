@@ -2990,7 +2990,8 @@
   "source_kind": "git-tag",
   "tag_object": "03dc72319cee7d0dfefee9ae7041b67732f6b8cd",
   "dual_arch_candidate": false,
-  "releases": []
+  "releases": [],
+  "source_tag": "source-v6.12-rc1"
  },
  {
   "version": "6.12",
