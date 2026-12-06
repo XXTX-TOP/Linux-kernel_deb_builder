@@ -2,6 +2,7 @@
 import argparse
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 import json
 import os
@@ -11,7 +12,7 @@ import subprocess
 from urllib.parse import unquote
 
 from github_api import REPOSITORY
-from schedule import upstream
+from schedule import recipe_digest, upstream
 from store import Queue
 
 ROOT = 'https://cdn.kernel.org/pub/linux/kernel/'
@@ -155,7 +156,23 @@ def order(version):
     return tuple(int(n) for n in re.findall(r'[0-9]+', version)), version
 
 
-def make_catalog(rows, stable, published, requests):
+def backfill_due(attempts, recipe, now):
+    if not attempts:
+        return True
+    if not recipe:
+        return False
+    same = [r for r in attempts if r.get('recipe') == recipe]
+    if not same:
+        return True
+    last = same[0]
+    when = last.get('completed_at') or last.get('attempted_at')
+    return (len(same) < 3 and last['status'] == 'completed'
+            and last.get('conclusion') in ('failure', 'timed_out', 'cancelled') and bool(when)
+            and now - datetime.fromisoformat(when) >= timedelta(hours=6))
+
+
+def make_catalog(rows, stable, published, requests, *, recipe='', now=None):
+    now = now or datetime.now(timezone.utc)
     recent = defaultdict(list)
     for row in requests.values():
         if row['event'] == 'historical-kernel' and row['inputs'].get('publish'):
@@ -170,8 +187,8 @@ def make_catalog(rows, stable, published, requests):
             last = attempts[0]
             item['last_attempt'] = last.get('url') or f'https://github.com/{REPOSITORY}/actions/runs/{last["request_run"]}'
             item['result'] = last.get('conclusion') or last['status']
-        if (not selected and not busy and not attempts and not item['releases'] and
-                item['dual_arch_candidate'] and order(v) < order(stable)):
+        if (not selected and not busy and not item['releases'] and
+                item['dual_arch_candidate'] and order(v) < order(stable) and backfill_due(attempts, recipe, now)):
             selected = v
         catalog.append(item)
     return catalog, selected
@@ -243,7 +260,8 @@ def main():
     previous = args.directory / 'catalog.json'
     if previous.exists():
         retain_archives(rows, json.loads(previous.read_text()))
-    catalog, version = make_catalog(rows, stable, public_tags(), Queue().rows)
+    recipe = '' if args.catalog_only else recipe_digest('build.yml')
+    catalog, version = make_catalog(rows, stable, public_tags(), Queue().rows, recipe=recipe)
     tags = subprocess.check_output(['gh', 'api', '--paginate', f'repos/{REPOSITORY}/releases?per_page=100',
                                     '--jq', '.[] | select(.draft == false and .prerelease == false) | .tag_name'],
                                    text=True).splitlines()

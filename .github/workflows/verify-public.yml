@@ -83,3 +83,9 @@ jobs:
           TAG: ${{ matrix.route == 'fixed' && needs.select.outputs.fixed || needs.select.outputs.rolling }}
           ROUTE: ${{ matrix.route }}
         run: bash packaging/test-apt-public.sh "$GITHUB_REPOSITORY" "$TAG" "$ROUTE"
+
+  refresh-package-links:
+    needs: select
+    if: github.event_name == 'workflow_run' && needs.select.outputs.fixed != ''
+    uses: ./.github/workflows/refresh-kernel-links.yml
+    permissions: {actions: write}

@@ -93,3 +93,8 @@ jobs:
             diff -u "$data/local" "$data/remote"
             gh release edit "$tag" --draft=false --latest=false
           fi
+
+  refresh-source-links:
+    needs: archive-source
+    uses: ./.github/workflows/refresh-kernel-links.yml
+    permissions: {actions: write}

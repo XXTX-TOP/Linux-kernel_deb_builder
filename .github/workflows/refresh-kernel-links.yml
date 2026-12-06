@@ -1,0 +1,16 @@
+name: Refresh public kernel links after publication
+on:
+  workflow_call:
+permissions: {}
+jobs:
+  refresh:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions: {actions: write}
+    steps:
+      - name: Request a catalog refresh on the default branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: gh workflow run kernel-history.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH" -f catalog_only=true

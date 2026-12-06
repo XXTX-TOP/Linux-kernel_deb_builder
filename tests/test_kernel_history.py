@@ -71,6 +71,22 @@ class KernelHistoryTests(unittest.TestCase):
             now += schedule.timedelta(hours=7)
         self.assertEqual(schedule.stable_request_key(rows, 'base', 'head', now), key)
 
+    def test_backfill_retries_a_missing_release_and_moves_on_after_three_attempts(self):
+        now = schedule.datetime.fromisoformat('2026-12-06T12:00:00+00:00')
+        request = dict(status='completed', conclusion='failure', recipe='same',
+                       completed_at='2026-12-06T06:00:00+00:00')
+        self.assertTrue(history.backfill_due([request], 'same', now))
+        self.assertFalse(history.backfill_due([request], 'same', now-schedule.timedelta(seconds=1)))
+        self.assertFalse(history.backfill_due([request]*3, 'same', now))
+        self.assertTrue(history.backfill_due([request]*3, 'changed', now))
+        self.assertFalse(history.backfill_due([dict(request, conclusion='success')], 'same', now))
+        rows = {v:row() for v in ['7.3.8', '7.3.7', '7.3.6']}
+        failed = dict(request, event='historical-kernel', identity='7.3.7', inputs={'publish':True},
+                      url='run', created_at=request['completed_at'])
+        for count, expected in [(1, '7.3.7'), (3, '7.3.6')]:
+            requests = {str(i):failed for i in range(count)}
+            self.assertEqual(history.make_catalog(rows, '7.3.8', {}, requests, recipe='same', now=now)[1], expected)
+
     def test_previous_catalog_retains_missing_sources_without_scheduling_them(self):
         current = {'7.3.7': row()}
         prior = [dict(version='0.11', source=history.ROOT+'Historic/old-versions/linux-0.11.tar.gz', source_kind='tarball'),

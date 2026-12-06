@@ -285,13 +285,17 @@ def dispatch(queue, row, branch):
     queue.save('record dispatched run ' + str(rid))
 
 
+def recipe_digest(workflow):
+    tree = subprocess.check_output(['git', 'ls-tree', '-r', 'HEAD', '--', *recipe_paths(workflow)])
+    return hashlib.sha256(tree).hexdigest()
+
+
 def enqueue(queue, event, payload, context):
     route = task(event, payload, context)
     if not route:
         return 'already delivered'
     workflow, inputs, priority, slots, identity = route
-    tree = subprocess.check_output(['git', 'ls-tree', '-r', 'HEAD', '--', *recipe_paths(workflow)])
-    recipe = hashlib.sha256(tree).hexdigest()
+    recipe = recipe_digest(workflow)
     base = request_key(workflow, inputs, identity, recipe)
     head = os.environ['GITHUB_SHA']
     key = stable_request_key(queue.rows, base, head) if event in ('kernel-upstream-updated', 'historical-kernel') and inputs['publish'] else base
