@@ -74,6 +74,18 @@ def sources(folder, links):
                 'source': ROOT + folder + href, 'source_kind': kind, 'dual_arch_candidate': binary}
 
 
+def archive_name(version, url):
+    if not url.startswith(ROOT):
+        raise ValueError('Expected kernel.org archive URL')
+    folder, sep, href = url[len(ROOT):].rpartition('/')
+    if not sep or not re.fullmatch(r'[A-Za-z0-9.-]+(?:/[A-Za-z0-9.-]+)*', folder) or '..' in folder.split('/'):
+        raise ValueError('Invalid archive directory')
+    if not re.fullmatch(r'[A-Za-z0-9.+%-]+', href) or not any(
+            v == version for v, _, _ in sources(folder + '/', [href])):
+        raise ValueError('Archive name does not match the requested version')
+    return unquote(href)
+
+
 def inventory(read=listing):
     pending = ['']
     best = {}
@@ -104,6 +116,24 @@ def mainline_candidates():
     if not candidates:
         raise ValueError('No mainline release candidate tags found')
     return candidates
+
+
+def retain_archives(rows, prior):
+    """Keep previously indexed upstream sources when an index drops or temporarily lags a release."""
+    for old in prior:
+        version, url = old['version'], old.get('source')
+        if version in rows or not url:
+            continue
+        record = dict(source=url, previously_indexed=True, dual_arch_candidate=False)
+        if old['source_kind'] == 'git-tag':
+            oid = old.get('tag_object', '')
+            if not re.fullmatch(RC, version) or url != TAG_PAGE + version or not re.fullmatch(r'[a-f0-9]{40}', oid):
+                raise ValueError('Invalid previous mainline reference')
+            record.update(source_kind='git-tag', tag_object=oid)
+        else:
+            name = archive_name(version, url)
+            record['source_kind'] = 'tarball' if '.tar.' in name else 'patch'
+        rows[version] = record
 
 
 def public_tags():
@@ -155,6 +185,8 @@ def write_catalog(directory, catalog):
         version = row['version']
         series = re.match(r'[0-9]+\.[0-9]+', version)[0]
         source = f'[{row["source_kind"]}]({row["source"]})' if 'source' in row else '—'
+        if row.get('previously_indexed'):
+            source += '（此前上游记录）'
         if row.get('source_tag'):
             source += f' · [归档发行]({base}/releases/tag/{row["source_tag"]})'
         packages = ' · '.join(f'[{tag.rsplit("-", 1)[1]}]({base}/releases/tag/{tag})' for tag in row['releases'])
@@ -183,7 +215,7 @@ def next_source(catalog, published, requested, previous):
             raise ValueError('Requested version is absent from the upstream archive')
         return by_version[requested]
     # Rotate after unsuccessful attempts so an unavailable file cannot block the archive.
-    pending = sorted((v for v, r in by_version.items() if not r['dual_arch_candidate'] and 'source_tag' not in r),
+    pending = sorted((v for v, r in by_version.items() if not r['dual_arch_candidate'] and not r.get('previously_indexed') and 'source_tag' not in r),
                      key=order)
     if not pending:
         return {}
@@ -208,6 +240,9 @@ def main():
         if source['version'] != stable:
             raise ValueError('Unexpected version in signed-source lookup')
         rows[stable] = dict(source=source['source'], source_kind='tarball', dual_arch_candidate=True)
+    previous = args.directory / 'catalog.json'
+    if previous.exists():
+        retain_archives(rows, json.loads(previous.read_text()))
     catalog, version = make_catalog(rows, stable, public_tags(), Queue().rows)
     tags = subprocess.check_output(['gh', 'api', '--paginate', f'repos/{REPOSITORY}/releases?per_page=100',
                                     '--jq', '.[] | select(.draft == false and .prerelease == false) | .tag_name'],

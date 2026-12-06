@@ -7,24 +7,11 @@ import os
 from pathlib import Path
 import re
 import subprocess
-from urllib.parse import unquote
 
-from kernel_history import MAINLINE, RC, ROOT, TAG_PAGE, sources
+from kernel_history import MAINLINE, RC, TAG_PAGE, archive_name
 
 AUTOSIGNER = 'B8868C80BA62A1FFFAF5FDA9632D3A06589DA6B1'
 WKD = 'https://www.kernel.org/.well-known/openpgpkey/hu/ew8uiogxwri7d3fuioqgt7u1d5sngorx'
-
-
-def archive_name(version, url):
-    if not url.startswith(ROOT):
-        raise ValueError('Expected kernel.org archive URL')
-    folder, sep, href = url[len(ROOT):].rpartition('/')
-    if not sep or not re.fullmatch(r'[A-Za-z0-9.-]+(?:/[A-Za-z0-9.-]+)*', folder) or '..' in folder.split('/'):
-        raise ValueError('Invalid archive directory')
-    if not re.fullmatch(r'[A-Za-z0-9.+%-]+', href) or not any(
-            v == version for v, _, _ in sources(folder + '/', [href])):
-        raise ValueError('Archive name does not match the requested version')
-    return unquote(href)
 
 
 def download(url, dest):

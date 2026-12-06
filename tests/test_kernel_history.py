@@ -71,6 +71,22 @@ class KernelHistoryTests(unittest.TestCase):
             now += schedule.timedelta(hours=7)
         self.assertEqual(schedule.stable_request_key(rows, 'base', 'head', now), key)
 
+    def test_previous_catalog_retains_missing_sources_without_scheduling_them(self):
+        current = {'7.3.7': row()}
+        prior = [dict(version='0.11', source=history.ROOT+'Historic/old-versions/linux-0.11.tar.gz', source_kind='tarball'),
+                 dict(version='6.9-rc3', source=history.TAG_PAGE+'6.9-rc3', source_kind='git-tag', tag_object='a'*40),
+                 dict(version='7.3.7', source='old-url'), dict(version='5.0')]
+        history.retain_archives(current, prior)
+        self.assertEqual(current['7.3.7'], row())
+        self.assertFalse(current['0.11']['dual_arch_candidate'])
+        self.assertTrue(current['6.9-rc3']['previously_indexed'])
+        catalog, _ = history.make_catalog(current, '7.3.7', {}, {})
+        self.assertEqual(history.next_source(catalog, set(), '', ''), {})
+        with self.assertRaises(ValueError):
+            history.retain_archives({}, [dict(prior[0], source='https://untrusted.invalid/foo')])
+        with self.assertRaises(ValueError):
+            history.retain_archives({}, [dict(prior[1], tag_object='HEAD')])
+
     def test_mainline_candidate_tags_are_pinned_and_archive_inputs_are_bound(self):
         oid = '3' * 40
         refs = f'{oid}\trefs/tags/v6.9-rc3\n{oid}\trefs/tags/v2.6.31-rc1\njunk refs/tags/v7.4-rc1'
