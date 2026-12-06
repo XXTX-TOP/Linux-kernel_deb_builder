@@ -54,8 +54,10 @@ class FaultTests(unittest.TestCase):
             (work / "linux").mkdir()
             stubs = {"curl": """while [ "$1" != "-o" ]; do url=$1; shift; done
 echo "$url" >> "$STUB_LOG"
-case "$url" in https://cdn.kernel.org/*.tar.xz) exit 28;; esac
-printf corrupt > "$2" """, "gpg": "exit 0", "tar": "touch \"$EXTRACTED\""}
+case "$url" in
+    https://www.kernel.org/.well-known/*|https://cdn.kernel.org/*.tar.xz) exit 28 ;;
+    *) echo "$url" > "$2" ;;
+esac """, "gpg": (ROOT / "tests/fixtures/maintainer-gpg.sh").read_text(), "tar": "touch \"$EXTRACTED\""}
             for name, body in stubs.items():
                 (root / name).write_text("#!/bin/sh\n" + body + "\n")
                 (root / name).chmod(0o755)
@@ -66,6 +68,7 @@ printf corrupt > "$2" """, "gpg": "exit 0", "tar": "touch \"$EXTRACTED\""}
                                   capture_output=True, text=True)
             self.assertNotEqual(proc.returncode, 0)
             urls = (root / "calls").read_text().splitlines()
+            self.assertTrue(any(url.startswith("https://keyserver.ubuntu.com/") for url in urls))
             self.assertIn(source.replace("cdn.kernel.org", "mirrors.edge.kernel.org"), urls)
             self.assertFalse((root / "extracted").exists())
 

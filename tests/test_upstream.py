@@ -86,8 +86,8 @@ class UpstreamPolicyTests(unittest.TestCase):
             work.mkdir()
             binaries.mkdir()
             stubs = {
-                "curl": 'while [ "$1" != "-o" ]; do shift; done; : > "$2"',
-                "gpg": 'case " $* " in *" --verify "*) echo "$SIGNATURE_STATUS"; exit "${GPG_EXIT:-0}";; esac',
+                "curl": 'while [ "$1" != "-o" ]; do url=$1; shift; done; echo "$url" > "$2"',
+                "gpg": (ROOT / "tests/fixtures/maintainer-gpg.sh").read_text(),
                 "git": 'case " $* " in *" verify-tag "*) exit 43;; esac',
                 "xz": 'printf archive',
                 "tar": 'touch "$EXTRACTED"',
@@ -104,6 +104,11 @@ class UpstreamPolicyTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("[E2003]", result.stderr)
             self.assertIn("approved kernel.org release key", result.stderr)
+            wrong_key = subprocess.run(["bash", str(ROOT / "scripts/verified-source.sh"), "7.3.6",
+                                        "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.6.tar.xz", str(work)],
+                                       env=dict(env, TEST_KEY_FINGERPRINT="0" * 40), capture_output=True, text=True)
+            self.assertNotEqual(wrong_key.returncode, 0)
+            self.assertIn("unexpected maintainer key fingerprint", wrong_key.stderr)
             self.assertFalse(marker.exists())
 
             for version, source, exit_code in (("7.3.6", URL, 42), ("7.4-rc4",
