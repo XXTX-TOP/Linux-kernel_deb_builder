@@ -300,6 +300,7 @@
       "workflow": "toolchain-retest.yml"
     },
     "87abffa56ba0426a95b92172cadb": {
+      "attempted_at": "2026-12-06T06:14:29.766225+00:00",
       "base_key": "f8bcef04b24d404b6bb301ce2681",
       "created_at": "2026-12-06T06:14:24.424525+00:00",
       "event": "historical-kernel",
@@ -318,7 +319,7 @@
       "request_run": "47616890971",
       "requested_commit": "3c4870eca470b86e3b19f13766a6a073ffc0783e",
       "slots": 4,
-      "status": "queued",
+      "status": "dispatching",
       "workflow": "build.yml"
     },
     "94027b0a560d472b8a0707fa49f8": {
