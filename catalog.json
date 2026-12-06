@@ -104,7 +104,7 @@
    "kernel-v7.3.5-r1150"
   ],
   "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/47616921694",
-  "result": "submitted"
+  "result": "success"
  },
  {
   "version": "7.3-rc5",
