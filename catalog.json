@@ -1,5 +1,13 @@
 [
  {
+  "version": "7.4-rc6",
+  "source": "https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tag/?h=v7.4-rc6",
+  "source_kind": "git-tag",
+  "tag_object": "c189fca927b9daba4e8520239454e925e27c1b85",
+  "dual_arch_candidate": false,
+  "releases": []
+ },
+ {
   "version": "7.4-rc5",
   "source": "https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tag/?h=v7.4-rc5",
   "source_kind": "git-tag",
@@ -119,7 +127,11 @@
   "source": "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.4.tar.xz",
   "source_kind": "tarball",
   "dual_arch_candidate": true,
-  "releases": []
+  "releases": [
+   "kernel-v7.3.4-r1151"
+  ],
+  "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/47679331679",
+  "result": "success"
  },
  {
   "version": "7.3-rc4",
@@ -44910,7 +44922,8 @@
   "source": "https://cdn.kernel.org/pub/linux/kernel/Historic/old-versions/linux-0.11.tar.gz",
   "source_kind": "tarball",
   "dual_arch_candidate": false,
-  "releases": []
+  "releases": [],
+  "source_tag": "source-v0.11"
  },
  {
   "version": "0.10",
