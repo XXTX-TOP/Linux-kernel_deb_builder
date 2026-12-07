@@ -146,7 +146,9 @@
   "source": "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.3.tar.xz",
   "source_kind": "tarball",
   "dual_arch_candidate": true,
-  "releases": []
+  "releases": [],
+  "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/47733207139",
+  "result": "submitted"
  },
  {
   "version": "7.3-rc3",
@@ -44915,7 +44917,8 @@
   "source": "https://cdn.kernel.org/pub/linux/kernel/Historic/old-versions/linux-0.12.tar.gz",
   "source_kind": "tarball",
   "dual_arch_candidate": false,
-  "releases": []
+  "releases": [],
+  "source_tag": "source-v0.12"
  },
  {
   "version": "0.11",
