@@ -203,7 +203,9 @@
   "source": "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.tar.xz",
   "source_kind": "tarball",
   "dual_arch_candidate": true,
-  "releases": []
+  "releases": [],
+  "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/48158754493",
+  "result": "queued"
  },
  {
   "version": "7.2.15",
@@ -44906,7 +44908,8 @@
   "source": "https://cdn.kernel.org/pub/linux/kernel/Historic/old-versions/old/linux-0.95c%2B.tar.gz",
   "source_kind": "tarball",
   "dual_arch_candidate": false,
-  "releases": []
+  "releases": [],
+  "source_tag": "source-v0.95c+"
  },
  {
   "version": "0.95a",
