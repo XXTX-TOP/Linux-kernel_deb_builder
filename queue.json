@@ -150,6 +150,8 @@
     "238ccdf2531446b510a476d599c9": {
       "attempted_at": "2026-12-08T03:49:10.309172+00:00",
       "base_key": "238ccdf2531446b510a476d599c9",
+      "completed_at": "2026-12-08T05:32:12Z",
+      "conclusion": "success",
       "created_at": "2026-12-08T03:49:07.523813+00:00",
       "event": "historical-kernel",
       "identity": "7.3.1",
@@ -166,9 +168,10 @@
       "recipe": "3352bb0052032a1286d2259b4c2a79d22b9c0e34bd7628377443a225e26ac58e",
       "request_run": "47981702298",
       "requested_commit": "92c96c5b4f5cda2f7af3e99e6dc6aab3b2e256d4",
+      "run_commit": "92c96c5b4f5cda2f7af3e99e6dc6aab3b2e256d4",
       "run_id": 47981775655,
       "slots": 4,
-      "status": "submitted",
+      "status": "completed",
       "url": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/47981775655",
       "workflow": "build.yml"
     },
