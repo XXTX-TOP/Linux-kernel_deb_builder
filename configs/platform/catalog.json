@@ -1,0 +1,90 @@
+[
+  {
+    "repo": "XXTX-TOP/Linux-kernel_deb_builder",
+    "summary": "原生内核编译、签名发布、Kernel Center 与 Kernel MCP。"
+  },
+  {
+    "repo": "LinuxKernelBuilder/openkylin-rootfs",
+    "summary": "openKylin 用户空间的原生构建及发行。"
+  },
+  {
+    "repo": "LinuxKernelBuilder/openkylin-docker",
+    "summary": "openKylin Docker 镜像消费端。"
+  },
+  {
+    "repo": "LinuxKernelBuilder/openkylin-WSL",
+    "summary": "openKylin WSL 发行包消费端。"
+  },
+  {
+    "repo": "LinuxKernelBuilder/linux-orchestrator",
+    "summary": "从锁定的生产者取得用户空间，串联内核集成、QEMU、Docker 及 WSL 验证。"
+  },
+  {
+    "repo": "LinuxKernelBuilder/linux-lfs-builder",
+    "summary": "从 LFS 12.4 SysV 官方 XML 生成 jhalfs Makefile，在 Ubuntu amd64 的两个独立作业中编译交叉工具链、临时工具及最终用户空间。"
+  },
+  {
+    "repo": "LinuxKernelBuilder/linux-blfs-builder",
+    "summary": "按 BLFS 12.4 的 libuv 配方，从固定源码版本编译并暂存共享库和开发文件。"
+  },
+  {
+    "repo": "LinuxKernelBuilder/linux-toolchain-builder",
+    "summary": "用锁定的 GNU Binutils 源码构建交叉汇编器和链接器，并验证目标 ELF。"
+  },
+  {
+    "repo": "LinuxKernelBuilder/linux-package-builder",
+    "summary": "从已暂存的文件树构建 Debian 二进制包，保留包控制信息并验证输出元数据。"
+  },
+  {
+    "repo": "LinuxKernelBuilder/linux-image-builder",
+    "summary": "验证 XXTX 的内核发行签名及包摘要，把内核、模块和 RootFS 写入 ext4 镜像。"
+  },
+  {
+    "repo": "LinuxKernelBuilder/linux-testing-lab",
+    "summary": "用 QEMU 启动指定 amd64 内核和 initramfs，在串口上验证本次运行的随机令牌。"
+  },
+  {
+    "repo": "LinuxKernelBuilder/linux-benchmark-lab",
+    "summary": "在同一 runner 上重复测量命令运行时间，输出原始样本、宿主信息和中位数。"
+  },
+  {
+    "repo": "LinuxKernelBuilder/linux-bootstrap-lab",
+    "summary": "以宿主 C 编译器编译 TinyCC，再用第一阶段 TinyCC 重编自身并执行第二阶段程序。"
+  },
+  {
+    "repo": "LinuxKernelBuilder/linux-reproducible-builds",
+    "summary": "在两个独立路径运行同一构建，记录产物 SHA-256 并逐字节比较。"
+  },
+  {
+    "repo": "LinuxKernelBuilder/linux-cross-builder",
+    "summary": "用 GNU 交叉工具链生成静态 ELF，在 QEMU 用户模式实机执行目标程序。"
+  },
+  {
+    "repo": "LinuxKernelBuilder/linux-security-lab",
+    "summary": "扫描 ELF 程序头，发现可执行栈或同时可写和可执行的加载段就使 CI 失败。"
+  },
+  {
+    "repo": "LinuxKernelBuilder/lfs-rootfs",
+    "summary": "从已卸载虚拟文件系统的 LFS 构建目录导出可校验的 RootFS。"
+  },
+  {
+    "repo": "LinuxKernelBuilder/lfs-docker",
+    "summary": "从一个已验证摘要的 RootFS 导入 Docker，并在容器内运行 shell。"
+  },
+  {
+    "repo": "LinuxKernelBuilder/lfs-wsl",
+    "summary": "将经过 SHA-256 校验的用户空间转换为可供 wsl --import 使用的 tar，并校验归档结构。"
+  },
+  {
+    "repo": "LinuxKernelBuilder/openwrt-builder",
+    "summary": "调用内核项目已实现的 OpenWrt 签名验证和 ImageBuilder、SDK 或源码构建流程。"
+  },
+  {
+    "repo": "LinuxKernelBuilder/linux-mcp",
+    "summary": "通过 Model Context Protocol 查询平台项目及实际 Actions 记录。"
+  },
+  {
+    "repo": "LinuxKernelBuilder/research-lab",
+    "summary": "从固定上游提交收集构建入口和许可证文件的 Git 对象 ID，生成可复查的架构研究记录。"
+  }
+]
