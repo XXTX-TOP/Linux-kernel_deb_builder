@@ -215,8 +215,8 @@
   "source_kind": "tarball",
   "dual_arch_candidate": true,
   "releases": [],
-  "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/48648521390",
-  "result": "failure"
+  "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/48735365386",
+  "result": "queued"
  },
  {
   "version": "7.2.14",
@@ -44891,7 +44891,8 @@
   "source": "https://cdn.kernel.org/pub/linux/kernel/Historic/old-versions/linux-0.96c.tar.gz",
   "source_kind": "tarball",
   "dual_arch_candidate": false,
-  "releases": []
+  "releases": [],
+  "source_tag": "source-v0.96c"
  },
  {
   "version": "0.96b",
