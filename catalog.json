@@ -215,8 +215,8 @@
   "source_kind": "tarball",
   "dual_arch_candidate": true,
   "releases": [],
-  "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/48735365386",
-  "result": "queued"
+  "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/48780174225",
+  "result": "failure"
  },
  {
   "version": "7.2.14",
