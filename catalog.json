@@ -216,7 +216,7 @@
   "dual_arch_candidate": true,
   "releases": [],
   "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/48954039970",
-  "result": "submitted"
+  "result": "failure"
  },
  {
   "version": "7.2.14",
