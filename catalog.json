@@ -1,5 +1,13 @@
 [
  {
+  "version": "7.4-rc7",
+  "source": "https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tag/?h=v7.4-rc7",
+  "source_kind": "git-tag",
+  "tag_object": "4349abc36a28204def69e83b241e1f9ba566a283",
+  "dual_arch_candidate": false,
+  "releases": []
+ },
+ {
   "version": "7.4-rc6",
   "source": "https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tag/?h=v7.4-rc6",
   "source_kind": "git-tag",
@@ -225,7 +233,7 @@
   "dual_arch_candidate": true,
   "releases": [],
   "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/49089692812",
-  "result": "submitted"
+  "result": "failure"
  },
  {
   "version": "7.2.13",
