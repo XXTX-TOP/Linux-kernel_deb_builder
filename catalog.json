@@ -56,6 +56,13 @@
   "releases": []
  },
  {
+  "version": "7.3.9",
+  "source": "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.9.tar.xz",
+  "source_kind": "tarball",
+  "dual_arch_candidate": true,
+  "releases": []
+ },
+ {
   "version": "7.3.8",
   "source": "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.8.tar.xz",
   "source_kind": "tarball",
@@ -233,7 +240,7 @@
   "dual_arch_candidate": true,
   "releases": [],
   "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/49218689073",
-  "result": "submitted"
+  "result": "failure"
  },
  {
   "version": "7.2.13",
@@ -869,6 +876,13 @@
  {
   "version": "6.19",
   "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.19.tar.xz",
+  "source_kind": "tarball",
+  "dual_arch_candidate": true,
+  "releases": []
+ },
+ {
+  "version": "6.18.68",
+  "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.18.68.tar.xz",
   "source_kind": "tarball",
   "dual_arch_candidate": true,
   "releases": []
@@ -2129,6 +2143,13 @@
  {
   "version": "6.13",
   "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.13.tar.xz",
+  "source_kind": "tarball",
+  "dual_arch_candidate": true,
+  "releases": []
+ },
+ {
+  "version": "6.12.122",
+  "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.122.tar.xz",
   "source_kind": "tarball",
   "dual_arch_candidate": true,
   "releases": []
@@ -3790,6 +3811,13 @@
  {
   "version": "6.7",
   "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.7.tar.xz",
+  "source_kind": "tarball",
+  "dual_arch_candidate": true,
+  "releases": []
+ },
+ {
+  "version": "6.6.165",
+  "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.6.165.tar.xz",
   "source_kind": "tarball",
   "dual_arch_candidate": true,
   "releases": []
@@ -5667,6 +5695,13 @@
  {
   "version": "6.2",
   "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.2.tar.xz",
+  "source_kind": "tarball",
+  "dual_arch_candidate": true,
+  "releases": []
+ },
+ {
+  "version": "6.1.195",
+  "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.1.195.tar.xz",
   "source_kind": "tarball",
   "dual_arch_candidate": true,
   "releases": []
