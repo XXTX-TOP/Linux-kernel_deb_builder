@@ -267,7 +267,9 @@
   "source": "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.2.11.tar.xz",
   "source_kind": "tarball",
   "dual_arch_candidate": true,
-  "releases": []
+  "releases": [],
+  "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/50187455833",
+  "result": "submitted"
  },
  {
   "version": "7.2.10",
@@ -44865,7 +44867,8 @@
   "source": "https://cdn.kernel.org/pub/linux/kernel/Historic/v0.99/linux-0.99.8.tar.z",
   "source_kind": "tarball",
   "dual_arch_candidate": false,
-  "releases": []
+  "releases": [],
+  "source_tag": "source-v0.99.8"
  },
  {
   "version": "0.99.7A",
