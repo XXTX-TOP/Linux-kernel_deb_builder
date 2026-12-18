@@ -553,6 +553,28 @@
       "url": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/50187455833",
       "workflow": "build.yml"
     },
+    "7f99d5ed260a7ad93bd5fe104bea": {
+      "base_key": "a2188142a75533be22b3c4ec8f51",
+      "created_at": "2026-12-18T08:49:29.419271+00:00",
+      "event": "historical-kernel",
+      "identity": "7.2.12",
+      "inputs": {
+        "architecture": "all",
+        "boot_test": true,
+        "channel": "exact",
+        "profile": "generic",
+        "publish": true,
+        "version": "7.2.12"
+      },
+      "key": "7f99d5ed260a7ad93bd5fe104bea",
+      "priority": 7,
+      "recipe": "3352bb0052032a1286d2259b4c2a79d22b9c0e34bd7628377443a225e26ac58e",
+      "request_run": "50260212426",
+      "requested_commit": "260050448d534d97a3499dc49edcccd3fbd6d437",
+      "slots": 4,
+      "status": "queued",
+      "workflow": "build.yml"
+    },
     "80b882c29adc0cb2e89d49d5747a": {
       "attempted_at": "2026-11-29T18:07:55.208139+00:00",
       "base_key": "80b882c29adc0cb2e89d49d5747a",
