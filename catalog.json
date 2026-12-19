@@ -60,7 +60,9 @@
   "source": "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.10.tar.xz",
   "source_kind": "tarball",
   "dual_arch_candidate": true,
-  "releases": []
+  "releases": [
+   "kernel-v7.3.10-r1176"
+  ]
  },
  {
   "version": "7.3.9",
@@ -285,7 +287,7 @@
   "dual_arch_candidate": true,
   "releases": [],
   "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/50500205305",
-  "result": "submitted"
+  "result": "failure"
  },
  {
   "version": "7.2.9",
@@ -893,6 +895,13 @@
  {
   "version": "6.19",
   "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.19.tar.xz",
+  "source_kind": "tarball",
+  "dual_arch_candidate": true,
+  "releases": []
+ },
+ {
+  "version": "6.18.69",
+  "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.18.69.tar.xz",
   "source_kind": "tarball",
   "dual_arch_candidate": true,
   "releases": []
@@ -2160,6 +2169,13 @@
  {
   "version": "6.13",
   "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.13.tar.xz",
+  "source_kind": "tarball",
+  "dual_arch_candidate": true,
+  "releases": []
+ },
+ {
+  "version": "6.12.123",
+  "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.123.tar.xz",
   "source_kind": "tarball",
   "dual_arch_candidate": true,
   "releases": []
@@ -3828,6 +3844,13 @@
  {
   "version": "6.7",
   "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.7.tar.xz",
+  "source_kind": "tarball",
+  "dual_arch_candidate": true,
+  "releases": []
+ },
+ {
+  "version": "6.6.166",
+  "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.6.166.tar.xz",
   "source_kind": "tarball",
   "dual_arch_candidate": true,
   "releases": []
@@ -5712,6 +5735,13 @@
  {
   "version": "6.2",
   "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.2.tar.xz",
+  "source_kind": "tarball",
+  "dual_arch_candidate": true,
+  "releases": []
+ },
+ {
+  "version": "6.1.196",
+  "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.1.196.tar.xz",
   "source_kind": "tarball",
   "dual_arch_candidate": true,
   "releases": []
