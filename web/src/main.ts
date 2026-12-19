@@ -9,6 +9,7 @@ import './style.css'
 
 const routes = [
   {path:'/', component: Overview, name:'dashboard'},
+  {path:'/organization', component:()=>import('./views/Organization.vue'), name:'organization'},
   {path:'/platforms', component:()=>import('./views/Platforms.vue'), name:'platforms'},
   {path:'/openwrt', component:()=>import('./views/OpenWrt.vue'), name:'openwrt'},
   {path:'/analytics', component:()=>import('./views/Analytics.vue'), name:'analytics'},
