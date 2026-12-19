@@ -44859,7 +44859,8 @@
   "source": "https://cdn.kernel.org/pub/linux/kernel/v1.0/linux-1.0.tar.xz",
   "source_kind": "tarball",
   "dual_arch_candidate": false,
-  "releases": []
+  "releases": [],
+  "source_tag": "source-v1.0"
  },
  {
   "version": "0.99.15",
