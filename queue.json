@@ -500,6 +500,7 @@
       "workflow": "distribution-packages.yml"
     },
     "69102dfb10ca5fa123a496eb619e": {
+      "attempted_at": "2026-12-19T14:40:47.330904+00:00",
       "base_key": "cfea0611c671e7716903f0d29192",
       "created_at": "2026-12-19T14:40:44.434858+00:00",
       "event": "historical-kernel",
@@ -518,7 +519,7 @@
       "request_run": "50500158611",
       "requested_commit": "260050448d534d97a3499dc49edcccd3fbd6d437",
       "slots": 4,
-      "status": "queued",
+      "status": "dispatching",
       "workflow": "build.yml"
     },
     "72296ddfee433171f3105b0fa19f": {
