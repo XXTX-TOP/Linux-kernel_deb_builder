@@ -284,8 +284,8 @@
   "source_kind": "tarball",
   "dual_arch_candidate": true,
   "releases": [],
-  "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/50414034202",
-  "result": "failure"
+  "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/50500205305",
+  "result": "submitted"
  },
  {
   "version": "7.2.9",
@@ -44841,7 +44841,8 @@
   "source": "https://cdn.kernel.org/pub/linux/kernel/Historic/v0.99/linux-0.99.13.tar.gz",
   "source_kind": "tarball",
   "dual_arch_candidate": false,
-  "releases": []
+  "releases": [],
+  "source_tag": "source-v0.99.13"
  },
  {
   "version": "0.99.12",
