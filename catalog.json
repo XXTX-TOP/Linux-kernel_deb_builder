@@ -295,8 +295,8 @@
   "source_kind": "tarball",
   "dual_arch_candidate": true,
   "releases": [],
-  "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/50526206180",
-  "result": "queued"
+  "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/50535683937",
+  "result": "submitted"
  },
  {
   "version": "7.2.8",
