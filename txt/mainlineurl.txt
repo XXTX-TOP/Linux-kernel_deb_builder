@@ -1,1 +1,1 @@
-https://git.kernel.org/torvalds/t/linux-7.4-rc7.tar.gz
+https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.4.tar.xz
