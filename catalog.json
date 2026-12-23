@@ -311,7 +311,7 @@
   "source_kind": "tarball",
   "dual_arch_candidate": true,
   "releases": [],
-  "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/51023683065",
+  "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/51163227132",
   "result": "failure"
  },
  {
@@ -44840,7 +44840,8 @@
   "source": "https://cdn.kernel.org/pub/linux/kernel/v1.0/patch5.xz",
   "source_kind": "patch",
   "dual_arch_candidate": false,
-  "releases": []
+  "releases": [],
+  "source_tag": "source-v1.0.5"
  },
  {
   "version": "1.0.4",
