@@ -311,8 +311,8 @@
   "source_kind": "tarball",
   "dual_arch_candidate": true,
   "releases": [],
-  "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/51163227132",
-  "result": "failure"
+  "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/51294063098",
+  "result": "queued"
  },
  {
   "version": "7.2.7",
@@ -44828,7 +44828,8 @@
   "source": "https://cdn.kernel.org/pub/linux/kernel/v1.0/patch7.xz",
   "source_kind": "patch",
   "dual_arch_candidate": false,
-  "releases": []
+  "releases": [],
+  "source_tag": "source-v1.0.7"
  },
  {
   "version": "1.0.6",
