@@ -644,6 +644,7 @@
       "workflow": "build.yml"
     },
     "65c352f5df26f6bde9ed2da632a0": {
+      "attempted_at": "2026-12-23T22:01:57.039077+00:00",
       "base_key": "bb0f38e76a14eee3443cdaed42be",
       "created_at": "2026-12-23T22:01:51.039318+00:00",
       "event": "kernel-upstream-updated",
@@ -661,7 +662,7 @@
       "request_run": "51448427669",
       "requested_commit": "992cadc9ded8dbfab427d4ed31304133961975a9",
       "slots": 4,
-      "status": "queued",
+      "status": "dispatching",
       "workflow": "build.yml"
     },
     "67c232cb9b66bbd9bfdca9233475": {
