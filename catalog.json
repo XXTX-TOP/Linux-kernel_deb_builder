@@ -63,6 +63,13 @@
   "releases": []
  },
  {
+  "version": "7.3.11",
+  "source": "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.11.tar.xz",
+  "source_kind": "tarball",
+  "dual_arch_candidate": true,
+  "releases": []
+ },
+ {
   "version": "7.3.10",
   "source": "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.10.tar.xz",
   "source_kind": "tarball",
@@ -311,8 +318,8 @@
   "source_kind": "tarball",
   "dual_arch_candidate": true,
   "releases": [],
-  "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/51294063098",
-  "result": "queued"
+  "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/51314777271",
+  "result": "failure"
  },
  {
   "version": "7.2.7",
@@ -908,6 +915,13 @@
  {
   "version": "6.19",
   "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.19.tar.xz",
+  "source_kind": "tarball",
+  "dual_arch_candidate": true,
+  "releases": []
+ },
+ {
+  "version": "6.18.71",
+  "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.18.71.tar.xz",
   "source_kind": "tarball",
   "dual_arch_candidate": true,
   "releases": []
