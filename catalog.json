@@ -67,7 +67,9 @@
   "source": "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.11.tar.xz",
   "source_kind": "tarball",
   "dual_arch_candidate": true,
-  "releases": []
+  "releases": [],
+  "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/51428019424",
+  "result": "submitted"
  },
  {
   "version": "7.3.10",
@@ -44835,7 +44837,8 @@
   "source": "https://cdn.kernel.org/pub/linux/kernel/v1.0/patch8.xz",
   "source_kind": "patch",
   "dual_arch_candidate": false,
-  "releases": []
+  "releases": [],
+  "source_tag": "source-v1.0.8"
  },
  {
   "version": "1.0.7",
