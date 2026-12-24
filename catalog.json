@@ -347,7 +347,9 @@
   "source": "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.2.6.tar.xz",
   "source_kind": "tarball",
   "dual_arch_candidate": true,
-  "releases": []
+  "releases": [],
+  "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/51659948114",
+  "result": "submitted"
  },
  {
   "version": "7.2-rc6",
@@ -44818,7 +44820,8 @@
   "source": "https://cdn.kernel.org/pub/linux/kernel/v1.1/patch1.xz",
   "source_kind": "patch",
   "dual_arch_candidate": false,
-  "releases": []
+  "releases": [],
+  "source_tag": "source-v1.1.1"
  },
  {
   "version": "1.1.0",
