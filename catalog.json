@@ -67,9 +67,11 @@
   "source": "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.11.tar.xz",
   "source_kind": "tarball",
   "dual_arch_candidate": true,
-  "releases": [],
+  "releases": [
+   "kernel-v7.3.11-r1189"
+  ],
   "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/51428019424",
-  "result": "submitted"
+  "result": "success"
  },
  {
   "version": "7.3.10",
