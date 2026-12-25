@@ -44813,7 +44813,8 @@
   "source": "https://cdn.kernel.org/pub/linux/kernel/v1.1/patch2.xz",
   "source_kind": "patch",
   "dual_arch_candidate": false,
-  "releases": []
+  "releases": [],
+  "source_tag": "source-v1.1.2"
  },
  {
   "version": "1.1.1",
