@@ -348,8 +348,8 @@
   "source_kind": "tarball",
   "dual_arch_candidate": true,
   "releases": [],
-  "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/51763443182",
-  "result": "queued"
+  "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/51785205239",
+  "result": "failure"
  },
  {
   "version": "7.2-rc6",
