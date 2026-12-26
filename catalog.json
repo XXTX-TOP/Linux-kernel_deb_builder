@@ -365,8 +365,8 @@
   "source_kind": "tarball",
   "dual_arch_candidate": true,
   "releases": [],
-  "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/51871799658",
-  "result": "failure"
+  "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/51925889608",
+  "result": "submitted"
  },
  {
   "version": "7.2-rc5",
@@ -44787,7 +44787,8 @@
   "source": "https://cdn.kernel.org/pub/linux/kernel/v1.1/patch6.xz",
   "source_kind": "patch",
   "dual_arch_candidate": false,
-  "releases": []
+  "releases": [],
+  "source_tag": "source-v1.1.6"
  },
  {
   "version": "1.1.5",
