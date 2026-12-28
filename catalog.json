@@ -399,8 +399,8 @@
   "source_kind": "tarball",
   "dual_arch_candidate": true,
   "releases": [],
-  "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/52275409352",
-  "result": "failure"
+  "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/52412802396",
+  "result": "submitted"
  },
  {
   "version": "7.2-rc3",
@@ -44742,7 +44742,8 @@
   "source": "https://cdn.kernel.org/pub/linux/kernel/v1.1/linux-1.1.13.tar.xz",
   "source_kind": "tarball",
   "dual_arch_candidate": false,
-  "releases": []
+  "releases": [],
+  "source_tag": "source-v1.1.13"
  },
  {
   "version": "1.1.12",
