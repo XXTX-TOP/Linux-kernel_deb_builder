@@ -417,7 +417,7 @@
   "dual_arch_candidate": true,
   "releases": [],
   "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/52725515135",
-  "result": "submitted"
+  "result": "failure"
  },
  {
   "version": "7.2-rc2",
@@ -2222,6 +2222,13 @@
   "releases": []
  },
  {
+  "version": "6.12.124",
+  "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.124.tar.xz",
+  "source_kind": "tarball",
+  "dual_arch_candidate": true,
+  "releases": []
+ },
+ {
   "version": "6.12.123",
   "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.123.tar.xz",
   "source_kind": "tarball",
@@ -3892,6 +3899,13 @@
  {
   "version": "6.7",
   "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.7.tar.xz",
+  "source_kind": "tarball",
+  "dual_arch_candidate": true,
+  "releases": []
+ },
+ {
+  "version": "6.6.167",
+  "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.6.167.tar.xz",
   "source_kind": "tarball",
   "dual_arch_candidate": true,
   "releases": []
@@ -5783,6 +5797,13 @@
  {
   "version": "6.2",
   "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.2.tar.xz",
+  "source_kind": "tarball",
+  "dual_arch_candidate": true,
+  "releases": []
+ },
+ {
+  "version": "6.1.197",
+  "source": "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.1.197.tar.xz",
   "source_kind": "tarball",
   "dual_arch_candidate": true,
   "releases": []
