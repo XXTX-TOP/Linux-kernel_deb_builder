@@ -975,6 +975,7 @@
       "workflow": "build.yml"
     },
     "6c9e4044736ffc3522946e550761": {
+      "attempted_at": "2026-12-31T09:53:12.558401+00:00",
       "base_key": "43c341c15ecaed8d0c110a118722",
       "created_at": "2026-12-31T09:53:10.154069+00:00",
       "event": "historical-kernel",
@@ -993,7 +994,7 @@
       "request_run": "52943119833",
       "requested_commit": "992cadc9ded8dbfab427d4ed31304133961975a9",
       "slots": 4,
-      "status": "queued",
+      "status": "dispatching",
       "workflow": "build.yml"
     },
     "6e85f768efb621636f4135019485": {
