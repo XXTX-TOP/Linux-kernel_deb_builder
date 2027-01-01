@@ -30,3 +30,5 @@ args = ["/absolute/path/Linux-kernel_deb_builder/scripts/kernel-mcp/server.py"]
 ```
 
 查询与预览可匿名使用。希望客户端直接提交公开构建申请时，在 args 末尾追加 `--issue-requests`，并使用已登录的本机 GitHub CLI。这会注册 `submit_build_request`，用调用者的账号创建普通 Issue 并返回链接。仓库原有的维护者审批、源码验签和构建流程继续适用。[申请流程](build-requests.md) · [硬件采集](hardware-report.md) · [真实协议测试](../.github/workflows/kernel-mcp.yml)
+
+平台索引工具 `platform_projects` 与 Kernel Center 的 LinuxKernelBuilder 页面共用 22 个仓库的目录。传入项目名或用途关键词，返回仓库及 Actions 链接。需要查询逐次运行的状态、提交和结论时，可接入 [linux-mcp](https://github.com/LinuxKernelBuilder/linux-mcp)。

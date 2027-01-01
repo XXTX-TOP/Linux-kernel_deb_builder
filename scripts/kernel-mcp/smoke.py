@@ -22,6 +22,7 @@ async def check(public, server_coverage=None):
         names = sorted(tool.name for tool in listed.tools)
         assert "submit_build_request" not in names
         cases = [
+            ("platform_projects", {"query":"linux-lfs-builder"}),
             ("preview_build_request", {"architecture":"arm64", "channel":"longterm", "lts_series":"6.12"}),
             ("audit_kernel_config", {"config":"CONFIG_ARM64=y\nCONFIG_VIRTIO_NET=m\n", "architecture":"arm64",
                                      "profile":"minimal", "drivers":["virtio_net", "unknown-driver"]}),
@@ -36,7 +37,9 @@ async def check(public, server_coverage=None):
             answer = await client.call_tool(name, params)
             assert not answer.is_error, answer.content
             data = answer.structured_content
-            if name == "preview_build_request":
+            if name == "platform_projects":
+                assert data["items"][0]["actions"] == "https://github.com/LinuxKernelBuilder/linux-lfs-builder/actions"
+            elif name == "preview_build_request":
                 assert data["inputs"]["architecture"] == "arm64" and "lts_series=6.12" in data["url"]
             elif name == "audit_kernel_config":
                 assert not data["boot_requirements_passed"] and data["hardware"][0]["driver"] == "unknown-driver"
