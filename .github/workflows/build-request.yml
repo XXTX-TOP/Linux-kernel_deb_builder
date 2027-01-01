@@ -34,7 +34,7 @@ jobs:
       compiler: ${{ steps.request.outputs.compiler }}
       cache: ${{ steps.request.outputs.cache }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Verify current collaborator permission and validate approved fields
@@ -112,7 +112,7 @@ jobs:
       VERSION: ${{ needs.build.outputs.version }}
       RESULT: ${{ needs.build.result }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
       - name: Report build status and link the validated artifacts
         run: |

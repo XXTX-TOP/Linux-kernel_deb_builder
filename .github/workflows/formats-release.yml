@@ -13,7 +13,7 @@ jobs:
     environment: kernel-release
     permissions: {contents: read, actions: read}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false, fetch-depth: 0}
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends rpm createrepo-c
       - env: {GH_TOKEN: '${{ github.token }}', INPUT_RUN: '${{ inputs.run_id }}'}
@@ -31,7 +31,7 @@ jobs:
     permissions: {contents: write}
     concurrency: {group: 'formats-release-${{ inputs.run_id }}', queue: max}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: {name: signed-formats, path: delivery}
