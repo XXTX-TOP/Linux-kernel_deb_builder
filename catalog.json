@@ -458,7 +458,9 @@
   "source": "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.1.13.tar.xz",
   "source_kind": "tarball",
   "dual_arch_candidate": true,
-  "releases": []
+  "releases": [],
+  "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/53348026813",
+  "result": "submitted"
  },
  {
   "version": "7.1.12",
@@ -44699,7 +44701,8 @@
   "source": "https://cdn.kernel.org/pub/linux/kernel/v1.1/linux-1.1.23.tar.xz",
   "source_kind": "tarball",
   "dual_arch_candidate": false,
-  "releases": []
+  "releases": [],
+  "source_tag": "source-v1.1.23"
  },
  {
   "version": "1.1.22",
