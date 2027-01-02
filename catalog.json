@@ -450,8 +450,8 @@
   "source_kind": "tarball",
   "dual_arch_candidate": true,
   "releases": [],
-  "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/53202391759",
-  "result": "failure"
+  "last_attempt": "https://github.com/XXTX-TOP/Linux-kernel_deb_builder/actions/runs/53279399360",
+  "result": "submitted"
  },
  {
   "version": "7.1.13",
@@ -44706,7 +44706,8 @@
   "source": "https://cdn.kernel.org/pub/linux/kernel/v1.1/patch22.xz",
   "source_kind": "patch",
   "dual_arch_candidate": false,
-  "releases": []
+  "releases": [],
+  "source_tag": "source-v1.1.22"
  },
  {
   "version": "1.1.21",
